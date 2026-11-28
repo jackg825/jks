@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# team run-task <task-id>    Runs inside the task's worktree: worker -> checks -> reviewer, until approved.
+# Exit codes: 0 approved | 4 needs a human | 5 already claimed | 6 at capacity | 1 harness failure
+set -uo pipefail
+task=${1:?usage: team run-task <task-id>}
+cd "$(git rev-parse --show-toplevel)" || exit 1
+dir=.team/tasks/$task
+export TEAM_TASK_FILE="$PWD/$dir/task.json"
+. "$TEAM_PLUGIN_ROOT/lib/common.sh"
+[ -s "$dir/task.json" ] || { echo "missing $dir/task.json" >&2; exit 2; }
+exec > >(tee -a "$dir/run.log") 2>&1
+wmodel=$(need_model worker) || exit 2
+need_model reviewer >/dev/null || exit 2
+max=$(jq -r '.limits.max_rounds // 3' "$dir/task.json")
+
+rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
+        --worktree "$PWD" --pane "${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}" --harness "$(harness_of worker)" --model "$wmodel" \
+        --lease-sec "${TEAM_TASK_LEASE:-14400}") || exit $?
+ticket() { st task set "$project/$task" --force --status "$@" 2>/dev/null || true; }
+ticket running --detail "run $rid"
+
+round=1 conv="" cost=0 tin=0 tout=0
+stage() {  # stage <name> <detail>
+  local r=$(( round > max ? max : round )) state=working where
+  where="$task round $r/$max"
+  [ "$1" = prepare ] && where=$task
+  printf '[%s] %s: %s%s\n' "$(date +%H:%M:%S)" "$where" "$1" "${2:+ ($2)}"
+  st run stage "$rid" --stage "$1" --round "$r" >/dev/null 2>&1 || true
+  case $1 in needs_human) state=blocked ;; approved) state=idle ;; esac
+  if [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; then
+    [ "$state" = idle ] && state=done
+    printf '\033]7501;state=%s:app=team\033\\' "$state" > /dev/tty 2>/dev/null || true
+    return 0
+  fi
+  [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ] || return 0
+  herdr pane report-metadata "$HERDR_PANE_ID" --source team --title "$task r$r $1" \
+    --token task="$task" --token round="$r/$max" --token stage="$1" >/dev/null 2>&1 || true
+  herdr pane report-agent "$HERDR_PANE_ID" --source team --agent team --state "$state" \
+    ${2:+--message "$1: $2"} >/dev/null 2>&1 || true
+}
+
+tell() {
+  if [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; then
+    return 0
+  fi
+  [ "${HERDR_ENV:-}" = 1 ] || return 0
+  herdr notification show "$project/$task: $1" --sound "${2:-done}" >/dev/null 2>&1 || true
+  [ -n "${TEAM_ORCH_PANE:-}" ] && herdr agent prompt "$TEAM_ORCH_PANE" \
+    "Task $task finished: $1. Run 'team board' and decide the next step." >/dev/null 2>&1 || true
+}
+human() {  # human <question>
+  stage needs_human "$1"
+  st escalate --project "$project" --task "$task" --question "$1" >/dev/null
+  ticket needs_you --detail "$1"
+  st run finish "$rid" --result needs_human --cost "${cost:-0}" --tokens-in "${tin:-0}" --tokens-out "${tout:-0}" --evidence "$PWD/$dir"
+  tell "needs you: $1" request
+  echo "NEEDS_HUMAN $1"
+  exit 4
+}
+
+stage prepare "kb context, $(harness_of worker) $wmodel"
+kb context --project "$project" --task-file "$dir/task.json" > "$dir/kb.md" 2>/dev/null || true
+[ -s "$dir/kb.md" ] || mv "$dir/kb.md" "$dir/kb.empty" 2>/dev/null
+hnote=$(st task show "$project/$task" --json 2>/dev/null | jq -r '.task.note // empty')
+if [ -n "$hnote" ]; then
+  printf '# Guidance from the human\n\n%s\n' "$hnote" > "$dir/human-note.md"
+  st task note "$project/$task" --clear --text "note consumed by run $rid, written to $dir/human-note.md" || true
+fi
+
+resume=$(st task resume "$project/$task" --clear 2>/dev/null || true)
+if [ "$resume" = review ] && { [ ! -s "$dir/impl-notes.md" ] || [ -z "$(git log --oneline "$(jq -r .base_ref "$dir/task.json")"..HEAD 2>/dev/null)" ]; }; then
+  echo "review-only was requested but there is no finished work on this branch; running the worker"
+  resume=""
+fi
+app_tab() {
+  [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ] || return 0
+  herdr-app ls 2>/dev/null | jq -r --arg t "$HC_TERMINAL_ID" \
+    '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id' | head -n 1
+}
+efforts=$(role_var worker EFFORTS)
+add_cost() {
+  cost=$(awk -v a="$cost" -v b="$(adapter_cost "$1")" 'BEGIN { printf "%.4f", a + b }')
+  tin=$(( tin + $(adapter_tokens "$1" tokens_in) )); tout=$(( tout + $(adapter_tokens "$1" tokens_out) ))
+}
+while [ "$round" -le "$max" ]; do
+  st run heartbeat "$rid" --lease-sec "${TEAM_TASK_LEASE:-14400}"
+  if [ -n "$efforts" ]; then
+    e=$(printf '%s' "$efforts" | cut -d, -f"$round"); [ -n "$e" ] || e=${efforts##*,}
+    export TEAM_ROUND_EFFORT=$e
+  fi
+  [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
+  msg="Task $task, round $round of $max. Read $dir/task.json."
+  [ -s "$dir/kb.md" ] && msg="$msg $dir/kb.md has notes from earlier work; verify them before relying on them."
+  [ -s "$dir/design.md" ] && msg="$msg Follow $dir/design.md."
+  [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
+  [ -n "$hnote" ] && msg="$msg Read $dir/human-note.md first: it is guidance from the human and overrides earlier assumptions."
+  [ "$round" -gt 1 ] && msg="$msg The last round was rejected: $dir/feedback.md says why. Fix every item in it."
+  msg="$msg Done means: every acceptance criterion is met and has a test, the checks in .team/checks.json pass, your work is committed, and $dir/impl-notes.md says what changed and how you verified it."
+
+  if [ "$resume" = review ]; then
+    resume=""
+    [ -e "$dir/impl-notes.r$((round - 1)).md" ] && mv "$dir/impl-notes.r$((round - 1)).md" "$dir/impl-notes.md"
+    echo "[$(date +%H:%M:%S)] $task: review only, worker skipped"
+  else
+  raw="$dir/worker.r$round.raw.json"
+  stage worker "$(harness_of worker), $wmodel${TEAM_ROUND_EFFORT:+, effort $TEAM_ROUND_EFFORT}"
+  adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
+  adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
+                         human "worker run failed in round $round; see $dir/worker.r$round.err"; }
+  conv=$(adapter_conversation "$raw")
+  add_cost "$raw"
+  fi
+  if head -n 1 "$dir/impl-notes.md" 2>/dev/null | grep -q '^BLOCKED:'; then
+    human "worker: $(head -n 1 "$dir/impl-notes.md")"
+  fi
+
+  stage checks ".team/checks.json"
+  if ! bash "$TEAM_PLUGIN_ROOT/lib/checks.sh" "$task"; then
+    cp "$dir/checks.feedback.md" "$dir/feedback.md"
+    st event --project "$project" --task "$task" --type checks-failed --detail "round $round" --evidence "$PWD/$dir/checks.feedback.md"
+    round=$((round + 1)); continue
+  fi
+
+  stage review "$(harness_of reviewer), $(need_model reviewer)"
+  verdict=$(bash "$TEAM_PLUGIN_ROOT/lib/review.sh" "$task") || human "review run failed; see $dir/review.raw.err"
+  add_cost "$dir/review.raw.json"
+  case $verdict in
+    approve)
+      head=$(git rev-parse --short HEAD)
+      sed -n '/^## Learned/,/^## /p' "$dir/impl-notes.md" | sed '1d;/^## /d' > "$dir/learned.md"
+      [ -s "$dir/learned.md" ] && st event --project "$project" --task "$task" --type kb-proposal \
+          --detail "worker proposed notes" --evidence "$PWD/$dir/learned.md"
+      awk '/^[[:space:]]*$/ { next }
+           /^[[:space:]]+[^-*[:space:]]/ && n { sub(/^[[:space:]]+/, ""); line[n] = line[n] " " $0; next }
+           { sub(/^[[:space:]]*[-*][[:space:]]+/, ""); line[++n] = $0 }
+           END { for (i = 1; i <= n && i <= 5; i++) print substr(line[i], 1, 600) }' "$dir/learned.md" | while IFS= read -r lesson; do
+        st event --project "$project" --task "$task" --type lesson --detail "$lesson" --evidence "$PWD/$dir/learned.md"
+      done
+      st event --project "$project" --task "$task" --type done --detail "approved in round $round" \
+          --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
+      stage approved "$(git rev-parse --abbrev-ref HEAD) @ $head"
+      ticket review --detail "approved in round $round"
+      st run finish "$rid" --result approved --cost "$cost" --tokens-in "$tin" --tokens-out "$tout" --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
+      tell "approved in round $round, ready to merge"
+      echo "APPROVED $(git rev-parse --abbrev-ref HEAD) @ $head"
+      tab=$(app_tab)
+      if [ -n "$tab" ] && [ "${TEAM_KEEP_TAB:-}" != 1 ]; then
+        echo "closing this tab; the log is $PWD/$dir/run.log"
+        sleep 2
+        herdr-app do tab.close --id "$tab" --confirmed true >/dev/null 2>&1 || true
+      fi
+      exit 0 ;;
+    changes_requested)
+      jq -r '"# Review feedback\n",
+             (.findings[] | select(.severity != "minor") | "- [\(.severity)] \(.file):\(.line // "?") \(.summary)\n  \(.evidence)"),
+             (.acceptance[] | select(.status != "pass") | "- [acceptance \(.acceptance_id): \(.status)] \(.evidence)")' \
+         "$dir/review.json" > "$dir/feedback.md"
+      st event --project "$project" --task "$task" --type changes-requested --detail "round $round" --evidence "$PWD/$dir/review.json"
+      round=$((round + 1)) ;;
+    *) why=$(jq -r '[.acceptance[] | select(.status == "blocked" or .status == "not_run")
+                     | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"] | join(" | ")' "$dir/review.json" 2>/dev/null)
+       human "reviewer could not check ${why:-every criterion (ids do not match task.json)}. Fix the criterion or tell the worker what to do; details in $dir/review.json" ;;
+  esac
+done
+human "not approved after $max rounds; see $dir/feedback.md"

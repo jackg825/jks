@@ -1,0 +1,38 @@
+{
+  "id": "T-012",
+  "type": "feature",
+  "title": "Checkout: apply promo code",
+  "goal": "Users can apply one promo code on the checkout page and see the discounted total.",
+  "base_ref": "main",
+  "scope": {
+    "paths": [
+      "lib/checkout/",
+      "test/checkout/"
+    ]
+  },
+  "acceptance": [
+    {
+      "id": "A1",
+      "text": "A valid code reduces the total and shows the discount line."
+    },
+    {
+      "id": "A2",
+      "text": "An invalid code shows an inline error and leaves the total unchanged."
+    }
+  ],
+  "limits": {
+    "max_rounds": 3
+  },
+  "agents": {
+    "worker": {
+      "harness": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "medium"
+    },
+    "reviewer": {
+      "harness": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "medium"
+    }
+  }
+}

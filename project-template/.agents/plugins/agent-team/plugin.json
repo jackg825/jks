@@ -1,0 +1,5 @@
+{
+  "name": "agent-team",
+  "version": "0.2.0",
+  "description": "Harness adapter for the agent team: roles, guard hook and the orchestrator skill."
+}

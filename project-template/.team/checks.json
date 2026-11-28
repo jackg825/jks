@@ -1,0 +1,12 @@
+{
+  "commands": [
+    {
+      "name": "analyze",
+      "run": "flutter analyze"
+    },
+    {
+      "name": "test",
+      "run": "flutter test"
+    }
+  ]
+}

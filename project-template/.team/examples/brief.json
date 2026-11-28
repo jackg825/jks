@@ -1,0 +1,6 @@
+{
+  "goal": "Users can apply one promo code on the checkout page and see the discounted total.",
+  "base_ref": "main",
+  "constraints": ["No change to the payment provider integration."],
+  "links": []
+}
