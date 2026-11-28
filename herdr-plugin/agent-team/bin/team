@@ -52,6 +52,8 @@ usage: team <command>
   prio <ref> <1|2|3>                  1 high, 2 normal, 3 low
   note <ref> "<text>"                 guidance the next run reads as human-note.md
   retry <ref> ["<text>"]              add an optional note and queue the ticket again
+  review <ref>                        queue the ticket again for the reviewer only
+  tidy                                close Herdr App tabs left by tickets that are no longer running or waiting
   cancel <ref> | close <ref>          drop a ticket | close an approved ticket after merging
   show <ref> [--json]                 ticket, runs, open question, recent events
   task <add|set|note|retry|seen|list|counts|next|show>   low-level ticket commands

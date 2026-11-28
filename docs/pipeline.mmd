@@ -1,0 +1,15 @@
+flowchart TD
+  draft([draft 草稿]) -->|team queue<br/>檢查票的格式| queued([queued 排隊])
+  queued -->|team tick| w[工作者<br/>實作 + 提交 + 筆記]
+  w --> cap1{花費到上限?}
+  cap1 -->|是| ask
+  cap1 -->|否| g[腳本關卡<br/>範圍 / 金鑰 / 專案檢查]
+  g -->|未通過| again{還有輪數?}
+  g -->|通過| r[審查者<br/>全新對話 只看 diff]
+  r -->|有驗收項無法驗證| ask([needs_you 待你])
+  r -->|驗收失敗 或<br/>附指令的重大發現| again
+  r -->|全部通過| review([review 待審<br/>已核准 未合併])
+  again -->|有| w
+  again -->|沒有| ask
+  ask -->|team answer / retry / review| queued
+  review -->|你合併後 team close| done([done 完成])
