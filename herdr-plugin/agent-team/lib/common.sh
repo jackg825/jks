@@ -26,7 +26,7 @@ role_body() {  # the role file without its frontmatter
 }
 harness_of() { local h; h=$(role_var "$1" HARNESS); printf '%s' "${h:-${TEAM_HARNESS:-agy}}"; }
 for a in "$here"/../adapters/*.sh; do . "$a"; done
-adapter_run()          { "$(harness_of "$1")_run" "$@"; }
+adapter_run()          { rm -f "$4"; "$(harness_of "$1")_run" "$@"; }
 adapter_ok()           { jq -e '.status == "SUCCESS"' "$1" >/dev/null 2>&1; }
 adapter_structured()   { jq -e 'select(.status == "SUCCESS") | .structured_output' "$1"; }
 adapter_cost()         { jq -r '.cost_usd // 0' "$1" 2>/dev/null || echo 0; }
