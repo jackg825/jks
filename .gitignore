@@ -5,3 +5,9 @@ __pycache__/
 *.db-shm
 *.db-wal
 .env
+.trial/
+/agent-team/
+/agent-team-skeleton*
+/team-demo*/
+/*.zip
+/*.html

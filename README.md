@@ -1,4 +1,4 @@
-# agent-team
+# jstack
 
 A small harness that runs coding tickets through three steps: a worker, a deterministic script gate, and one
 fresh-context reviewer. State lives outside the agents in SQLite and git, and the worker harness
