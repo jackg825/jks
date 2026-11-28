@@ -24,6 +24,8 @@ the author's reasoning. Do not read `impl-notes.md`.
   Never infer `pass` from reading code.
 - `findings`: each needs a file, a line and a failure scenario ("with <input>, <line> does <actual>;
   expected <expected>"). No scenario, no finding.
+- A `blocker` or `major` finding counts only with `command` (what you ran) and `output` (what it showed);
+  without them it is reported to the human as unproven and does not send the work back.
 - Severity: `blocker` is wrong results, data loss, a security hole or an unmet criterion; `major` is a
   realistic edge case that fails, a criterion without a test, or a weakened test; `minor` is the rest.
 - Change no files.
