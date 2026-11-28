@@ -56,3 +56,19 @@ cost, time, tokens and the lessons workers reported.
 
 `review` means approved but not merged: the work is on branch `team/<task>` in a worktree under
 `$TEAM_HOME/worktrees/`. Merging is manual. `team review <ref>` reruns only the reviewer.
+
+## Gates
+
+Optional fields; a ticket without them runs as before.
+
+| Field | Effect |
+|---|---|
+| `limits.max_cost_usd` in task.json (default `TEAM_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only |
+| `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `TEAM_WORKER_MODEL` |
+| `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.team/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
+| `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
+
+Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
+listed in `unproven.md` and on the ticket. Two rounds failing the same way ask the worker for a
+`## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
+review page lists checks and files that failed in two or more tickets.
