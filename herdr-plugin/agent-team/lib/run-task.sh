@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # team run-task <task-id>    Runs inside the task's worktree: worker -> checks -> reviewer, until approved.
 # Exit codes: 0 approved | 4 needs a human | 5 already claimed | 6 at capacity | 1 harness failure
+# limits.max_cost_usd (or TEAM_MAX_COST_USD) caps the cost of this run; cost accumulates within one run only.
 set -uo pipefail
 task=${1:?usage: team run-task <task-id>}
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -9,9 +10,13 @@ export TEAM_TASK_FILE="$PWD/$dir/task.json"
 . "$TEAM_PLUGIN_ROOT/lib/common.sh"
 [ -s "$dir/task.json" ] || { echo "missing $dir/task.json" >&2; exit 2; }
 exec > >(tee -a "$dir/run.log") 2>&1
-wmodel=$(need_model worker) || exit 2
+models=$(role_var worker MODELS | tr -d ' ')
+if [ -n "$models" ]; then wmodel=${models%%,*}; else wmodel=$(need_model worker) || exit 2; fi
 need_model reviewer >/dev/null || exit 2
 max=$(jq -r '.limits.max_rounds // 3' "$dir/task.json")
+cap=$(jq -r '.limits.max_cost_usd // empty' "$dir/task.json")
+cap=${cap:-${TEAM_MAX_COST_USD:-}}
+base=$(jq -r '.base_ref' "$dir/task.json")
 
 rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
         --worktree "$PWD" --pane "${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}" --harness "$(harness_of worker)" --model "$wmodel" \
@@ -72,6 +77,15 @@ if [ "$resume" = review ] && { [ ! -s "$dir/impl-notes.md" ] || [ -z "$(git log 
   echo "review-only was requested but there is no finished work on this branch; running the worker"
   resume=""
 fi
+pickup=""
+if [ "$resume" != review ]; then
+  ncommits=$(git rev-list --count "$base"..HEAD 2>/dev/null || echo 0)
+  nfiles=$(git status --porcelain | cut -c4- | grep -vc '^\.team/tasks/')
+  if [ "${ncommits:-0}" -gt 0 ] || [ "$nfiles" -gt 0 ]; then
+    pickup="$ncommits commits since $base, $nfiles uncommitted files"
+    st event --project "$project" --task "$task" --type pickup --detail "$pickup"
+  fi
+fi
 app_tab() {
   [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ] || return 0
   herdr-app ls 2>/dev/null | jq -r --arg t "$HC_TERMINAL_ID" \
@@ -82,11 +96,26 @@ add_cost() {
   cost=$(awk -v a="$cost" -v b="$(adapter_cost "$1")" 'BEGIN { printf "%.4f", a + b }')
   tin=$(( tin + $(adapter_tokens "$1" tokens_in) )); tout=$(( tout + $(adapter_tokens "$1" tokens_out) ))
 }
+capped() {
+  [ -n "$cap" ] && awk -v a="$cost" -v b="$cap" 'BEGIN { exit !(a + 0 >= b + 0) }' || return 0
+  human "cost cap reached: \$$(printf '%.2f' "$cost") of \$$cap after $1 in round $round; raise limits.max_cost_usd or tell the worker what to drop"
+}
+failsig() {
+  printf '%s\n' "$1" > "$dir/fail.r$round.sig"
+  if [ -f "$dir/fail.r$((round - 1)).sig" ] && cmp -s "$dir/fail.r$round.sig" "$dir/fail.r$((round - 1)).sig"; then
+    same=1
+    st event --project "$project" --task "$task" --type same-failure --detail "round $round: $(printf '%s' "$1" | tr '\n' ' ')"
+  fi
+}
+last=start same=0
 while [ "$round" -le "$max" ]; do
   st run heartbeat "$rid" --lease-sec "${TEAM_TASK_LEASE:-14400}"
   if [ -n "$efforts" ]; then
     e=$(printf '%s' "$efforts" | cut -d, -f"$round"); [ -n "$e" ] || e=${efforts##*,}
     export TEAM_ROUND_EFFORT=$e
+  fi
+  if [ -n "$models" ]; then
+    wmodel=$(printf '%s' "$models" | cut -d, -f"$round"); [ -n "$wmodel" ] || wmodel=${models##*,}
   fi
   [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
   msg="Task $task, round $round of $max. Read $dir/task.json."
@@ -95,6 +124,13 @@ while [ "$round" -le "$max" ]; do
   [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
   [ -n "$hnote" ] && msg="$msg Read $dir/human-note.md first: it is guidance from the human and overrides earlier assumptions."
   [ "$round" -gt 1 ] && msg="$msg The last round was rejected: $dir/feedback.md says why. Fix every item in it."
+  [ "$same" = 1 ] && msg="$msg The last two rounds failed the same way: before any code change, add a ## Premise section to $dir/impl-notes.md stating the assumption both attempts shared and the command that tests it."
+  same=0
+  if [ -n "$pickup" ]; then
+    notes=$(cd "$dir" && ls impl-notes*.md 2>/dev/null | sed "s|^|$dir/|" | tr '\n' ' ')
+    msg="$msg Prior work exists on this branch ($pickup${notes:+; earlier notes: ${notes% }}): continue from it rather than restart."
+    pickup=""
+  fi
   msg="$msg Done means: every acceptance criterion is met and has a test, the checks in .team/checks.json pass, your work is committed, and $dir/impl-notes.md says what changed and how you verified it."
 
   if [ "$resume" = review ]; then
@@ -103,27 +139,40 @@ while [ "$round" -le "$max" ]; do
     echo "[$(date +%H:%M:%S)] $task: review only, worker skipped"
   else
   raw="$dir/worker.r$round.raw.json"
+  capped "$last"
   stage worker "$(harness_of worker), $wmodel${TEAM_ROUND_EFFORT:+, effort $TEAM_ROUND_EFFORT}"
+  [ -n "$models" ] && st event --project "$project" --task "$task" --type round-model --detail "round $round: $wmodel"
   adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
   adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
                          human "worker run failed in round $round; see $dir/worker.r$round.err"; }
   conv=$(adapter_conversation "$raw")
   add_cost "$raw"
+  last=worker
+  capped worker
   fi
   if head -n 1 "$dir/impl-notes.md" 2>/dev/null | grep -q '^BLOCKED:'; then
     human "worker: $(head -n 1 "$dir/impl-notes.md")"
   fi
 
   stage checks ".team/checks.json"
-  if ! bash "$TEAM_PLUGIN_ROOT/lib/checks.sh" "$task"; then
+  bash "$TEAM_PLUGIN_ROOT/lib/checks.sh" "$task"; crc=$?
+  ffs=$(jq -r '.status // empty' "$dir/fail-first.json" 2>/dev/null)
+  [ -n "$ffs" ] && [ "$ffs" != not_configured ] && st event --project "$project" --task "$task" --type fail-first \
+      --detail "$ffs" --evidence "$PWD/$dir/fail-first.json"
+  if [ "$crc" != 0 ]; then
     cp "$dir/checks.feedback.md" "$dir/feedback.md"
-    st event --project "$project" --task "$task" --type checks-failed --detail "round $round" --evidence "$PWD/$dir/checks.feedback.md"
+    names=$(tr '\n' ' ' < "$dir/checks/failed.txt" 2>/dev/null)
+    st event --project "$project" --task "$task" --type checks-failed --detail "round $round: ${names% }" --evidence "$PWD/$dir/checks.feedback.md"
+    failsig "$(cat "$dir/checks/failed.txt" 2>/dev/null)"
     round=$((round + 1)); continue
   fi
 
+  capped "$last"
   stage review "$(harness_of reviewer), $(need_model reviewer)"
   verdict=$(bash "$TEAM_PLUGIN_ROOT/lib/review.sh" "$task") || human "review run failed; see $dir/review.raw.err"
   add_cost "$dir/review.raw.json"
+  last=review
+  [ "$verdict" = approve ] || capped review
   case $verdict in
     approve)
       head=$(git rev-parse --short HEAD)
@@ -136,10 +185,13 @@ while [ "$round" -le "$max" ]; do
            END { for (i = 1; i <= n && i <= 5; i++) print substr(line[i], 1, 600) }' "$dir/learned.md" | while IFS= read -r lesson; do
         st event --project "$project" --task "$task" --type lesson --detail "$lesson" --evidence "$PWD/$dir/learned.md"
       done
-      st event --project "$project" --task "$task" --type done --detail "approved in round $round" \
+      ok="approved in round $round"
+      nun=$(grep -c '^- \[' "$dir/unproven.md" 2>/dev/null)
+      [ "${nun:-0}" -gt 0 ] && ok="$ok with $nun unproven findings, see $dir/unproven.md"
+      st event --project "$project" --task "$task" --type done --detail "$ok" \
           --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
       stage approved "$(git rev-parse --abbrev-ref HEAD) @ $head"
-      ticket review --detail "approved in round $round"
+      ticket review --detail "$ok"
       st run finish "$rid" --result approved --cost "$cost" --tokens-in "$tin" --tokens-out "$tout" --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
       tell "approved in round $round, ready to merge"
       echo "APPROVED $(git rev-parse --abbrev-ref HEAD) @ $head"
@@ -151,11 +203,15 @@ while [ "$round" -le "$max" ]; do
       fi
       exit 0 ;;
     changes_requested)
+      counted='(.severity == "blocker" or .severity == "major") and (.command | type) == "string" and (.command | gsub("\\s"; "")) != ""'
       jq -r '"# Review feedback\n",
-             (.findings[] | select(.severity != "minor") | "- [\(.severity)] \(.file):\(.line // "?") \(.summary)\n  \(.evidence)"),
+             (.findings[] | select('"$counted"') | "- [\(.severity)] \(.file):\(.line // "?") \(.summary)\n  \(.evidence)\n  command: \(.command)"),
              (.acceptance[] | select(.status != "pass") | "- [acceptance \(.acceptance_id): \(.status)] \(.evidence)")' \
          "$dir/review.json" > "$dir/feedback.md"
+      [ -s "$dir/unproven.md" ] && { echo; sed "1s/^# /## /" "$dir/unproven.md"; } >> "$dir/feedback.md"
       st event --project "$project" --task "$task" --type changes-requested --detail "round $round" --evidence "$PWD/$dir/review.json"
+      failsig "$(jq -r '([.acceptance[] | select(.status != "pass") | .acceptance_id] | sort | .[]),
+                        ([.findings[] | select('"$counted"') | "\(.file):\(.line // "?")"] | sort | .[])' "$dir/review.json")"
       round=$((round + 1)) ;;
     *) why=$(jq -r '[.acceptance[] | select(.status == "blocked" or .status == "not_run")
                      | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"] | join(" | ")' "$dir/review.json" 2>/dev/null)
