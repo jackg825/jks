@@ -4,6 +4,8 @@ A small harness that runs coding tickets through three steps: a worker, a determ
 fresh-context reviewer. State lives outside the agents in SQLite and git, and the worker harness
 (Claude Code, Codex or agy) is chosen per ticket.
 
+使用指南（繁體中文）：[docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md)
+
 Status: experimental. The Claude Code path has been run for real; the Codex and agy adapters have not.
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
