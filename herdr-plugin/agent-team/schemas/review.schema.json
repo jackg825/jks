@@ -68,6 +68,12 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
           }
         }
       }
