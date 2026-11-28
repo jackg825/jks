@@ -26,6 +26,10 @@ the author's reasoning. Do not read `impl-notes.md`.
   expected <expected>"). No scenario, no finding.
 - A `blocker` or `major` finding counts only with `command` (what you ran) and `output` (what it showed);
   without them it is reported to the human as unproven and does not send the work back.
+- A new guard, retry, catch, default or clamp that makes a symptom disappear, without the diff explaining
+  where the bad state comes from, is a `major` finding.
+- Name the one fact outside the diff that the change's safety depends on (a caller, wire format, schema,
+  config), run a command that checks it, and put the result in `checked` or `not_checked`.
 - Severity: `blocker` is wrong results, data loss, a security hole or an unmet criterion; `major` is a
   realistic edge case that fails, a criterion without a test, or a weakened test; `minor` is the rest.
 - Change no files.
