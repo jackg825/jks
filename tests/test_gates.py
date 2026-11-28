@@ -286,6 +286,24 @@ class Findings(Base):
         self.assertEqual(p.events("done"), ["approved in round 2"])
 
 
+class Secrets(Base):
+    def test_committed_key_fails_the_gate_without_echoing_it(self):
+        key = "AKIA" + "ABCDEFGHIJKLMNOP"
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(worker={"default": {"test_file": {"path": "src/config.txt", "content": f"aws_key = {key}\n"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker"])
+        self.assertIn("secrets", p.read("checks/failed.txt").split())
+        fb = p.read("checks.feedback.md")
+        self.assertIn("Possible secret in src/config.txt", fb)
+        self.assertNotIn(key, fb)
+        self.assertNotIn(key, out)
+
+
 class HarnessFailure(Base):
     def test_worker_crash_on_a_rerun_is_not_read_as_the_earlier_success(self):
         p = self.project()

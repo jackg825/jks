@@ -27,6 +27,13 @@ while IFS= read -r f; do
   [ "$ok" = 1 ] || { note "- Out of scope: $f is not under scope.paths. Revert it, or write BLOCKED: need <path> because <reason>."; failed scope; }
 done <<<"$changed"
 
+secret='AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY|xox[boaprs]-[A-Za-z0-9-]{10,}'
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  n=$(git diff -U0 "$base"...HEAD -- "$f" | grep '^+' | grep -v '^+++' | grep -cE -e "$secret")
+  [ "$n" -eq 0 ] || { note "- Possible secret in $f ($n added line(s) look like a key or token). Remove it, read it from the environment instead, and rewrite the commit so it is not in the branch history."; failed secrets; }
+done <<<"$changed"
+
 if [ -f .team/checks.json ]; then
   while IFS=$(printf '\t') read -r name cmd; do
     [ -n "$name" ] || continue
