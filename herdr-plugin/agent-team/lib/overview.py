@@ -758,6 +758,13 @@ class App:
             add()
             add((" 重工與失敗原因", "d", "b"))
             add((" " + " · ".join(f"{name} {rw[k]}" for k, name in REWORK if rw.get(k)), "yellow"))
+        rp = rv.get("repeats") or {}
+        if rp.get("checks") or rp.get("files"):
+            add()
+            add((" 重複出現", "d", "b"), ("   兩張以上工單", "d"))
+            for key, name in (("checks", "檢查"), ("files", "檔案")):
+                for r in rp.get(key) or []:
+                    add((f" {name} ", "d"), (trunc(r["name"], max(10, lw - 14)), "yellow"), (f"  {r['tickets']} 張", "d"))
         les = rv.get("lessons") or []
         add()
         add((" 心得", "d", "b"), (f" {len(les)}", "d"), ("   工作者完成時提出，尚未寫入 kb", "d"))

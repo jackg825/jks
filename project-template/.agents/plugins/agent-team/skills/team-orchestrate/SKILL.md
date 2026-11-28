@@ -60,3 +60,5 @@ After an approved task, read `.team/tasks/<id>/learned.md` in its worktree if th
 --title "<fact>" --source <task-id> --status confirmed --verified "<how it was checked>" < note.md`.
 A fact about how two repos talk to each other is a `contract` and lists both repos.
 Notes from tasks that were not approved are not promoted.
+A lesson that can be expressed as a command is proposed to the human as a `.team/checks.json` entry,
+not only written down.
