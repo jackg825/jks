@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "write_file(.team/tasks/)"
+    ],
+    "deny": [
+      "command(git push)",
+      "command(sudo *)"
+    ]
+  }
+}

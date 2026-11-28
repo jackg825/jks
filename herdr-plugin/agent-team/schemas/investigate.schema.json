@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "required": ["reproduced", "repro_steps", "evidence", "hypotheses", "root_cause", "fix_plan", "not_checked"],
+  "properties": {
+    "reproduced": { "type": "boolean" },
+    "repro_steps": { "type": "array", "items": { "type": "string" } },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "observation"],
+        "properties": { "source": { "type": "string" }, "observation": { "type": "string" } }
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim", "status", "evidence"],
+        "properties": {
+          "claim": { "type": "string" },
+          "status": { "type": "string", "enum": ["confirmed", "rejected", "open"] },
+          "evidence": { "type": "string" }
+        }
+      }
+    },
+    "root_cause": {
+      "type": "object",
+      "required": ["summary", "location", "confidence"],
+      "properties": {
+        "summary": { "type": "string" },
+        "location": { "type": "string" },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low"] }
+      }
+    },
+    "fix_plan": {
+      "type": "object",
+      "required": ["summary", "scope_paths", "regression_test"],
+      "properties": { "summary": { "type": "string" }, "scope_paths": { "type": "array", "items": { "type": "string" } }, "regression_test": { "type": "string" } }
+    },
+    "not_checked": { "type": "array", "items": { "type": "string" } }
+  }
+}

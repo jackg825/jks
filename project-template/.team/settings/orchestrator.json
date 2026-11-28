@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "command(team)",
+      "command(herdr)",
+      "write_file(.team/)"
+    ],
+    "deny": [
+      "command(git push)",
+      "command(herdr server stop)"
+    ]
+  }
+}

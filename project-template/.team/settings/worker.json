@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "command(git status)",
+      "command(git diff)",
+      "command(git add)",
+      "command(git commit)",
+      "command(regex:flutter (test|analyze).*)"
+    ],
+    "deny": [
+      "command(git push)",
+      "command(sudo *)"
+    ]
+  }
+}
