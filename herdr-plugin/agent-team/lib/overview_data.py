@@ -406,7 +406,7 @@ class Store:
 
     def review(self, since, now, recent=50, lessons=30):
         out = {"tot": {}, "durs": [], "projects": [], "rework": {}, "recent": [], "lessons": [], "daily": [],
-               "cancelled": 0, "asked": 0, "has_tokens": False}
+               "cancelled": 0, "asked": 0, "has_tokens": False, "repeats": {"checks": [], "files": []}}
         if not self.ready or not self.has("runs", "result"):
             return out
         has = lambda c: self.has("runs", c)
@@ -448,6 +448,15 @@ class Store:
                         pass
             rows.sort(key=lambda r: -(r["at"] or 0))
             out["lessons"] = rows[:lessons]
+            seen = {"checks": {}, "files": {}}
+            for e in self.q("SELECT project, task, type, detail FROM main.events WHERE at >= ? AND type IN "
+                            "('checks-failed', 'counted-findings')", args):
+                kind, text = ("checks", (e["detail"] or "").partition(": ")[2]) if e["type"] == "checks-failed" \
+                    else ("files", e["detail"] or "")
+                for name in set(text.split()):
+                    seen[kind].setdefault(name, set()).add((e["project"], e["task"]))
+            out["repeats"] = {k: sorted(({"name": n, "tickets": len(t)} for n, t in v.items() if len(t) >= 2),
+                                        key=lambda r: (-r["tickets"], r["name"])) for k, v in seen.items()}
         if self.has("escalations", "at"):
             out["asked"] = self.one("SELECT COUNT(*) AS n FROM main.escalations WHERE at >= ?", args).get("n") or 0
         if self.mode == "tasks" and self.has("tasks", "updated_at"):

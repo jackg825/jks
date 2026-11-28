@@ -292,6 +292,15 @@ export default class TeamCentre extends View {
         .child(div().text_size(11.5).text_color(t.muted).font_semibold().child("重工與失敗原因"))
         .child(div().text_size(12).text_color(t.blocked).child(rw.map(([k, name]) => `${name} ${rv.rework[k]}`).join(" · "))));
     }
+    const rp = [...(rv.repeats?.checks ?? []).map((r) => ["檢查", r]), ...(rv.repeats?.files ?? []).map((r) => ["檔案", r])];
+    if (rp.length) {
+      out.push(v_flex().px(12).pt(12).gap(3)
+        .child(div().text_size(11.5).text_color(t.muted).font_semibold().child("重複出現"))
+        .children(rp.map(([kind, r]) => h_flex().gap(6).text_size(11.5)
+          .child(div().w(30).text_color(t.dim).child(kind))
+          .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).child(r.name))
+          .child(div().w(40).text_color(t.dim).child(`${r.tickets} 張`)))));
+    }
     const les = rv.lessons ?? [];
     out.push(v_flex().px(12).pt(12).gap(6)
       .child(div().text_size(11.5).text_color(t.muted).font_semibold().child(`心得 ${les.length}`))
