@@ -169,8 +169,9 @@ while [ "$round" -le "$max" ]; do
 
   capped "$last"
   stage review "$(harness_of reviewer), $(need_model reviewer)"
-  verdict=$(bash "$TEAM_PLUGIN_ROOT/lib/review.sh" "$task") || human "review run failed; see $dir/review.raw.err"
-  add_cost "$dir/review.raw.json"
+  verdict=$(bash "$TEAM_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?
+  [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json"
+  [ "$rrc" -eq 0 ] || human "review run failed; see $dir/review.raw.err"
   last=review
   [ "$verdict" = approve ] || capped review
   case $verdict in

@@ -286,6 +286,21 @@ class Findings(Base):
         self.assertEqual(p.events("done"), ["approved in round 2"])
 
 
+class HarnessFailure(Base):
+    def test_worker_crash_on_a_rerun_is_not_read_as_the_earlier_success(self):
+        p = self.project()
+        p.task()
+        p.start()
+        p.team("retry", "T-1")
+        p.plan(worker={"default": {"crash": True}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.events("harness-error"), ["worker round 1"])
+        self.assertEqual(p.status(), "needs_you")
+
+
 class SameFailure(Base):
     def test_same_check_failure_twice_asks_for_premise(self):
         p = self.project(checks=[{"name": "lint", "run": "test ! -e src/bad.txt"}])

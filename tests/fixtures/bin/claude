@@ -47,6 +47,8 @@ else:
     rnd = re.search(r"round (\d+) of", prompt).group(1)
     plan = load("worker.json")
     step = dict(plan.get("default", {}), **plan.get(rnd, {}))
+    if step.get("crash"):
+        sys.exit(3)
     for p in step.get("commit", ["src/app.txt"]):
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
         with open(p, "w") as f:
