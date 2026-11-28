@@ -23,8 +23,8 @@ cp "$here/mods/team-centre/main.js" "$here/mods/team-centre/mod.json" "$app/mods
 jq --arg team "$team" --arg home "$home" --arg kb "$kb" --arg repo "$(cd "$repo" && pwd)" \
    --arg harness "${TEAM_HARNESS:-claude}" --arg wm "${TEAM_WORKER_MODEL:-claude-opus-5-5}" \
    --arg rm "${TEAM_REVIEWER_MODEL:-claude-opus-5-5}" --arg we "${TEAM_WORKER_EFFORT:-medium}" \
-   --arg re "${TEAM_REVIEWER_EFFORT:-medium}" '
-  .cloned_from = {name: "main"}
+   --arg re "${TEAM_REVIEWER_EFFORT:-medium}" --arg ver "$(herdr-app --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" '
+  .cloned_from = {name: "main", version: $ver}
   | (.. | objects | select(.id? == "work-body") | .children) |= (map(select(.id != "team-centre")) + [{
       id: "team-centre", type: "block", size: {px: 440}, min: 340, max: 760, radius: 10,
       border: {width: 1, color: "border"}, background: "chrome",
