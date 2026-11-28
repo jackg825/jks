@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+
+stub = os.environ["STUB_DIR"]
+argv = sys.argv[1:]
+opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("-")}
+prompt, model = opt.get("-p", ""), opt.get("--model", "")
+reviewer = "--json-schema" in argv
+taskdir = re.search(r"Read (\S+)/task\.json", prompt).group(1)
+
+
+def load(name):
+    try:
+        with open(os.path.join(stub, name)) as f:
+            return json.load(f)
+    except OSError:
+        return {}
+
+
+def git(*args):
+    subprocess.run(["git", *args], check=True, capture_output=True)
+
+
+with open(os.path.join(stub, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt}) + "\n")
+    ncall = f.tell()
+
+if reviewer:
+    path = os.path.join(stub, "reviewer.count")
+    n = int(open(path).read()) if os.path.exists(path) else 0
+    open(path, "w").write(str(n + 1))
+    plan = load("reviewer.json")
+    calls = plan.get("calls", [])
+    step = calls[n] if n < len(calls) else plan.get("default", {})
+    with open(os.path.join(taskdir, "task.json")) as f:
+        task = json.load(f)
+    status = step.get("status", {})
+    out = {"acceptance": [{"acceptance_id": a["id"], "status": status.get(a["id"], "pass"), "command": "true",
+                           "evidence": "stub"} for a in task["acceptance"]],
+           "findings": step.get("findings", []), "checked": ["stub"], "not_checked": []}
+    cost = step.get("cost", 0.5)
+else:
+    rnd = re.search(r"round (\d+) of", prompt).group(1)
+    plan = load("worker.json")
+    step = dict(plan.get("default", {}), **plan.get(rnd, {}))
+    for p in step.get("commit", ["src/app.txt"]):
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        with open(p, "w") as f:
+            f.write(f"round {rnd} call {ncall}\n")
+        git("add", p)
+    tf = step.get("test_file")
+    if tf:
+        os.makedirs(os.path.dirname(tf["path"]), exist_ok=True)
+        with open(tf["path"], "w") as f:
+            f.write(tf["content"])
+        git("add", tf["path"])
+    git("commit", "-q", "-m", f"stub round {rnd}")
+    for p in step.get("dirty", []):
+        with open(p, "w") as f:
+            f.write("dirty\n")
+    with open(os.path.join(taskdir, "impl-notes.md"), "w") as f:
+        f.write(f"# Notes\n\nround {rnd}\n\n## Learned\n\n- stub fact from round {rnd}\n")
+    out = None
+    cost = step.get("cost", 0.5)
+
+print(json.dumps({"is_error": False, "session_id": "stub-session", "total_cost_usd": cost,
+                  "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}))
