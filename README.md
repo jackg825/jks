@@ -71,4 +71,6 @@ Optional fields; a ticket without them runs as before.
 Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
 listed in `unproven.md` and on the ticket. Two rounds failing the same way ask the worker for a
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
-review page lists checks and files that failed in two or more tickets.
+review page lists checks and files that failed in two or more tickets. The gate also fails a
+ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
+whatever harness made the commit.
