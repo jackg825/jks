@@ -1,0 +1,402 @@
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.join(ROOT, "herdr-plugin", "agent-team")
+STUB_BIN = os.path.join(ROOT, "tests", "fixtures", "bin")
+sys.path.insert(0, os.path.join(PLUGIN, "lib"))
+
+
+def sh(args, cwd, env=None):
+    return subprocess.run(args, cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
+
+
+class Project:
+    def __init__(self, checks=None, tests=None):
+        self.tmp = tempfile.mkdtemp(prefix="jstack-test-")
+        self.repo = os.path.join(self.tmp, "proj")
+        self.home = os.path.join(self.tmp, "home")
+        self.stub = os.path.join(self.tmp, "stub")
+        os.makedirs(self.repo)
+        os.makedirs(self.stub)
+        gitconfig = os.path.join(self.tmp, "gitconfig")
+        with open(gitconfig, "w") as f:
+            f.write("[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("TEAM_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
+        env.update(PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}", TEAM_HOME=self.home,
+                   TEAM_KB_DIR=os.path.join(self.tmp, "kb"), TEAM_HARNESS="claude", TEAM_WORKER_MODEL="stub-worker",
+                   TEAM_REVIEWER_MODEL="stub-reviewer", STUB_DIR=self.stub, GIT_CONFIG_GLOBAL=gitconfig,
+                   GIT_CONFIG_NOSYSTEM="1")
+        self.env = env
+        sh(["git", "init", "-q", "-b", "main"], self.repo, env)
+        for d in (".team", ".agents"):
+            shutil.copytree(os.path.join(ROOT, "project-template", d), os.path.join(self.repo, d))
+        spec = {"commands": checks if checks is not None else [{"name": "ok", "run": "true"}]}
+        if tests:
+            spec["tests"] = tests
+        self.write(".team/checks.json", json.dumps(spec))
+        self.write("src/.keep", "")
+        sh(["git", "add", "-A"], self.repo, env)
+        sh(["git", "commit", "-q", "-m", "init"], self.repo, env)
+
+    def write(self, rel, text):
+        path = os.path.join(self.repo, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def task(self, task="T-1", **extra):
+        spec = {"id": task, "title": f"ticket {task}", "goal": "stub", "base_ref": "main",
+                "scope": {"paths": ["src/", "tests/"]}, "acceptance": [{"id": "A1", "text": "works"}],
+                "limits": {"max_rounds": 3}}
+        for k, v in extra.items():
+            if isinstance(v, dict) and isinstance(spec.get(k), dict):
+                spec[k] = dict(spec[k], **v)
+            else:
+                spec[k] = v
+        self.write(f".team/tasks/{task}/task.json", json.dumps(spec))
+
+    def plan(self, worker=None, reviewer=None):
+        for name, data in (("worker", worker), ("reviewer", reviewer)):
+            if data is not None:
+                with open(os.path.join(self.stub, f"{name}.json"), "w") as f:
+                    json.dump(data, f)
+
+    def start(self, task="T-1", env=None):
+        r = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "start", task], cwd=self.repo,
+                           env=dict(self.env, **(env or {})), capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout + r.stderr
+
+    def team(self, *args):
+        return sh([os.path.join(PLUGIN, "bin", "team"), *args], self.repo, self.env)
+
+    def calls(self):
+        try:
+            with open(os.path.join(self.stub, "calls.jsonl")) as f:
+                return [json.loads(line) for line in f]
+        except OSError:
+            return []
+
+    def wt(self, task="T-1"):
+        return os.path.join(self.home, "worktrees", "proj", task)
+
+    def tdir(self, task="T-1"):
+        return os.path.join(self.wt(task), ".team", "tasks", task)
+
+    def read(self, name, task="T-1"):
+        with open(os.path.join(self.tdir(task), name)) as f:
+            return f.read()
+
+    def rows(self, sql, args=()):
+        db = sqlite3.connect(os.path.join(self.home, "state.db"))
+        db.row_factory = sqlite3.Row
+        try:
+            return [dict(r) for r in db.execute(sql, args)]
+        finally:
+            db.close()
+
+    def events(self, kind, task="T-1"):
+        return [r["detail"] for r in self.rows("SELECT detail FROM events WHERE task=? AND type=? ORDER BY id",
+                                               (task, kind))]
+
+    def status(self, task="T-1"):
+        return self.rows("SELECT status FROM tasks WHERE task=?", (task,))[0]["status"]
+
+    def cleanup(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class Base(unittest.TestCase):
+    def project(self, **kw):
+        p = Project(**kw)
+        self.addCleanup(p.cleanup)
+        return p
+
+
+class PlainRun(Base):
+    def test_plain_run_reaches_review_with_cost_and_tokens(self):
+        p = self.project()
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.status(), "review")
+        run = p.rows("SELECT * FROM runs WHERE task='T-1'")[0]
+        self.assertEqual(run["result"], "approved")
+        self.assertAlmostEqual(run["cost_usd"], 1.0)
+        self.assertEqual((run["tokens_in"], run["tokens_out"]), (200, 100))
+        self.assertTrue(p.events("lesson"))
+
+    def test_ticket_without_new_fields_behaves_as_before(self):
+        p = self.project()
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        calls = p.calls()
+        self.assertEqual([c["role"] for c in calls], ["worker", "reviewer"])
+        self.assertEqual(calls[0]["model"], "stub-worker")
+        self.assertNotIn("Prior work", calls[0]["prompt"])
+        self.assertNotIn("Premise", calls[0]["prompt"])
+        self.assertTrue(calls[1]["prompt"].endswith("Give one result per acceptance id."))
+        for kind in ("pickup", "same-failure", "unproven-findings", "fail-first", "round-model", "escalated"):
+            self.assertEqual(p.events(kind), [], kind)
+        self.assertEqual(p.events("done"), ["approved in round 1"])
+        self.assertEqual(json.loads(p.read("fail-first.json")), {"status": "not_configured", "files": []})
+        self.assertIn("worker (claude, stub-worker)", out)
+
+
+class CostCap(Base):
+    def test_task_cap_escalates_after_review_and_stops(self):
+        p = self.project()
+        p.task(limits={"max_cost_usd": 0.6})
+        p.plan(reviewer={"default": {"status": {"A1": "fail"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
+        q = p.rows("SELECT question FROM escalations")[0]["question"]
+        self.assertEqual(q, "cost cap reached: $1.00 of $0.6 after review in round 1; "
+                            "raise limits.max_cost_usd or tell the worker what to drop")
+
+    def test_env_cap_stops_before_the_reviewer(self):
+        p = self.project()
+        p.task()
+
+        rc, out = p.start(env={"TEAM_MAX_COST_USD": "0.4"})
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker"])
+        self.assertIn("after worker in round 1", p.rows("SELECT question FROM escalations")[0]["question"])
+
+    def test_approval_in_the_step_that_reaches_the_cap_is_kept(self):
+        p = self.project()
+        p.task(limits={"max_cost_usd": 1.0})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.status(), "review")
+
+
+class FailFirst(Base):
+    TESTS = {"paths": ["tests/"], "run": "for f in {files}; do bash \"$f\" || exit 1; done"}
+
+    def test_not_configured_without_tests_entry(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"test_file": {"path": "tests/t.sh", "content": "true\n"}}})
+
+        p.start()
+
+        self.assertEqual(json.loads(p.read("fail-first.json"))["status"], "not_configured")
+
+    def test_no_test_changes(self):
+        p = self.project(tests=self.TESTS)
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(p.read("fail-first.json"))["status"], "no_test_changes")
+        self.assertEqual(p.events("fail-first"), ["no_test_changes"])
+        self.assertIn("adds or changes no file under the test paths", p.calls()[1]["prompt"])
+
+    def test_fails_on_base(self):
+        p = self.project(tests=self.TESTS)
+        p.task()
+        p.plan(worker={"default": {"test_file": {"path": "tests/t.sh", "content": "test -f src/app.txt\n"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(p.read("fail-first.json")), {"status": "fails_on_base", "files": ["tests/t.sh"]})
+        self.assertEqual(p.events("fail-first"), ["fails_on_base"])
+        self.assertTrue(p.calls()[1]["prompt"].endswith("Give one result per acceptance id."))
+        self.assertEqual(len(sh(["git", "worktree", "list"], p.repo, p.env).splitlines()), 2)
+
+    def test_passes_on_base_is_advisory(self):
+        p = self.project(tests=self.TESTS)
+        p.task()
+        p.plan(worker={"default": {"test_file": {"path": "tests/t.sh", "content": "true\n"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(p.read("fail-first.json"))["status"], "passes_on_base")
+        self.assertIn("also pass on the base commit", p.calls()[1]["prompt"])
+
+    def test_task_can_opt_out(self):
+        p = self.project(tests=self.TESTS)
+        p.task(verify={"fail_first": False})
+
+        p.start()
+
+        self.assertEqual(json.loads(p.read("fail-first.json"))["status"], "not_configured")
+        self.assertEqual(p.events("fail-first"), [])
+
+
+class Findings(Base):
+    UNPROVEN = {"severity": "major", "file": "src/app.txt", "line": 1, "summary": "guess", "evidence": "reading"}
+    PROVEN = {"severity": "major", "file": "src/app.txt", "line": 2, "summary": "breaks", "evidence": "ran it",
+              "command": "bash tests/x.sh", "output": "FAIL"}
+
+    def test_unproven_major_does_not_trigger_rework(self):
+        p = self.project()
+        p.task()
+        p.plan(reviewer={"default": {"findings": [self.UNPROVEN]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
+        self.assertIn("src/app.txt:1 guess", p.read("unproven.md"))
+        self.assertEqual(p.events("unproven-findings"), ["1 unproven blocker/major findings"])
+        status = p.events("status")[-1]
+        self.assertIn("approved in round 1 with 1 unproven findings", status)
+        detail = json.loads(p.team("ui", "detail", "proj/T-1"))
+        self.assertTrue(any("1 unproven findings" in (e["detail"] or "") for e in detail["events"][:6]))
+
+    def test_proven_major_triggers_rework(self):
+        p = self.project()
+        p.task()
+        p.plan(reviewer={"calls": [{"findings": [self.PROVEN, self.UNPROVEN]}]})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "worker", "reviewer"])
+        fb = p.read("feedback.md")
+        self.assertIn("src/app.txt:2 breaks", fb)
+        self.assertIn("## Unproven (reviewer did not run anything)", fb)
+        self.assertLess(fb.index("src/app.txt:2"), fb.index("## Unproven"))
+        self.assertGreater(fb.index("src/app.txt:1 guess"), fb.index("## Unproven"))
+        self.assertEqual(p.events("counted-findings"), ["src/app.txt"])
+        self.assertEqual(p.events("done"), ["approved in round 2"])
+
+
+class SameFailure(Base):
+    def test_same_check_failure_twice_asks_for_premise(self):
+        p = self.project(checks=[{"name": "lint", "run": "test ! -e src/bad.txt"}])
+        p.task()
+        p.plan(worker={"default": {"commit": ["src/bad.txt"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        prompts = [c["prompt"] for c in p.calls()]
+        self.assertEqual(len(prompts), 3)
+        self.assertNotIn("## Premise", prompts[1])
+        self.assertIn("## Premise", prompts[2])
+        self.assertEqual(p.events("same-failure"), ["round 2: lint", "round 3: lint"])
+        self.assertEqual(p.events("checks-failed")[0], "round 1: lint")
+        self.assertEqual(p.read("fail.r1.sig"), "lint\n")
+
+    def test_same_review_failure_twice_asks_for_premise(self):
+        p = self.project()
+        p.task()
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}, {"status": {"A1": "fail"}}]})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        workers = [c["prompt"] for c in p.calls() if c["role"] == "worker"]
+        self.assertNotIn("## Premise", workers[1])
+        self.assertIn("## Premise", workers[2])
+        self.assertEqual(p.events("same-failure"), ["round 2: A1"])
+
+    def test_different_failures_do_not_ask(self):
+        p = self.project()
+        p.task()
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}, {"findings": [Findings.PROVEN]}]})
+
+        p.start()
+
+        self.assertEqual(p.events("same-failure"), [])
+
+
+class ModelLadder(Base):
+    def test_round_n_uses_nth_model_and_last_repeats(self):
+        p = self.project()
+        p.task(agents={"worker": {"models": "m-one, m-two"}})
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}, {"status": {"A1": "fail"}}]})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["model"] for c in p.calls() if c["role"] == "worker"], ["m-one", "m-two", "m-two"])
+        self.assertEqual(p.events("round-model"), ["round 1: m-one", "round 2: m-two", "round 3: m-two"])
+        self.assertIn("worker (claude, m-two)", out)
+
+
+class Pickup(Base):
+    def test_rerun_with_prior_work_continues_and_review_only_still_works(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}]})
+        rc, out = p.start()
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.events("pickup"), [])
+
+        p.team("review", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "reviewer"])
+        self.assertEqual(p.events("pickup"), [])
+
+        p.team("retry", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        last = p.calls()[-2]
+        self.assertEqual(last["role"], "worker")
+        self.assertIn("Prior work exists on this branch (1 commits since main, 0 uncommitted files; "
+                      "earlier notes: .team/tasks/T-1/impl-notes.r0.md)", last["prompt"])
+        self.assertEqual(p.events("pickup"), ["1 commits since main, 0 uncommitted files"])
+
+
+class Repeats(Base):
+    def test_store_review_reports_checks_and_files_seen_in_two_tickets(self):
+        p = self.project()
+        st = [sys.executable, os.path.join(PLUGIN, "lib", "team_state.py")]
+        for task, kind, detail in (("T-1", "checks-failed", "round 1: lint test"),
+                                   ("T-1", "checks-failed", "round 2: lint"),
+                                   ("T-2", "checks-failed", "round 1: lint"),
+                                   ("T-3", "checks-failed", "round 1"),
+                                   ("T-1", "counted-findings", "src/a.py src/b.py"),
+                                   ("T-2", "counted-findings", "src/a.py")):
+            sh(st + ["event", "--project", "proj", "--task", task, "--type", kind, "--detail", detail], p.repo, p.env)
+        sh(st + ["run", "start", "--project", "proj", "--task", "T-1", "--role", "worker", "--kind", "pipeline"],
+           p.repo, p.env)
+        sh(st + ["run", "finish", "1", "--result", "approved"], p.repo, p.env)
+        from overview_data import Store
+        from overview import App
+        store = Store(os.path.join(p.home, "state.db"))
+        store.reload()
+        now = int(time.time())
+
+        rv = store.review(now - 3600, now)
+        app = App(store)
+        app.rev = rv
+        text = "\n".join(app.review_lines(100, 200))
+
+        self.assertEqual(rv["repeats"], {"checks": [{"name": "lint", "tickets": 2}],
+                                         "files": [{"name": "src/a.py", "tickets": 2}]})
+        self.assertIn("重複出現", text)
+        self.assertIn("src/a.py", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
