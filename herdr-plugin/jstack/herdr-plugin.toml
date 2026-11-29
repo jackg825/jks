@@ -1,0 +1,35 @@
+id = "local.jstack"
+name = "jstack"
+version = "0.2.0"
+min_herdr_version = "0.7.0"
+description = "Task pipeline, state board and knowledge base for coding agents"
+platforms = ["macos", "linux"]
+
+[[startup]]
+command = ["bash", "lib/reconcile.sh"]
+
+[[actions]]
+id = "board"
+title = "jstack board"
+contexts = ["workspace"]
+command = ["bash", "lib/open-board.sh"]
+
+[[actions]]
+id = "control"
+title = "jstack control centre"
+contexts = ["workspace"]
+command = ["bash", "lib/open-control.sh"]
+
+[[panes]]
+id = "board"
+title = "jstack board"
+placement = "popup"
+width = "80%"
+height = "70%"
+command = ["bash", "lib/board-pane.sh"]
+
+[[panes]]
+id = "control"
+title = "jstack control centre"
+placement = "split"
+command = ["python3", "lib/overview.py"]

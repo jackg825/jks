@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(jstack:*)",
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git diff:*)",
+      "Bash(git branch --list:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git worktree list:*)",
+      "Read(./.jstack/**)",
+      "Edit(./.jstack/**)",
+      "Write(./.jstack/**)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(sudo:*)",
+      "Bash(herdr server:*)"
+    ]
+  }
+}

@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-src=$0
-while [ -L "$src" ]; do
-  t=$(readlink "$src")
-  case $t in /*) src=$t ;; *) src=$(dirname "$src")/$t ;; esac
-done
-exec bash "$(dirname "$src")/jstack" "$@"
