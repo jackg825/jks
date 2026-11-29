@@ -32,6 +32,7 @@
 | **8. 實測 A＋增量 1–3 實作與踩坑** | 實測 `agy 1.5.20` 額度與 `plugins.json` 掛載機制 | 實測發現：(1) 未重現 4x 額度；(2) `agy 1.5.20` 的 `plugins.json` **不展開 `~/`**，必須用絕對路徑；(3) `agy` 寫檔工具名為 `write_file`（參數 `Path`）；(4) `agy plugin disable` 不管 `plugins.json` 項目，須用 `"exclude"` | 全面改用真實觀測到的介面實作並以活體探針與真實模型 `jks start` 跑通整張票（含 `agy` reviewer 首輪合法 `structured_output`） |
 | **9. Fable-5.2 第二輪程式碼審查** | 初版增量交付後，請 Fable-5.2 靜態審查未提交 diff | 抓出 3 個實質漏洞：(1) `--diff-filter=AM` 會漏掉改名檔 `R`；(2) 不傳 `--agent` 後 `reviewer` 失去工具白名單且可用 shell 重導向/`sed -i` 寫檔；(3) outside layout 移除 worktree plugin 後遺漏 `rules/AGENTS.md`。另指出 `repo` layout 重複記 `JKS_CMD_LOG`、`-nm`/`--no-veri` 漏網、`jks` 自打、`plugins.json` 指 dev checkout 與 `N=1` 統計過推 | **全數修正 3 項必修與 4 項次要問題**：`silencers.sh` 改 `AMR`＋單字元字元類防自打、`jks-guard` 升級 `matcher: "*"` 角色白名單預設拒絕＋唯讀 shell 防護＋`JKS_LAYOUT=repo` 去重、`agy.sh` 外部注入 `rules/AGENTS.md`、更正實測 A 統計解讀 |
 | **10. 自包含遷移與最終驗證** | 準備將 `plugins/` 複製到 `~/.local/share/jks/plugins` 穩定掛載 | 檢查發現 `jks-guard` 原本用 `../../../project-template/...` 委派 shell guard，複製出 repo 後會斷裂 | 將 `plugins/jks-guard/hooks/pretool-guard.sh` 改為**完全自包含**、補上異地複製單元測試，完成 `~/.local/share/jks/plugins` 部署與活體探針驗證 |
+| **11. Herdr 整合與控制中心增量修補** | 盤點 `herdr-app` 控制中心（`jks-centre`）是否需重設計並與新版 `agy` 接軌 | 389 行既有面板架構與保留管線高度吻合，不需重寫；實查發現 3 個接縫（`install.sh` 缺 GUI `PATH` 與 `agy` 預設、`orch.sh` 寫死 `claude`、`setup` 新專案未進面板）與 `agy` token 未映射 | 不重設計面板，直接落實 4 項增量修補（`agy.sh` `.usage` 映射、`install.sh --harness`＋`PATH`、`orch.sh` 支援 `agy`/`claude`、`setup.sh`/`ui_json.py` 自動發現＋抽屜「開 worktree」），166 tests（含 Node）零略過全數通過 |
 
 ---
 
@@ -39,7 +40,7 @@
 
 ### 已實測驗證
 - **實測 A（`agy 1.5.20`）**：小額 1-turn 實驗兩組均落於 ~1% 單次扣額階梯下限；大額 2-turn（~110 KB 語料，`gemini-4-neon-high`）實驗未重現 4x（`5h` bucket 實測比值 `1.368x` 絕對值／`1.417x` 單位成本，但屬 `N=1` 且系統提示與工具集不同，不外推為固定節省百分比）。
-- **自動化測試**：`bash .agents/plugins/jks/bin/run.sh tests` 全數通過（含改名檔消音、純改名舊債不誤報、`silencers.sh` 與測試檔零自打、`pretool-guard` 繞過指令、`agy` outside layout 規則注入、`jks-guard` 預設拒絕與異地複製自包含測試），`syntax`、`json`、`agy plugin validate` 均為 0 錯誤。
+- **自動化測試**：`bash .agents/plugins/jks/bin/run.sh tests` 全數通過（**166 tests OK, 0 skipped**，含 Node 驅動的 `jks-centre` 測試、改名檔消音、純改名舊債不誤報、零自打、`pretool-guard` 繞過指令、`agy` outside layout 規則注入與 token 累計、`jks orch`、`jks setup` 面板自動發現、`jks-guard` 預設拒絕與異地複製自包含測試），`syntax`、`json`、`herdr-app check`、`agy plugin validate` 均為 0 錯誤。
 - **真實 `agy 1.5.20` 活體探針**：
   - 穩定路徑 `~/.local/share/jks/plugins` 載入成功；`JKS_ROLE=reviewer` 下 `read_file` 放行、`search_web` 拒絕、`cat hello.txt > copy.txt` 拒絕；`JKS_ROLE` 未設時一般寫檔不受影響。
   - `~/.gemini/config/plugins.json` 加上 `"exclude": ["first-principles"]` 後，確認公理停止載入而 `jks-guard` 仍持續阻擋寫檔。
@@ -50,4 +51,4 @@
 - **不引入全域 `Stop` hook 同步快檢**：避免每次互動純問答與 Flutter 等慢冷啟動專案受阻。
 - **不建跨專案 `precedents/`＋FTS5 與自動化 `ship` PR 合併**：避免公司程式碼外洩合規風險，並維持「push／建 PR／合併／部署由人類執行」的既有安全邊界。
 - **不自動掃 `.json` 設定檔變更**：`silencers.sh` 聚焦於程式碼行內消音指令，設定檔放寬仍由 PR/reviewer 審查把關。
-- **後續小優化候選**：在 `herdr-plugin/jks/adapters/agy.sh` 補映射 `.usage` 的 `tokens_in`/`tokens_out`（目前 `jks show` 對 `agy` 仍顯示 `0`）。
+- **不重設計 `herdr-app` 控制中心**：現有 4 分頁架構已符合實戰觀測需求，已完成 `agy` token、GUI `PATH`、`orch`、外部專案發現與「開 worktree」修補。

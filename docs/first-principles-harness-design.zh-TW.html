@@ -527,8 +527,8 @@
 
       <div class="kpi-grid">
         <div class="kpi">
-          <div class="num">163 / 163</div>
-          <div class="label">自動化單元＋管線測試通過（<code>skipped=5</code>，新增 16 支）</div>
+          <div class="num">166 / 166</div>
+          <div class="label">自動化單元＋管線測試通過（<code>0 skipped</code>，含 Node 面板測試，新增 19 支）</div>
         </div>
         <div class="kpi">
           <div class="num">5 條</div>
@@ -940,8 +940,8 @@ cp -R plugins/jks-guard plugins/first-principles ~/.local/share/jks/plugins/
             <tr>
               <th scope="row">全 repo 自動化測試</th>
               <td><code>bash .agents/plugins/jks/bin/run.sh tests</code> + <code>syntax</code> + <code>json</code></td>
-              <td><span class="badge ok">163 tests OK</span></td>
-              <td>涵蓋改名檔消音、純改名不誤報、零自打、<code>jks-guard</code> 預設拒絕與異地複製自包含測試（<code>skipped=5</code>）</td>
+              <td><span class="badge ok">166 tests OK</span></td>
+              <td>含改名檔消音、零自打、<code>jks-guard</code> 預設拒絕與異地自包含、<code>agy</code> token 累計、<code>jks orch</code>、Node 面板與「開 worktree」測試（<code>0 skipped</code>）</td>
             </tr>
             <tr>
               <th scope="row">穩定路徑外掛活體探針</th>
@@ -1158,8 +1158,8 @@ cp -R plugins/jks-guard plugins/first-principles ~/.local/share/jks/plugins/
           <p>挑選 5–10 個真實開發任務，記錄每票的退回輪數、<code>silencers</code> 與 <code>fail-first</code> 攔截次數、<code>reviewer</code> 抓到的有效缺陷數與人類覆寫量；唯有數據證實某段流程零貢獻時，才評估刪減舊管線。</p>
         </div>
         <div class="card blue-bar">
-          <h3>已辨識的小額技術優化</h3>
-          <p><code>agy 1.5.20</code> 的 <code>.raw.json.native</code> 已內含 <code>.usage</code>（input/output/cache tokens），未來可在 <code>agy.sh</code> 補上欄位映射，讓 <code>jks show</code> 能正確累計 <code>agy</code> token 消耗。</p>
+          <h3>Herdr ＋ <code>jks-centre</code> 整合已就緒（<code>937262a</code>）</h3>
+          <p>已完成 <code>agy.sh</code> <code>.usage</code> token 映射、<code>jks orch</code> 支援 <code>agy</code>／<code>claude</code>、<code>herdr-app/install.sh --harness</code> 寫入 GUI <code>PATH</code>、<code>jks setup</code> 專案自動進面板選單，以及 <code>review</code>／<code>needs_you</code> 抽屜一鍵「開 worktree」檢視 diff（<code>herdr-app check</code> 通過）。</p>
         </div>
         <div class="card warn-bar">
           <h3>刻意暫緩（待證據觸發）</h3>
@@ -1172,12 +1172,12 @@ cp -R plugins/jks-guard plugins/first-principles ~/.local/share/jks/plugins/
   <footer class="site-footer">
     <div class="container">
       <p>
-        相關文件：<a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
-        <a href="./harness-design-journey.zh-TW.md">設計演進完整紀錄（Markdown）</a> ·
-        <a href="./GUIDE.zh-TW.md">jks 使用指南</a> ·
+        相關文件：<a href="./GUIDE.zh-TW.html">jks 操作指南（HTML）</a> ·
+        <a href="./GUIDE.zh-TW.md">jks 操作指南（Markdown）</a> ·
+        <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
         <a href="../README.md">README</a>
       </p>
-      <p>本文件與 <code>jks</code> 實作狀態完全對齊（2026-11-29，163 tests OK）。</p>
+      <p>本文件與 <code>jks</code> 實作狀態完全對齊（2026-11-30，166 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>
