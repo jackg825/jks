@@ -38,6 +38,13 @@ class TemplateSettings(unittest.TestCase):
         self.assertEqual(len(others), 11)
         self.assertEqual(leaks, [])
 
+    def test_template_claude_worker_and_reviewer_allow_the_run_script(self):
+        roles = ("claude-worker.json", "claude-reviewer.json")
+
+        missing = [r for r in roles if "Bash(bash .agents/plugins/jks/bin/run.sh:*)" not in allowed(os.path.join(TEMPLATE, r))]
+
+        self.assertEqual(missing, [])
+
     def test_every_template_settings_file_is_valid_json(self):
         paths = glob.glob(os.path.join(TEMPLATE, "*.json"))
 

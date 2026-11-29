@@ -3,22 +3,21 @@
 set -uo pipefail
 task=${1:?}
 dir=.jks/tasks/$task
-main=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
-tj="$main/$dir/task.json"
-[ -f "$tj" ] || tj=$dir/task.json
+. "$JKS_PLUGIN_ROOT/lib/common.sh"
+tj=$(cfg_file "tasks/$task/task.json")
 base=$(jq -er '.base_ref' "$tj") || exit 1
 fb="$dir/checks.feedback.md"
 mkdir -p "$dir/checks"
 printf '# Checks failed\n\n' > "$fb"
 : > "$dir/checks/failed.txt"
 fail=0
-cj="$main/.jks/checks.json"
-[ -f "$cj" ] || cj=.jks/checks.json
+cj=$(cfg_file checks.json)
 note() { printf '%s\n' "$1" >> "$fb"; fail=1; }
 failed() { printf '%s\n' "$1" >> "$dir/checks/failed.txt"; }
 
 [ "$tj" -ef "$dir/task.json" ] || cmp -s "$tj" "$dir/task.json" || {
-  note "- $dir/task.json differs from the main checkout's copy. The ticket is read from the main checkout; leave $dir/task.json alone and do not edit, move or delete it. It is restored before the next round."
+  if [ "$layout" = outside ]; then src="the ticket file outside the repository"; else src="the main checkout's copy"; fi
+  note "- $dir/task.json differs from $src. The ticket is read from there; leave $dir/task.json alone and do not edit, move or delete it. It is restored before the next round."
   failed task-json; }
 
 [ -s "$dir/impl-notes.md" ] || { note "- $dir/impl-notes.md is missing or empty."; failed impl-notes; }
@@ -40,6 +39,9 @@ while IFS= read -r f; do
   case $f in
     .jks/checks.json|.jks/settings/*|.agents/plugins/jks/*)
       note "- Protected: $f defines or permits the checks and must not change on a task branch. Revert it, or write BLOCKED: need $f because <reason>."; failed protected ;;
+    .jks/*)
+      [ "$layout" = outside ] || continue
+      note "- Protected: $f is under .jks/, but this project keeps its jks files outside the repository; remove it from the branch."; failed protected ;;
   esac
 done < <(git diff --name-only --no-renames "$base"...HEAD)
 

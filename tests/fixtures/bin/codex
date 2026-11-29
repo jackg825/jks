@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import sys
+
+stub = os.environ["STUB_DIR"]
+argv = sys.argv[1:]
+assert argv[0] == "exec", argv
+argv = argv[1:]
+if argv and argv[0] == "resume":
+    argv = argv[2:]
+opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("-")}
+prompt = argv[-1]
+reviewer = "--output-schema" in argv
+taskdir = re.search(r"Read (\S+)/task\.json", prompt).group(1)
+
+with open(os.path.join(stub, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "harness": "codex", "model": opt.get("-m"),
+                        "prompt": prompt, "sandbox": opt.get("-c")}) + "\n")
+
+if reviewer:
+    with open(os.path.join(taskdir, "task.json")) as f:
+        task = json.load(f)
+    out = {"acceptance": [{"acceptance_id": a["id"], "status": "pass", "command": "true", "evidence": "stub",
+                           "evidence_level": "test"} for a in task["acceptance"]],
+           "findings": [], "checked": ["stub"], "not_checked": []}
+    with open(opt["-o"], "w") as f:
+        json.dump(out, f)
+else:
+    rnd = re.search(r"round (\d+) of", prompt).group(1)
+    os.makedirs("src", exist_ok=True)
+    with open("src/app.txt", "w") as f:
+        f.write(f"codex round {rnd}\n")
+    with open(os.path.join(taskdir, "impl-notes.md"), "w") as f:
+        f.write(f"# Notes\n\ncodex round {rnd}\n")
+    with open(opt["-o"], "w") as f:
+        f.write("done\n")
+print(json.dumps({"type": "thread.started", "thread_id": "stub-thread"}))
