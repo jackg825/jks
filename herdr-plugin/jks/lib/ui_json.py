@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 
+from jks_paths import home as jks_home
 from overview import App, HIST_WINDOW, ref_of, stage_text, age_of
 from overview_data import Store, parse_filter
 
@@ -44,6 +45,20 @@ def projects(store, home_repo):
                          f"AND repo_dir IS NOT NULL AND repo_dir <> '' GROUP BY project, repo_dir ORDER BY {order}"):
             if r["project"] not in found and os.path.isdir(r["repo_dir"]):
                 found[r["project"]] = {"name": r["project"], "repo": r["repo_dir"], "home": False}
+    pdir = os.path.join(jks_home(), "projects")
+    if os.path.isdir(pdir):
+        for name in sorted(os.listdir(pdir)):
+            if name in found or name.startswith("."):
+                continue
+            rp = os.path.join(pdir, name, "repo.path")
+            if os.path.isfile(rp):
+                try:
+                    with open(rp, encoding="utf-8") as f:
+                        repo = f.read().strip()
+                except OSError:
+                    continue
+                if repo and os.path.isdir(repo):
+                    found[name] = {"name": name, "repo": os.path.realpath(repo), "home": False}
     rest = sorted((p for p in found.values() if not p["home"]), key=lambda p: p["name"])
     return [p for p in found.values() if p["home"]] + rest
 

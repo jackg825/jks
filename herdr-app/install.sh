@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Installs the control-centre mod and a "jks" layout into Herdr App.
 set -euo pipefail
-usage='usage: herdr-app/install.sh --repo <project checkout> [--home <state dir>] [--kb <kb dir>]'
-repo="" home="${JKS_HOME:-$HOME/.local/share/jks}" kb="${JKS_KB_DIR:-$HOME/agent-kb}"
+usage='usage: herdr-app/install.sh --repo <project checkout> [--harness agy|claude|codex] [--home <state dir>] [--kb <kb dir>]'
+repo="" harness="${JKS_HARNESS:-agy}" home="${JKS_HOME:-$HOME/.local/share/jks}" kb="${JKS_KB_DIR:-$HOME/agent-kb}"
 while [ $# -gt 0 ]; do
   case $1 in
     --repo) repo=${2:?$usage}; shift ;;
+    --harness) harness=${2:?$usage}; shift ;;
     --home) home=${2:?$usage}; shift ;;
     --kb) kb=${2:?$usage}; shift ;;
     *) echo "$usage" >&2; exit 2 ;;
@@ -13,6 +14,24 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$repo" ] && [ -d "$repo" ] || { echo "$usage" >&2; exit 2; }
+case "$harness" in
+  agy)    def_model="gemini-4-neon-medium" ;;
+  claude) def_model="claude-opus-5-5" ;;
+  codex)  def_model="gpt-6.2-astra" ;;
+  *) echo "unknown harness '$harness' (expected agy, claude, or codex)" >&2; exit 2 ;;
+esac
+wm="${JKS_WORKER_MODEL:-$def_model}"
+rm="${JKS_REVIEWER_MODEL:-$def_model}"
+we="${JKS_WORKER_EFFORT:-medium}"
+re="${JKS_REVIEWER_EFFORT:-medium}"
+
+# Build a deduplicated PATH so GUI-spawned Herdr App tabs find agy/claude/codex, jq and herdr-app.
+raw_path="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
+if hbin=$(command -v "$harness" 2>/dev/null); then
+  raw_path="$(dirname "$hbin"):$raw_path"
+fi
+gui_path=$(python3 -c 'import sys; seen=[]; [seen.append(p) for p in sys.argv[1].split(":") if p and p not in seen]; print(":".join(seen))' "$raw_path")
+
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 jks=$(cd "$here/../herdr-plugin/jks/bin" && pwd)/jks
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
@@ -21,17 +40,17 @@ app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 mkdir -p "$app/mods/jks-centre"
 cp "$here/mods/jks-centre/main.js" "$here/mods/jks-centre/mod.json" "$app/mods/jks-centre/"
 jq --arg jks "$jks" --arg home "$home" --arg kb "$kb" --arg repo "$(cd "$repo" && pwd)" \
-   --arg harness "${JKS_HARNESS:-claude}" --arg wm "${JKS_WORKER_MODEL:-claude-opus-5-5}" \
-   --arg rm "${JKS_REVIEWER_MODEL:-claude-opus-5-5}" --arg we "${JKS_WORKER_EFFORT:-medium}" \
-   --arg re "${JKS_REVIEWER_EFFORT:-medium}" --arg ver "$(herdr-app --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" '
+   --arg harness "$harness" --arg wm "$wm" --arg rm "$rm" --arg we "$we" --arg re "$re" \
+   --arg path "$gui_path" --arg ver "$(herdr-app --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" '
   .cloned_from = {name: "main", version: $ver}
   | (.. | objects | select(.id? == "work-body") | .children) |= (map(select(.id != "jks-centre")) + [{
       id: "jks-centre", type: "block", size: {px: 440}, min: 340, max: 760, radius: 10,
       border: {width: 1, color: "border"}, background: "chrome",
       content: {mod: "jks-centre", props: {jks: $jks, repo: $repo,
-        env: {JKS_HOME: $home, JKS_KB_DIR: $kb, JKS_HARNESS: $harness, JKS_WORKER_MODEL: $wm,
-              JKS_REVIEWER_MODEL: $rm, JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}}}}])' \
+        env: {PATH: $path, JKS_HOME: $home, JKS_KB_DIR: $kb, JKS_HARNESS: $harness,
+              JKS_WORKER_MODEL: $wm, JKS_REVIEWER_MODEL: $rm,
+              JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}}}}])' \
   "$app/layouts/main.json" > "$app/layouts/jks.json.tmp"
 mv "$app/layouts/jks.json.tmp" "$app/layouts/jks.json"
 herdr-app check "$app/mods/jks-centre"
-echo "installed. Switch with: herdr-app do layout.switch --name jks"
+echo "installed ($harness: $wm). Switch with: herdr-app do layout.switch --name jks"

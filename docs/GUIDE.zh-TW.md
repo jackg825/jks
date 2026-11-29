@@ -189,8 +189,10 @@ jks setup --repo /path/to/project
 **3. 裝控制中心面板（選用）**
 
 ```bash
-~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/project
+~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/project --harness agy
 ```
+
+`--harness` 預設為 `agy`（可選 `agy`、`claude`、`codex`，自動帶入對應預設模型並寫入包含 CLI 路徑的 `PATH` 給 Herdr App 背景分頁使用）。
 
 ```bash
 herdr-app do layout.switch --name jks
@@ -198,7 +200,7 @@ herdr-app do layout.switch --name jks
 
 `Ctrl-Shift-L` 切回 Herdr 原本的版面。
 
-面板列出狀態資料庫裡所有專案的票（每列以 `<專案>/T-<n>` 標示），每個動作都在那張票自己的 repository 執行。`--repo` 只決定開票時預設開到哪個專案。
+面板列出狀態資料庫裡所有專案的票（每列以 `<專案>/T-<n>` 標示）以及已跑過 `jks setup` 的外部版面專案，每個動作都在那張票自己的 repository 執行。`--repo` 只決定開票時預設開到哪個專案。工單展開後在 `待審`／`待你` 狀態可直接點「開 worktree」開啟終端機分頁檢視 diff。
 
 ## 日常使用
 
@@ -207,7 +209,7 @@ herdr-app do layout.switch --name jks
 三種方式，結果一樣：
 
 - **指令**：`jks new "<標題>"`。
-- **跟協調者說**：`jks orch` 啟動，用中文描述，它會開票並補上驗收條件。
+- **跟協調者說**：`jks orch` 啟動（支援 `agy` 與 `claude`，依 `JKS_ORCHESTRATOR_HARNESS` 或 `JKS_HARNESS` 切換，預設 `agy`），用中文描述，它會開票並補上驗收條件。
 - **面板上方的輸入框**：打標題按 Enter。面板知道不只一個專案時，輸入框左邊會有「→ <專案> ▾」顯示草稿要開到哪個專案，預設是安裝時 `--repo` 指定的那個；點它選別的專案，再按 Enter 就會在那個專案的 repository 跑 `jks new`，草稿以 `<專案>/T-<n>` 出現在清單。面板認得的專案是狀態資料庫裡有票的專案加上安裝時的 repository，目錄已不存在的不列出。只有一個專案時沒有這個選項，跟以前一樣直接開。
 
 草稿要補兩樣東西才能排入，檔案在 `.jks/tasks/<票號>/task.json`（外部版面在 `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json`；`jks new` 會印出完整路徑）：

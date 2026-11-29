@@ -18,6 +18,7 @@ git rev-parse --git-common-dir >/dev/null 2>&1 || { echo "jks setup: not inside 
 tpl=$(jks_template) || { echo "jks setup: no project template; set JKS_TEMPLATE to the project-template directory of your jks checkout" >&2; exit 2; }
 [ -d "$tpl/.jks" ] && [ -d "$tpl/.agents/plugins/jks" ] || { echo "jks setup: $tpl is not a jks project template" >&2; exit 2; }
 if [ -d "$outside_dir" ]; then
+  [ -f "$outside_dir/repo.path" ] || printf '%s\n' "$main_dir" > "$outside_dir/repo.path"
   echo "$project already uses $outside_dir"
   exit 0
 fi
@@ -27,6 +28,7 @@ cp "$tpl/.jks/checks.json" "$tpl/.jks/project.md" "$tmp/"
 cp -R "$tpl/.jks/settings" "$tmp/settings"
 [ ! -d "$tpl/.jks/examples" ] || cp -R "$tpl/.jks/examples" "$tmp/examples"
 mkdir -p "$tmp/tasks"
+printf '%s\n' "$main_dir" > "$tmp/repo.path"
 mv "$tmp" "$outside_dir"
 echo "$project: jks files in $outside_dir"
 echo "  fill in $outside_dir/project.md and $outside_dir/checks.json; plugin files come from $tpl/.agents/plugins/jks"

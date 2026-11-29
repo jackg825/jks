@@ -17,7 +17,7 @@ const ago = (s) => {
 };
 const target = (projects, chosen) => (projects ?? []).find((p) => p.name === chosen) ?? (projects ?? []).find((p) => p.home) ?? null;
 const newTicket = (title, project) => (project && !project.home ? { args: ["new", title, "--repo", project.repo], cwd: project.repo } : { args: ["new", title], cwd: undefined });
-const money = (x) => (x === null || x === undefined ? "—" : `$${Number(x).toFixed(2)}`);
+const money = (x) => (x === null || x === undefined || Number(x) === 0 ? "—" : `$${Number(x).toFixed(2)}`);
 const tokens = (n) => (!n ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 const pct = (a, b) => (b ? `${Math.round((100 * (a || 0)) / b)}%` : "—");
 const clock = (ts) => {
@@ -178,7 +178,7 @@ export default class JksCentre extends View {
       .hover((s) => s.opacity(0.85)).on_click((_e, cx) => { cx.stop_propagation(); action(cx); }).child(text);
   }
 
-  actions(t, row) {
+  actions(t, row, d) {
     const k = row.ref;
     const out = [];
     const s = row.status;
@@ -191,13 +191,14 @@ export default class JksCentre extends View {
     if (s === "draft" || s === "queued" || s === "running") out.push(this.button(t, `a-prio-${k}`, `優先 P${row.priority}`, (cx) => this.act(cx, ["prio", k, String((row.priority % 3) + 1)], row, `優先度 ${k}`)));
     if (s === "review" || s === "done" || s === "cancelled") out.push(this.button(t, `a-seen-${k}`, "已讀", (cx) => this.act(cx, ["task", "seen", k], row, `已讀 ${k}`)));
     if (row.pane && /^t[0-9a-z]+$/.test(row.pane) && s === "running") out.push(this.button(t, `a-term-${k}`, "看終端機", () => run("pane.focus", { terminal: row.pane })));
+    if (d?.worktree && (s === "review" || s === "needs_you")) out.push(this.button(t, `a-wt-${k}`, "開 worktree", () => run("tab.new", { name: `${row.task} review`, folder: d.worktree, focus: true })));
     if (s !== "done" && s !== "cancelled") out.push(this.button(t, `a-cancel-${k}`, "取消", (cx) => this.act(cx, ["cancel", k], row, `取消 ${k}`), "danger"));
     return out;
   }
 
   drawer(t, row) {
     const d = this.detail && this.detail.ref === row.ref ? this.detail : null;
-    const meta = [STATUS[row.status] ?? row.status, row.stage, d?.model, d ? money(d.cost) : null].filter(Boolean).join(" · ");
+    const meta = [STATUS[row.status] ?? row.status, row.stage, d?.harness, d?.model, d?.cost ? money(d.cost) : null].filter(Boolean).join(" · ");
     const el = v_flex().mx(8).mb(6).p(10).gap(8).rounded(8).bg(t.surface).border_1().border_color(t.border).text_size(12)
       .child(div().text_color(t.muted).child(meta));
     if (row.question) el.child(div().text_color(t.blocked).child(row.question));
@@ -216,7 +217,7 @@ export default class JksCentre extends View {
           .child(this.button(t, `m-ok-${row.ref}`, "送出", (cx) => this.submit(cx), "primary"))
           .child(this.button(t, `m-no-${row.ref}`, "取消輸入", (cx) => { this.mode = null; cx.notify(); })));
     } else {
-      el.child(h_flex().gap(6).flex_wrap().children(this.actions(t, row)));
+      el.child(h_flex().gap(6).flex_wrap().children(this.actions(t, row, d)));
     }
     return el;
   }

@@ -37,11 +37,13 @@ STUBS = {
         "export const Input = { new: () => chain() };\n"),
     "herdr": (
         "export const calls = [];\n"
+        "export const runs = [];\n"
         "export const state = { props: {}, reply: () => ({ code: 0, stdout: '' }) };\n"
         "export const exec = async (cmd, args, opts) => { calls.push({ args, cwd: opts.cwd }); return state.reply(args); };\n"
         "export const props = () => state.props;\n"
         "export const theme = () => new Proxy({}, { get: (_o, k) => String(k) });\n"
-        "export const run = () => {}, notify = () => {}, window = () => ({ visible: true }), setBadge = () => {};\n"
+        "export const run = (name, args) => { runs.push({ name, args }); };\n"
+        "export const notify = () => {}, window = () => ({ visible: true }), setBadge = () => {};\n"
         "export const checking = () => true;\n"),
 }
 
@@ -139,6 +141,18 @@ class Projects(WithProjects):
 
         self.assertEqual([x["name"] for x in snap["projects"]], ["other"])
 
+    def test_snapshot_lists_outside_setup_project_before_any_ticket(self):
+        p = self.project()
+        ext = os.path.join(p.tmp, "extrepo")
+        git_repo(ext, p.env)
+        sh(JKS + ["setup", "--repo", ext], p.tmp, p.env)
+
+        snap = self.snapshot(p, "--repo", p.repo)
+
+        names = [(x["name"], os.path.realpath(x["repo"]), x["home"]) for x in snap["projects"]]
+        self.assertEqual(names, [("proj", os.path.realpath(p.repo), True),
+                                 ("extrepo", os.path.realpath(ext), False)])
+
 
 @unittest.skipUnless(NODE, "node is needed to load the panel module")
 class PanelNewTicket(WithProjects):
@@ -213,6 +227,48 @@ class PanelNewTicket(WithProjects):
         out = self.panel(p, self.snapshot(p, "--repo", p.repo))
 
         self.assertEqual(out["ticket"], {"args": ["new", "panel ticket"], "cwd": p.repo})
+
+    def test_review_drawer_opens_worktree_tab(self):
+        p = self.project()
+        d = os.path.join(p.tmp, "panel-wt")
+        for name, src in STUBS.items():
+            os.makedirs(os.path.join(d, "node_modules", name))
+            with open(os.path.join(d, "node_modules", name, "package.json"), "w") as f:
+                json.dump({"name": name, "type": "module", "main": "index.js"}, f)
+            with open(os.path.join(d, "node_modules", name, "index.js"), "w") as f:
+                f.write(src)
+        with open(os.path.join(d, "package.json"), "w") as f:
+            json.dump({"type": "module"}, f)
+        shutil.copy(MAIN_JS, os.path.join(d, "main.js"))
+        wt = os.path.join(p.home, "worktrees", "proj", "T-1")
+        driver = r"""
+import JksCentre from "./main.js";
+import { runs, state } from "herdr";
+const wt = process.argv[2];
+const row = { ref: "proj/T-1", project: "proj", task: "T-1", title: "Ready", status: "review", priority: 2, stage: "approved", age: 10 };
+const snap = { ready: true, counts: { needs: 0, running: 0, today: 1, cost: 0 }, sections: { review: { total: 1, rows: [row] } }, projects: [] };
+const detail = { ...row, worktree: wt, harness: "agy", model: "gemini-4-neon-medium", cost: 0, events: [] };
+state.props = { jks: "jks", repo: "/tmp", env: {}, open: "proj/T-1" };
+state.reply = (args) => ({ code: 0, stdout: JSON.stringify(args.includes("detail") ? detail : snap) });
+const pending = [];
+const cx = { notify() {}, stop_propagation() {}, spawn: (f) => pending.push(f(cx)) };
+const settle = async () => { while (pending.length) await pending.shift(); };
+const walk = (n, out = []) => { const el = n && n.__el; if (!el) return out; out.push(el); el.kids.forEach((k) => walk(k, out)); return out; };
+const view = new JksCentre();
+view.init({}, cx);
+view.refresh(cx);
+await settle();
+const btn = walk(view.render()).find((el) => el.id === "a-wt-proj/T-1");
+if (btn) btn.click({}, cx);
+console.log(JSON.stringify({ found: Boolean(btn), runs }));
+"""
+        with open(os.path.join(d, "driver_wt.js"), "w") as f:
+            f.write(driver)
+        r = subprocess.run([NODE, "driver_wt.js", wt], cwd=d, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertTrue(out["found"])
+        self.assertEqual(out["runs"], [{"name": "tab.new", "args": {"name": "T-1 review", "folder": wt, "focus": True}}])
 
 
 class GuidePanelProjects(unittest.TestCase):
