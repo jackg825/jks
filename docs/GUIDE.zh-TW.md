@@ -63,7 +63,7 @@ jstack close T-1
 | 腳本關卡 | 每輪工作者做完之後 | 見下一節 | `.jstack/checks.json`、票的 `scope.paths` |
 | 審查判定 | 關卡通過之後 | 見「判定規則」 | 票的 `acceptance` |
 
-設定檔與角色提示都從主 checkout 讀取，不從票的 worktree 讀，所以工作者改不到正在生效的那一份。
+設定檔、角色提示與 `checks.json` 都從主 checkout 讀取，不從票的 worktree 讀，所以工作者改不到正在生效的那一份。
 
 ### 腳本關卡擋什麼
 

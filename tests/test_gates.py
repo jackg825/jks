@@ -229,6 +229,18 @@ class FailFirst(Base):
         self.assertTrue(p.calls()[1]["prompt"].endswith("Give one result per acceptance id."))
         self.assertEqual(len(sh(["git", "worktree", "list"], p.repo, p.env).splitlines()), 2)
 
+    def test_a_test_file_name_is_not_run_as_shell(self):
+        name = "tests/$(touch ${STUB_DIR}_pwned).sh"
+        p = self.project(tests=self.TESTS)
+        p.task()
+        p.plan(worker={"default": {"test_file": {"path": name, "content": "true\n"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(p.read("fail-first.json")), {"status": "passes_on_base", "files": [name]})
+        self.assertFalse(os.path.exists(p.stub + "_pwned"))
+
     def test_passes_on_base_is_advisory(self):
         p = self.project(tests=self.TESTS)
         p.task()
@@ -344,6 +356,16 @@ class Protected(Base):
         self.assertEqual([c["role"] for c in p.calls()], ["worker"])
         self.assertEqual(p.read("checks/failed.txt").split(), ["protected"])
         self.assertIn("Protected: .jstack/checks.json", p.read("checks.feedback.md"))
+
+    def test_gate_runs_the_main_checkout_checks_not_the_branch_copy(self):
+        p = self.project(checks=[{"name": "mainonly", "run": "false"}])
+        p.task(scope={"paths": ["src/", ".jstack/"]}, limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": ["src/app.txt", ".jstack/checks.json"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.read("checks/failed.txt").split(), ["mainonly", "protected"])
 
 
 class TestChanges(Base):

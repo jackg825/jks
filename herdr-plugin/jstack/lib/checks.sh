@@ -9,6 +9,8 @@ mkdir -p "$dir/checks"
 printf '# Checks failed\n\n' > "$fb"
 : > "$dir/checks/failed.txt"
 fail=0
+cj="$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")/.jstack/checks.json"
+[ -f "$cj" ] || cj=.jstack/checks.json
 note() { printf '%s\n' "$1" >> "$fb"; fail=1; }
 failed() { printf '%s\n' "$1" >> "$dir/checks/failed.txt"; }
 
@@ -41,7 +43,7 @@ while IFS= read -r f; do
   [ "$n" -eq 0 ] || { note "- Possible secret in $f ($n added line(s) look like a key or token). Remove it, read it from the environment instead, and rewrite the commit so it is not in the branch history."; failed secrets; }
 done <<<"$changed"
 
-if [ -f .jstack/checks.json ]; then
+if [ -f "$cj" ]; then
   while IFS=$(printf '\t') read -r name cmd; do
     [ -n "$name" ] || continue
     log="$dir/checks/$name.log"
@@ -50,7 +52,7 @@ if [ -f .jstack/checks.json ]; then
       tail -n "${JSTACK_CHECK_TAIL:-30}" "$log" | sed 's/^/    /' >> "$fb"
       failed "$name"
     fi
-  done < <(jq -r '.commands[] | [.name, .run] | @tsv' .jstack/checks.json)
+  done < <(jq -r '.commands[] | [.name, .run] | @tsv' "$cj")
 else
   note "- .jstack/checks.json is missing: this project has no checks defined."
   failed checks-json
@@ -58,13 +60,13 @@ fi
 sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
 ff=not_configured tfiles=()
-trun=$(jq -r '.tests.run // empty' .jstack/checks.json 2>/dev/null)
+trun=$(jq -r '.tests.run // empty' "$cj" 2>/dev/null)
 if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$dir/task.json")" != false ]; then
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     while IFS= read -r p; do
       case $f in "$p"*) tfiles+=("$f"); break ;; esac
-    done < <(jq -r '.tests.paths[]?' .jstack/checks.json)
+    done < <(jq -r '.tests.paths[]?' "$cj")
   done < <(git diff --name-only --diff-filter=AM "$base"...HEAD)
   if [ ${#tfiles[@]} -eq 0 ]; then
     ff=no_test_changes
@@ -75,7 +77,8 @@ if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$dir/task.json")" != false
         mkdir -p "$tmp/base/$(dirname "$f")"
         git show "HEAD:$f" > "$tmp/base/$f"
       done
-      if (cd "$tmp/base" && bash -c "${trun//\{files\}/${tfiles[*]}}") >> "$log" 2>&1; then
+      q=$(printf '%q ' "${tfiles[@]}")
+      if (cd "$tmp/base" && bash -c "${trun//\{files\}/${q% }}") >> "$log" 2>&1; then
         ff=passes_on_base
       else
         ff=fails_on_base
@@ -88,7 +91,7 @@ if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$dir/task.json")" != false
   fi
 fi
 rm -f "$dir/test-changes.json"
-if jq -e '.tests.paths | length > 0' .jstack/checks.json >/dev/null 2>&1; then
+if jq -e '.tests.paths | length > 0' "$cj" >/dev/null 2>&1; then
   tc=""
   while IFS=$(printf '\t') read -r s old new; do
     while IFS= read -r p; do
@@ -96,7 +99,7 @@ if jq -e '.tests.paths | length > 0' .jstack/checks.json >/dev/null 2>&1; then
         n=$(git diff -M --numstat "$base"...HEAD -- "$old" ${new:+"$new"} | awk '{ n += $2 } END { print n + 0 }')
         tc="$tc$(printf '%s\t%s\t%s' "$old" "${s:0:1}" "$n")"$'\n'; break ;;
       esac
-    done < <(jq -r '.tests.paths[]' .jstack/checks.json)
+    done < <(jq -r '.tests.paths[]' "$cj")
   done < <(git diff --name-status -M --diff-filter=MRD "$base"...HEAD)
   [ -z "$tc" ] || printf '%s' "$tc" | jq -R -s '[split("\n")[] | select(length > 0) | split("\t")
     | {file: .[0], change: {M: "modified", R: "renamed", D: "deleted"}[.[1]], removed_lines: (.[2] | tonumber)}]' > "$dir/test-changes.json"

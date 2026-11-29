@@ -18,7 +18,7 @@ case $(jq -r '.status // empty' "$dir/fail-first.json" 2>/dev/null) in
 esac
 tlist=$(jq -r 'map(.file) | join(", ")' "$dir/test-changes.json" 2>/dev/null)
 [ -n "$tlist" ] && prompt="$prompt The diff modifies, renames or deletes existing test files ($tlist; removed line counts in $dir/test-changes.json). Return one test_changes entry per file: justified with the acceptance id that requires the change, or weakened with a major finding."
-ex=$(jq -r '.exercise // empty | ([.commands[]? | "\(.name): `\(.run)`"] | join("; ")) + (if .notes then " (\(.notes))" else "" end)' .jstack/checks.json 2>/dev/null)
+ex=$(jq -r '.exercise // empty | ([.commands[]? | "\(.name): `\(.run)`"] | join("; ")) + (if .notes then " (\(.notes))" else "" end)' "$(main_file .jstack/checks.json)" 2>/dev/null)
 [ -n "$ex" ] && prompt="$prompt To exercise the product you may run: $ex."
 eids=$(jq -r '[.acceptance[] | select(.exercise == true) | .id] | join(", ")' "$dir/task.json")
 [ -n "$eids" ] && prompt="$prompt Criteria $eids must be exercised: a pass needs evidence_level exercised, from running the product and observing the result."
