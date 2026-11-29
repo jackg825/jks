@@ -26,7 +26,7 @@ title = "Team board"
 placement = "popup"
 width = "80%"
 height = "70%"
-command = ["python3", "lib/dash_compact.py"]
+command = ["bash", "lib/board-pane.sh"]
 
 [[panes]]
 id = "control"

@@ -40,8 +40,6 @@ case $cmd in
   tidy)     exec bash "$root/lib/tidy.sh" "$@" ;;
   show)     r=$(ref "${1:-}"); shift; state task show "$r" "$@" ;;
   ui)       exec python3 "$root/lib/ui_json.py" "$@" ;;
-  dash)     exec python3 "$root/lib/dash_live.py" "$@" ;;
-  glance)   exec python3 "$root/lib/dash_compact.py" "$@" ;;
   *) cat >&2 <<'EOF'
 usage: team <command>
   new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]
@@ -60,7 +58,6 @@ usage: team <command>
   orch                                interactive orchestrator agent for this repo
   role <plan|investigate|design> <task-id|feature>   run an optional role once
   board | report [--hours N]          what is running, what is waiting for you
-  dash | glance                       live control centre | one-screen summary
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it
   kb <add|search|show|context|index|sync>
   state <...>                         low-level state commands
