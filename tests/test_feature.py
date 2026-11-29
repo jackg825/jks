@@ -396,6 +396,32 @@ class Stale(FeatureBase):
         self.assertEqual(r.members()[api]["state"], "approved")
         self.assertEqual(r.show()["status"], "ready")
 
+    def test_closed_member_approved_against_the_old_hash_can_be_re_reviewed(self):
+        r = self.repos()
+        r.ok("feature", "new", "Login")
+        web = r.ticket("web")
+        r.ok("feature", "add", "F-1", web)
+        r.ok("feature", "snapshot", "F-1", r.contract())
+        rc, out = r.run("start", "T-1", cwd=r.web)
+        self.assertEqual(rc, 0, out)
+        r.ok("close", web)
+        rc, out = r.run("review", web)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("cannot go from done to queued", out)
+        r.ok("feature", "snapshot", "F-1", r.contract("v2", {"api.json": "2\n"}))
+        self.assertEqual(r.members()[web]["state"], "stale")
+        self.assertEqual(r.show()["status"], "building")
+
+        r.ok("review", web)
+        rc, out = r.run("start", "T-1", cwd=r.web)
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in r.calls()], ["worker", "reviewer", "reviewer"])
+        self.assertEqual(r.calls()[-1]["contract"], {"v2/api.json": "2\n"})
+        self.assertEqual(r.members()[web]["approved_hash"], r.show()["hash"])
+        self.assertEqual(r.status(web), "review")
+        self.assertEqual(r.show()["status"], "ready")
+
     def test_re_review_runs_the_gate_against_the_new_snapshot(self):
         r = self.repos()
         r.ok("feature", "new", "Login")

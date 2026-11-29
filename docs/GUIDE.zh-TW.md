@@ -300,7 +300,7 @@ jks feature show F-1
 
 ### 契約改了
 
-重新執行 `jks feature snapshot`。雜湊變了的話，對舊雜湊核准的票在 `jks feature show` 裡標成 `STALE`，功能退回 `building`。對每張過期的票執行 `jks review <票>`：只重跑腳本關卡和審查者，兩者都對著新的快照，核准後記下新的雜湊。
+重新執行 `jks feature snapshot`。雜湊變了的話，對舊雜湊核准的票在 `jks feature show` 裡標成 `STALE`，功能退回 `building`。對每張過期的票執行 `jks review <票>`：只重跑腳本關卡和審查者，兩者都對著新的快照，核准後記下新的雜湊。已經 `jks close`（`done`）的過期票也可以這樣重審，核准後回到 `review`，看過再結案一次；它的分支如果已經合併、對基準沒有新的 commit，流程會照現有規則改成跑工作者。
 
 ### 功能的狀態
 
