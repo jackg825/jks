@@ -5,12 +5,12 @@ flowchart LR
     panel[控制中心面板<br/>總覽 / 待辦 / 歷史 / 回顧]
     tabs[工單分頁<br/>每張票一個]
   end
-  cli[jstack CLI]
+  cli[jks CLI]
   db[(SQLite 狀態庫<br/>票 / 執行 / 事件 / 提問)]
   subgraph main[主 checkout]
-    cfg[.jstack/checks.json<br/>.jstack/settings/<br/>角色定義與 hook]
+    cfg[.jks/checks.json<br/>.jks/settings/<br/>角色定義與 hook]
   end
-  subgraph run[每張票的 worktree 分支 jstack/票號]
+  subgraph run[每張票的 worktree 分支 jks/票號]
     worker[工作者]
     gate[腳本關卡]
     reviewer[審查者]
@@ -20,10 +20,10 @@ flowchart LR
   you --> orch
   you --> panel
   you -->|直接下指令| cli
-  orch -->|jstack new / queue| cli
-  panel -->|按鈕 = jstack 指令| cli
+  orch -->|jks new / queue| cli
+  panel -->|按鈕 = jks 指令| cli
   cli <--> db
-  cli -->|jstack tick| tabs
+  cli -->|jks tick| tabs
   tabs --> worker --> gate --> reviewer --> verdict
   cfg -->|權限與檢查<br/>票改不到| run
   worker -.-> harness

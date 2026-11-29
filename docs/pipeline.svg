@@ -57,11 +57,11 @@
     <text x="790" y="502" font-size="12" fill="#57606a">執行中斷也會到這裡</text>
   </g>
   <g font-size="12" fill="#57606a">
-    <text x="470" y="94">jstack queue · 檢查票的格式</text>
-    <text x="470" y="174">jstack tick</text>
+    <text x="470" y="94">jks queue · 檢查票的格式</text>
+    <text x="470" y="174">jks tick</text>
     <text x="470" y="390">通過</text>
     <text x="470" y="704">其他情況 → 核准</text>
-    <text x="470" y="799">你合併後 jstack close</text>
+    <text x="470" y="799">你合併後 jks close</text>
     <text x="310" y="320" text-anchor="end">未通過</text>
     <text x="310" y="604" text-anchor="end">驗收失敗</text>
     <text x="310" y="620" text-anchor="end">附指令的重大發現</text>
@@ -74,7 +74,7 @@
     <text x="612" y="666">條件無法驗證</text>
     <text x="612" y="684">exercise 條件未實際操作</text>
     <text x="612" y="702">測試變更漏交代</text>
-    <text x="832" y="122" text-anchor="end">jstack answer / retry / review</text>
+    <text x="832" y="122" text-anchor="end">jks answer / retry / review</text>
   </g>
   <g font-size="12" fill="#1f2328">
     <rect x="250" y="892" width="16" height="16" rx="3" fill="#ddf4ff" stroke="#0969da"/><text x="274" y="905">模型</text>

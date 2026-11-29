@@ -1,4 +1,4 @@
-# jstack
+# jks
 
 A small harness that runs coding tickets through three steps: a worker, a deterministic script gate, and one
 fresh-context reviewer. State lives outside the agents in SQLite and git, and the worker harness
@@ -14,11 +14,11 @@ Status: experimental. Claude Code and Codex have each run a whole ticket with a 
 
 | Path | What it is |
 |---|---|
-| `herdr-plugin/jstack/bin/jstack` | the CLI: tickets, scheduling, the task pipeline, state and kb |
-| `herdr-plugin/jstack/lib/` | pipeline scripts, SQLite state (`jstack_state.py`), kb (`jstack_kb.py`), terminal overview (`overview.py`) |
-| `herdr-plugin/jstack/adapters/` | one adapter per harness |
+| `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline, state and kb |
+| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), kb (`jks_kb.py`), terminal overview (`overview.py`) |
+| `herdr-plugin/jks/adapters/` | one adapter per harness |
 | `herdr-app/` | control-centre mod for Herdr App and its installer |
-| `project-template/` | files a project needs: `.jstack/` and the role definitions under `.agents/` |
+| `project-template/` | files a project needs: `.jks/` and the role definitions under `.agents/` |
 
 ## Requirements
 
@@ -28,25 +28,25 @@ Herdr App. The Herdr TUI plugin in `herdr-plugin/` still works without the app.
 ## Set up a project
 
 ```bash
-cp -R project-template/.jstack project-template/.agents /path/to/project/
+cp -R project-template/.jks project-template/.agents /path/to/project/
 ```
 
-Fill in `.jstack/project.md` and `.jstack/checks.json`, then:
+Fill in `.jks/project.md` and `.jks/checks.json`, then:
 
 ```bash
-export PATH="$PWD/herdr-plugin/jstack/bin:$PATH"
-export JSTACK_HARNESS=claude JSTACK_WORKER_MODEL=claude-opus-5-5 JSTACK_REVIEWER_MODEL=claude-opus-5-5
+export PATH="$PWD/herdr-plugin/jks/bin:$PATH"
+export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=claude-opus-5-5
 cd /path/to/project
-jstack new "Add a max length to slugify"   # writes .jstack/tasks/T-<n>/task.json as a draft
-jstack queue T-1                            # after filling acceptance and scope.paths
-jstack tick                                 # starts the highest-priority queued ticket
+jks new "Add a max length to slugify"   # writes .jks/tasks/T-<n>/task.json as a draft
+jks queue T-1                            # after filling acceptance and scope.paths
+jks tick                                 # starts the highest-priority queued ticket
 ```
 
 ## Control centre in Herdr App
 
 ```bash
 herdr-app/install.sh --repo /path/to/project
-herdr-app do layout.switch --name jstack
+herdr-app do layout.switch --name jks
 ```
 
 The panel lists what needs you first, expands a ticket in place, and has a review page with counts,
@@ -56,8 +56,8 @@ cost, time, tokens and the lessons workers reported.
 
 `draft → queued → running → needs_you | review → done | cancelled`
 
-`review` means approved but not merged: the work is on branch `jstack/<task>` in a worktree under
-`$JSTACK_HOME/worktrees/`. Merging is manual. `jstack review <ref>` reruns only the reviewer.
+`review` means approved but not merged: the work is on branch `jks/<task>` in a worktree under
+`$JKS_HOME/worktrees/`. Merging is manual. `jks review <ref>` reruns only the reviewer.
 
 ## Gates
 
@@ -65,12 +65,12 @@ Optional fields; a ticket without them runs as before.
 
 | Field | Effect |
 |---|---|
-| `limits.max_cost_usd` in task.json (default `JSTACK_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only. Codex and agy report no cost: with a cap set, a run on them records one `cost-unknown` event and continues |
-| `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `JSTACK_WORKER_MODEL` |
-| `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.jstack/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
+| `limits.max_cost_usd` in task.json (default `JKS_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only. Codex and agy report no cost: with a cap set, a run on them records one `cost-unknown` event and continues |
+| `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `JKS_WORKER_MODEL` |
+| `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.jks/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
 | `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
-| `tests.paths` in `.jstack/checks.json` | pre-existing test files the branch modified, renamed or deleted are listed in `test-changes.json` with removed line counts; the reviewer must mark each `justified` or `weakened` in `test_changes`, a `weakened` file sends the work back and a file the reviewer left out goes to `needs_you`. Never fails the gate by itself |
-| `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.jstack/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product. Allow them in the reviewer settings |
+| `tests.paths` in `.jks/checks.json` | pre-existing test files the branch modified, renamed or deleted are listed in `test-changes.json` with removed line counts; the reviewer must mark each `justified` or `weakened` in `test_changes`, a `weakened` file sends the work back and a file the reviewer left out goes to `needs_you`. Never fails the gate by itself |
+| `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.jks/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product. Allow them in the reviewer settings |
 | `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
 Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
@@ -78,8 +78,8 @@ listed in `unproven.md` and on the ticket. Two rounds failing the same way ask t
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
-whatever harness made the commit. It also fails a branch that changes `.jstack/checks.json`, `.jstack/settings/`
-or anything under `.agents/plugins/jstack/`.
+whatever harness made the commit. It also fails a branch that changes `.jks/checks.json`, `.jks/settings/`
+or anything under `.agents/plugins/jks/`.
 
 ## Tests
 

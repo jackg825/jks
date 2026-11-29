@@ -9,9 +9,9 @@ import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN = os.path.join(ROOT, "herdr-plugin", "jstack")
+PLUGIN = os.path.join(ROOT, "herdr-plugin", "jks")
 STUB_BIN = os.path.join(ROOT, "tests", "fixtures", "bin")
-JSTACK = ["bash", os.path.join(PLUGIN, "bin", "jstack")]
+JKS = ["bash", os.path.join(PLUGIN, "bin", "jks")]
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
 
 
@@ -21,7 +21,7 @@ def sh(args, cwd, env=None):
 
 class Project:
     def __init__(self, checks=None, tests=None, exercise=None):
-        self.tmp = tempfile.mkdtemp(prefix="jstack-test-")
+        self.tmp = tempfile.mkdtemp(prefix="jks-test-")
         self.repo = os.path.join(self.tmp, "proj")
         self.home = os.path.join(self.tmp, "home")
         self.stub = os.path.join(self.tmp, "stub")
@@ -31,21 +31,21 @@ class Project:
         with open(gitconfig, "w") as f:
             f.write("[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
         env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("JSTACK_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
-        env.update(PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}", JSTACK_HOME=self.home,
-                   JSTACK_KB_DIR=os.path.join(self.tmp, "kb"), JSTACK_HARNESS="claude", JSTACK_WORKER_MODEL="stub-worker",
-                   JSTACK_REVIEWER_MODEL="stub-reviewer", STUB_DIR=self.stub, GIT_CONFIG_GLOBAL=gitconfig,
+               if not k.startswith(("JKS_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
+        env.update(PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}", JKS_HOME=self.home,
+                   JKS_KB_DIR=os.path.join(self.tmp, "kb"), JKS_HARNESS="claude", JKS_WORKER_MODEL="stub-worker",
+                   JKS_REVIEWER_MODEL="stub-reviewer", STUB_DIR=self.stub, GIT_CONFIG_GLOBAL=gitconfig,
                    GIT_CONFIG_NOSYSTEM="1")
         self.env = env
         sh(["git", "init", "-q", "-b", "main"], self.repo, env)
-        for d in (".jstack", ".agents"):
+        for d in (".jks", ".agents"):
             shutil.copytree(os.path.join(ROOT, "project-template", d), os.path.join(self.repo, d))
         spec = {"commands": checks if checks is not None else [{"name": "ok", "run": "true"}]}
         if tests:
             spec["tests"] = tests
         if exercise:
             spec["exercise"] = exercise
-        self.write(".jstack/checks.json", json.dumps(spec))
+        self.write(".jks/checks.json", json.dumps(spec))
         self.write("src/.keep", "")
         sh(["git", "add", "-A"], self.repo, env)
         sh(["git", "commit", "-q", "-m", "init"], self.repo, env)
@@ -65,7 +65,7 @@ class Project:
                 spec[k] = dict(spec[k], **v)
             else:
                 spec[k] = v
-        self.write(f".jstack/tasks/{task}/task.json", json.dumps(spec))
+        self.write(f".jks/tasks/{task}/task.json", json.dumps(spec))
 
     def plan(self, worker=None, reviewer=None):
         for name, data in (("worker", worker), ("reviewer", reviewer)):
@@ -74,12 +74,12 @@ class Project:
                     json.dump(data, f)
 
     def start(self, task="T-1", env=None):
-        r = subprocess.run(JSTACK + ["start", task], cwd=self.repo,
+        r = subprocess.run(JKS + ["start", task], cwd=self.repo,
                            env=dict(self.env, **(env or {})), capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
 
-    def jstack(self, *args):
-        return sh(JSTACK + list(args), self.repo, self.env)
+    def jks(self, *args):
+        return sh(JKS + list(args), self.repo, self.env)
 
     def calls(self):
         try:
@@ -92,7 +92,7 @@ class Project:
         return os.path.join(self.home, "worktrees", "proj", task)
 
     def tdir(self, task="T-1"):
-        return os.path.join(self.wt(task), ".jstack", "tasks", task)
+        return os.path.join(self.wt(task), ".jks", "tasks", task)
 
     def read(self, name, task="T-1"):
         with open(os.path.join(self.tdir(task), name)) as f:
@@ -177,7 +177,7 @@ class CostCap(Base):
         p = self.project()
         p.task()
 
-        rc, out = p.start(env={"JSTACK_MAX_COST_USD": "0.4"})
+        rc, out = p.start(env={"JKS_MAX_COST_USD": "0.4"})
 
         self.assertEqual(rc, 4, out)
         self.assertEqual([c["role"] for c in p.calls()], ["worker"])
@@ -280,7 +280,7 @@ class Findings(Base):
         self.assertEqual(p.events("unproven-findings"), ["1 unproven blocker/major findings"])
         status = p.events("status")[-1]
         self.assertIn("approved in round 1 with 1 unproven findings", status)
-        detail = json.loads(p.jstack("ui", "detail", "proj/T-1"))
+        detail = json.loads(p.jks("ui", "detail", "proj/T-1"))
         self.assertTrue(any("1 unproven findings" in (e["detail"] or "") for e in detail["events"][:6]))
 
     def test_proven_major_triggers_rework(self):
@@ -324,7 +324,7 @@ class PipelineCommit(Base):
         p = self.project()
         p.task()
         p.plan(worker={"default": {"dirty": ["src/extra.txt"]}})
-        p.env["JSTACK_PIPELINE_COMMIT"] = "1"
+        p.env["JKS_PIPELINE_COMMIT"] = "1"
 
         rc, out = p.start()
 
@@ -347,20 +347,20 @@ class PipelineCommit(Base):
 class Protected(Base):
     def test_changing_the_check_definitions_fails_the_gate(self):
         p = self.project()
-        p.task(scope={"paths": ["src/", ".jstack/"]}, limits={"max_rounds": 1})
-        p.plan(worker={"default": {"commit": ["src/app.txt", ".jstack/checks.json"]}})
+        p.task(scope={"paths": ["src/", ".jks/"]}, limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": ["src/app.txt", ".jks/checks.json"]}})
 
         rc, out = p.start()
 
         self.assertEqual(rc, 4, out)
         self.assertEqual([c["role"] for c in p.calls()], ["worker"])
         self.assertEqual(p.read("checks/failed.txt").split(), ["protected"])
-        self.assertIn("Protected: .jstack/checks.json", p.read("checks.feedback.md"))
+        self.assertIn("Protected: .jks/checks.json", p.read("checks.feedback.md"))
 
     def test_gate_runs_the_main_checkout_checks_not_the_branch_copy(self):
         p = self.project(checks=[{"name": "mainonly", "run": "false"}])
-        p.task(scope={"paths": ["src/", ".jstack/"]}, limits={"max_rounds": 1})
-        p.plan(worker={"default": {"commit": ["src/app.txt", ".jstack/checks.json"]}})
+        p.task(scope={"paths": ["src/", ".jks/"]}, limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": ["src/app.txt", ".jks/checks.json"]}})
 
         rc, out = p.start()
 
@@ -454,13 +454,13 @@ class Exercise(Base):
 
     def test_queue_accepts_the_flag_and_rejects_a_non_boolean(self):
         p = self.project()
-        p.jstack("new", "flagged")
+        p.jks("new", "flagged")
         p.task(acceptance=[{"id": "A1", "text": "works", "exercise": "yes"}])
-        bad = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env,
+        bad = subprocess.run(JKS + ["queue", "T-1"], cwd=p.repo, env=p.env,
                              capture_output=True, text=True)
         p.task(acceptance=[{"id": "A1", "text": "works", "exercise": True}])
 
-        p.jstack("queue", "T-1")
+        p.jks("queue", "T-1")
 
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("acceptance exercise must be true or false", bad.stdout + bad.stderr)
@@ -472,7 +472,7 @@ class HarnessFailure(Base):
         p = self.project()
         p.task()
         p.start()
-        p.jstack("retry", "T-1")
+        p.jks("retry", "T-1")
         p.plan(worker={"default": {"crash": True}})
 
         rc, out = p.start()
@@ -545,26 +545,26 @@ class Pickup(Base):
         self.assertEqual(rc, 4, out)
         self.assertEqual(p.events("pickup"), [])
 
-        p.jstack("review", "T-1")
+        p.jks("review", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
         self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "reviewer"])
         self.assertEqual(p.events("pickup"), [])
 
-        p.jstack("retry", "T-1")
+        p.jks("retry", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
         last = p.calls()[-2]
         self.assertEqual(last["role"], "worker")
         self.assertIn("Prior work exists on this branch (1 commits since main, 0 uncommitted files; "
-                      "earlier notes: .jstack/tasks/T-1/impl-notes.r0.md)", last["prompt"])
+                      "earlier notes: .jks/tasks/T-1/impl-notes.r0.md)", last["prompt"])
         self.assertEqual(p.events("pickup"), ["1 commits since main, 0 uncommitted files"])
 
 
 class Blocked(Base):
-    NOTE = "BLOCKED: need .jstack/checks.json because the gate needs a new command\n"
+    NOTE = "BLOCKED: need .jks/checks.json because the gate needs a new command\n"
 
     def questions(self, p):
         return [r["question"] for r in p.rows("SELECT question FROM escalations WHERE task='T-1' ORDER BY id")]
@@ -581,13 +581,13 @@ class Blocked(Base):
         sh(["git", "add", "src/fix.txt"], p.wt(), p.env)
         sh(["git", "commit", "-q", "-m", "manual fix"], p.wt(), p.env)
 
-        p.jstack("review", "T-1")
+        p.jks("review", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
         self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
         self.assertIn("review only, worker skipped", out)
-        self.assertIn("checks (.jstack/checks.json)", out)
+        self.assertIn("checks (.jks/checks.json)", out)
         self.assertEqual(p.status(), "review")
         self.assertEqual(p.events("done")[-1], "approved in round 1")
         self.assertIn("src/fix.txt", p.read("diff.patch"))
@@ -598,7 +598,7 @@ class Blocked(Base):
         p.plan(worker={"default": {"notes": self.NOTE}}, reviewer={"calls": [{"status": {"A1": "fail"}}]})
         p.start()
 
-        p.jstack("review", "T-1")
+        p.jks("review", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 4, out)
@@ -622,7 +622,7 @@ class Blocked(Base):
         p.task()
         rc, out = p.start()
         self.assertEqual(rc, 0, out)
-        p.jstack("retry", "T-1")
+        p.jks("retry", "T-1")
         p.plan(worker={"default": {"notes": self.NOTE}})
 
         rc, out = p.start()
@@ -639,12 +639,12 @@ class Blocked(Base):
 
         self.assertNotIn("BLOCKED", limits)
         row = next(line for line in guide.splitlines() if line.startswith("| 工作者回報 `BLOCKED`"))
-        self.assertIn("`jstack review <票>`", row)
+        self.assertIn("`jks review <票>`", row)
 
 
 class Escalations(Base):
     def state(self, p, *args):
-        return sh([sys.executable, os.path.join(PLUGIN, "lib", "jstack_state.py"), *args], p.repo, p.env)
+        return sh([sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py"), *args], p.repo, p.env)
 
     def needs_you(self, p, question):
         self.state(p, "task", "set", "proj/T-1", "--force", "--status", "needs_you")
@@ -654,22 +654,22 @@ class Escalations(Base):
         p = self.project()
         self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
         self.needs_you(p, "OLD")
-        p.jstack("retry", "T-1")
+        p.jks("retry", "T-1")
         self.needs_you(p, "NEW")
 
-        row = json.loads(p.jstack("ui", "snapshot"))["sections"]["needs"]["rows"][0]
+        row = json.loads(p.jks("ui", "snapshot"))["sections"]["needs"]["rows"][0]
 
         self.assertEqual((row["question"], row["esc_id"]), ("NEW", 2))
         self.assertEqual(p.rows("SELECT id, answer FROM escalations ORDER BY id"),
                          [{"id": 1, "answer": "retried"}, {"id": 2, "answer": None}])
-        self.assertEqual(json.loads(p.jstack("show", "T-1", "--json"))["escalation"]["question"], "NEW")
+        self.assertEqual(json.loads(p.jks("show", "T-1", "--json"))["escalation"]["question"], "NEW")
 
     def test_cancel_closes_open_questions(self):
         p = self.project()
         self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
         self.needs_you(p, "Q")
 
-        p.jstack("cancel", "T-1")
+        p.jks("cancel", "T-1")
 
         self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "cancelled"}])
 
@@ -694,14 +694,14 @@ class Interrupted(Base):
             st(self, p, "run", "start", "--project", "proj", "--task", task, "--role", "worker", "--kind", "pipeline",
                "--lease-sec=-10")
 
-        p.jstack("board")
+        p.jks("board")
 
         self.assertEqual((p.status("T-1"), p.status("T-2")), ("needs_you", "review"))
         q = p.rows("SELECT task, question FROM escalations")
         self.assertEqual([r["task"] for r in q], ["T-1"])
         self.assertIn("run 1 was interrupted", q[0]["question"])
-        self.assertIn("jstack retry proj/T-1", q[0]["question"])
-        p.jstack("retry", "T-1")
+        self.assertIn("jks retry proj/T-1", q[0]["question"])
+        p.jks("retry", "T-1")
         self.assertEqual(p.status("T-1"), "queued")
         self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "retried"}])
 
@@ -709,17 +709,17 @@ class Interrupted(Base):
 class ScopePaths(Base):
     def test_queue_rejects_paths_that_match_everything(self):
         p = self.project()
-        p.jstack("new", "scoped")
+        p.jks("new", "scoped")
         for bad in ("", " ", ".", "./", "/etc", "src/../..", ".."):
             p.task(scope={"paths": ["src/", bad]})
-            r = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env,
+            r = subprocess.run(JKS + ["queue", "T-1"], cwd=p.repo, env=p.env,
                                capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0, bad)
             self.assertIn("match every file or leave the repo", r.stderr, bad)
             self.assertEqual(p.status(), "draft")
         p.task(scope={"paths": ["src/"]})
 
-        p.jstack("queue", "T-1")
+        p.jks("queue", "T-1")
 
         self.assertEqual(p.status(), "queued")
 
@@ -727,9 +727,9 @@ class ScopePaths(Base):
 class MainCheckoutFiles(Base):
     def test_role_and_settings_come_from_the_main_checkout(self):
         p = self.project()
-        role = ".agents/plugins/jstack/agents/worker.md"
-        settings = ".jstack/settings/claude-worker.json"
-        p.task(scope={"paths": ["src/", ".agents/", ".jstack/"]}, limits={"max_rounds": 2})
+        role = ".agents/plugins/jks/agents/worker.md"
+        settings = ".jks/settings/claude-worker.json"
+        p.task(scope={"paths": ["src/", ".agents/", ".jks/"]}, limits={"max_rounds": 2})
         p.plan(worker={"default": {"commit": ["src/app.txt", role, settings]}})
         body = sh(["awk", "f >= 2 { print } /^---$/ { f++ }", role], p.repo).rstrip("\n")
 
@@ -787,7 +787,7 @@ class CostUnknown(Base):
 class Repeats(Base):
     def test_store_review_reports_checks_and_files_seen_in_two_tickets(self):
         p = self.project()
-        st = [sys.executable, os.path.join(PLUGIN, "lib", "jstack_state.py")]
+        st = [sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py")]
         for task, kind, detail in (("T-1", "checks-failed", "round 1: lint test"),
                                    ("T-1", "checks-failed", "round 2: lint"),
                                    ("T-2", "checks-failed", "round 1: lint"),
@@ -820,48 +820,48 @@ class CommandName(Base):
                    "note|retry|review|tidy|show|ui")
 
     def run_cli(self, argv, home, cwd=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("JSTACK_", "TRY_JSTACK_"))}
-        env.update(JSTACK_HOME=home, JSTACK_KB_DIR=os.path.join(home, "kb"), TRY_JSTACK_HOME=home,
-                   TRY_JSTACK_KB_DIR=os.path.join(home, "kb"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("JKS_", "TRY_JKS_"))}
+        env.update(JKS_HOME=home, JKS_KB_DIR=os.path.join(home, "kb"), TRY_JKS_HOME=home,
+                   TRY_JKS_KB_DIR=os.path.join(home, "kb"))
         return subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True, timeout=60)
 
     def tmpdir(self):
-        d = tempfile.mkdtemp(prefix="jstack-name-")
+        d = tempfile.mkdtemp(prefix="jks-name-")
         self.addCleanup(shutil.rmtree, d, True)
         return d
 
     def usage(self, r):
-        return [ln for ln in r.stderr.splitlines() if not ln.startswith("JSTACK_HOME=")]
+        return [ln for ln in r.stderr.splitlines() if not ln.startswith("JKS_HOME=")]
 
-    def test_try_jstack_runs_jstack(self):
+    def test_try_jks_runs_jks(self):
         home = self.tmpdir()
 
-        board = self.run_cli(["bash", "tests/try-jstack.sh", "board"], home)
-        helped = self.run_cli(["bash", "tests/try-jstack.sh", "help"], home)
+        board = self.run_cli(["bash", "tests/try-jks.sh", "board"], home)
+        helped = self.run_cli(["bash", "tests/try-jks.sh", "help"], home)
 
         self.assertEqual(board.returncode, 0, board.stderr)
         self.assertIn("ACTIVE RUNS", board.stdout)
         lines = self.usage(helped)
-        self.assertEqual(lines[0], "usage: jstack <command>")
+        self.assertEqual(lines[0], "usage: jks <command>")
         self.assertNotRegex("\n".join(lines), r"(^|[\s`'\"])team(\s|$)")
 
-    def test_jstack_runs_through_a_symlink_and_the_old_name_is_gone(self):
+    def test_jks_runs_through_a_symlink_and_the_old_name_is_gone(self):
         home = self.tmpdir()
         other = self.tmpdir()
-        os.symlink(os.path.join(PLUGIN, "bin", "jstack"), os.path.join(other, "jstack"))
-        expected = [self.run_cli(JSTACK + [a], home) for a in ("board", "help")]
+        os.symlink(os.path.join(PLUGIN, "bin", "jks"), os.path.join(other, "jks"))
+        expected = [self.run_cli(JKS + [a], home) for a in ("board", "help")]
 
-        got = [self.run_cli(["bash", os.path.join(other, "jstack"), a], home, cwd=other) for a in ("board", "help")]
+        got = [self.run_cli(["bash", os.path.join(other, "jks"), a], home, cwd=other) for a in ("board", "help")]
 
         for e, g in zip(expected, got):
             self.assertEqual((g.returncode, g.stdout, g.stderr), (e.returncode, e.stdout, e.stderr))
         self.assertIn("ACTIVE RUNS", expected[0].stdout)
         self.assertFalse(os.path.exists(os.path.join(PLUGIN, "bin", "team")))
 
-    def test_messages_and_documents_name_jstack(self):
+    def test_messages_and_documents_name_jks(self):
         import glob
         import re
-        files = (glob.glob(os.path.join(PLUGIN, "lib", "*")) + [os.path.join(PLUGIN, "bin", "jstack")]
+        files = (glob.glob(os.path.join(PLUGIN, "lib", "*")) + [os.path.join(PLUGIN, "bin", "jks")]
                  + glob.glob(os.path.join(ROOT, "project-template", "**", "*"), recursive=True)
                  + glob.glob(os.path.join(ROOT, "project-template", ".*", "**", "*"), recursive=True)
                  + glob.glob(os.path.join(ROOT, "herdr-app", "**", "*"), recursive=True)
@@ -878,35 +878,35 @@ class CommandName(Base):
 
         self.assertEqual(hits, [])
 
-    def test_interrupted_and_not_ready_messages_name_jstack(self):
+    def test_interrupted_and_not_ready_messages_name_jks(self):
         p = self.project()
-        p.jstack("new", "draft only")
+        p.jks("new", "draft only")
 
-        r = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+        r = subprocess.run(JKS + ["queue", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
 
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("(jstack orch), then run 'jstack queue proj/T-1'", r.stderr)
+        self.assertIn("(jks orch), then run 'jks queue proj/T-1'", r.stderr)
 
     def guard(self, role, cmd):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("JSTACK_")}
-        env["JSTACK_ROLE"] = role
-        hook = os.path.join(ROOT, "project-template", ".agents", "plugins", "jstack", "hooks", "pretool-guard.sh")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+        env["JKS_ROLE"] = role
+        hook = os.path.join(ROOT, "project-template", ".agents", "plugins", "jks", "hooks", "pretool-guard.sh")
         r = subprocess.run(["bash", hook], input=json.dumps({"toolCall": {"args": {"CommandLine": cmd}}}),
                            env=env, capture_output=True, text=True)
         return r.stdout
 
-    def test_guard_refuses_jstack_to_every_role_but_the_orchestrator(self):
-        cmds = ("jstack board", "cd src && jstack tick", "git status; jstack show T-1")
+    def test_guard_refuses_jks_to_every_role_but_the_orchestrator(self):
+        cmds = ("jks board", "cd src && jks tick", "git status; jks show T-1")
 
         for role in ("worker", "reviewer", "investigator", "planner", "designer"):
             for cmd in cmds:
                 self.assertIn('"decision":"deny"', self.guard(role, cmd), (role, cmd))
         for cmd in cmds:
             self.assertEqual(self.guard("orchestrator", cmd), "", cmd)
-        self.assertEqual(self.guard("worker", "ls jstack-notes.txt"), "")
+        self.assertEqual(self.guard("worker", "ls jks-notes.txt"), "")
 
-    def test_settings_deny_jstack_and_allow_it_for_the_orchestrator(self):
-        settings = os.path.join(ROOT, "project-template", ".jstack", "settings")
+    def test_settings_deny_jks_and_allow_it_for_the_orchestrator(self):
+        settings = os.path.join(ROOT, "project-template", ".jks", "settings")
 
         def perms(name):
             with open(os.path.join(settings, name)) as f:
@@ -914,29 +914,29 @@ class CommandName(Base):
 
         for role in ("designer", "investigator", "planner", "reviewer", "worker"):
             c = perms(f"claude-{role}.json")
-            self.assertIn("Bash(jstack:*)", c["deny"], role)
-            self.assertNotIn("Bash(jstack:*)", c.get("allow", []), role)
-            self.assertNotIn("command(jstack)", perms(f"{role}.json").get("allow", []), role)
-        self.assertIn("Bash(jstack:*)", perms("claude-orchestrator.json")["allow"])
-        self.assertIn("command(jstack)", perms("orchestrator.json")["allow"])
+            self.assertIn("Bash(jks:*)", c["deny"], role)
+            self.assertNotIn("Bash(jks:*)", c.get("allow", []), role)
+            self.assertNotIn("command(jks)", perms(f"{role}.json").get("allow", []), role)
+        self.assertIn("Bash(jks:*)", perms("claude-orchestrator.json")["allow"])
+        self.assertIn("command(jks)", perms("orchestrator.json")["allow"])
 
     def test_branch_state_and_plugin_names(self):
         p = self.project()
         p.task()
         fake_home = self.tmpdir()
-        env = {k: v for k, v in os.environ.items() if not k.startswith("JSTACK_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
         env.update(HOME=fake_home, PYTHONPATH=os.path.join(PLUGIN, "lib"))
 
         rc, out = p.start()
-        default = sh([sys.executable, "-c", "import jstack_state; print(jstack_state.HOME)"], fake_home, env).strip()
+        default = sh([sys.executable, "-c", "import jks_state; print(jks_state.HOME)"], fake_home, env).strip()
 
         self.assertEqual(rc, 0, out)
-        self.assertEqual(sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], p.wt(), p.env).strip(), "jstack/T-1")
+        self.assertEqual(sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], p.wt(), p.env).strip(), "jks/T-1")
         self.assertTrue(p.wt().startswith(os.path.join(p.home, "worktrees")))
         self.assertTrue(os.path.isfile(os.path.join(p.tdir(), "task.json")))
-        self.assertEqual(default, os.path.join(fake_home, ".local", "share", "jstack"))
+        self.assertEqual(default, os.path.join(fake_home, ".local", "share", "jks"))
         with open(os.path.join(PLUGIN, "herdr-plugin.toml")) as f:
-            self.assertIn('id = "local.jstack"', f.read())
+            self.assertIn('id = "local.jks"', f.read())
 
 
 if __name__ == "__main__":

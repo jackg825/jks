@@ -7,21 +7,21 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_gates import JSTACK, PLUGIN, ROOT, Base, sh  # noqa: E402
+from test_gates import JKS, PLUGIN, ROOT, Base, sh  # noqa: E402
 
 import overview  # noqa: E402
 from overview_data import Store  # noqa: E402
 
 OLD = "check the parser first"
-MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jstack-centre", "main.js")
+MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jks-centre", "main.js")
 
 
 class NoteEditing(Base):
     def ticket(self):
         p = self.project()
-        sh([sys.executable, os.path.join(PLUGIN, "lib", "jstack_state.py"), "task", "add", "--project", "proj",
+        sh([sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py"), "task", "add", "--project", "proj",
             "--task", "T-1", "--repo-dir", p.repo], p.repo, p.env)
-        p.jstack("note", "T-1", OLD)
+        p.jks("note", "T-1", OLD)
         return p
 
     def note(self, p):
@@ -56,7 +56,7 @@ class NoteEditing(Base):
         values = {"m.row.ref": "proj/T-1", "text": edited}
         args = [t.strip('"') if t.startswith('"') else values[t] for t in (x.strip() for x in literal.split(","))]
 
-        r = subprocess.run(JSTACK + args, cwd=p.repo, env=p.env, capture_output=True, text=True)
+        r = subprocess.run(JKS + args, cwd=p.repo, env=p.env, capture_output=True, text=True)
 
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.note(p), edited)
@@ -65,7 +65,7 @@ class NoteEditing(Base):
     def test_command_line_note_adds_to_the_existing_note(self):
         p = self.ticket()
 
-        p.jstack("note", "T-1", "and the lexer")
+        p.jks("note", "T-1", "and the lexer")
 
         note = self.note(p)
         self.assertRegex(note, r"^## .+\n" + OLD + r"\n\n## .+\nand the lexer$")
@@ -73,11 +73,11 @@ class NoteEditing(Base):
     def test_unknown_third_argument_is_refused(self):
         p = self.ticket()
 
-        r = subprocess.run(JSTACK + ["note", "T-1", "x", "--bogus"], cwd=p.repo, env=p.env,
+        r = subprocess.run(JKS + ["note", "T-1", "x", "--bogus"], cwd=p.repo, env=p.env,
                            capture_output=True, text=True)
 
         self.assertEqual(r.returncode, 2)
-        self.assertIn("usage: jstack note", r.stderr)
+        self.assertIn("usage: jks note", r.stderr)
         self.assertEqual(self.note(p).count("\n## "), 0)
 
 
