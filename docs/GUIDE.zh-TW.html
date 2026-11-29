@@ -174,7 +174,8 @@
       padding-block: clamp(1.75rem, 4vw, 2.75rem) 1.4rem;
     }
 
-    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 0.85rem; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.85rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .pill {
       font-size: 0.8rem;
       font-weight: 600;
@@ -186,6 +187,16 @@
     .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
     .pill.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .lang-link {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      padding: 0.28rem 0.7rem;
+      border: 1px solid var(--accent);
+      border-radius: 0.45rem;
+    }
+    .lang-link:hover { background: var(--accent-soft); }
 
     h1 {
       font-family: var(--serif);
@@ -236,8 +247,8 @@
     pre.code-block {
       color-scheme: dark;
       background: var(--bg-dark);
-      color: var(--ink);
-      accent-color: var(--accent);
+      color: var(--ink-dark);
+      accent-color: var(--accent-dark);
       border: 1px solid var(--line-dark);
       border-radius: 0.75rem;
       padding: 1rem 1.2rem;
@@ -246,6 +257,9 @@
       font-size: 0.85rem;
       line-height: 1.6;
       margin: 0.85rem 0 1.25rem;
+    }
+    @supports (color: light-dark(white, black)) {
+      pre.code-block { color: var(--ink); accent-color: var(--accent); }
     }
     pre.code-block code {
       background: transparent;
@@ -391,11 +405,14 @@
 
   <header class="site-header">
     <div class="container">
-      <div class="eyebrow">
-        <span class="pill accent">操作指南（Guideline）</span>
-        <span class="pill blue">agy · Claude Code · Codex</span>
-        <span class="pill warn">Herdr App 控制中心整合</span>
-        <span class="pill">2026-11-30</span>
+      <div class="topbar">
+        <div class="eyebrow">
+          <span class="pill accent">操作指南（Guideline）</span>
+          <span class="pill blue">agy · Claude Code · Codex</span>
+          <span class="pill warn">Herdr App 控制中心整合</span>
+          <span class="pill">2026-11-30</span>
+        </div>
+        <a class="lang-link" href="./GUIDE.en.html" lang="en">English Version</a>
       </div>
       <h1 id="main-content" tabindex="-1">jks ＋ Herdr 實戰操作指南</h1>
       <p class="lead">
@@ -730,9 +747,11 @@ jks feature show F-1</code></pre>
   <footer class="site-footer">
     <div class="container">
       <p>
-        架構與驗證總覽：<a href="./first-principles-harness-design.zh-TW.html">第一性原理 Harness 最終架構總覽（HTML）</a> ·
+        延伸閱讀：<a href="./first-principles-harness-design.zh-TW.html">第一性原理 Harness 最終架構總覽（HTML）</a> ·
+        <a href="./design-rationale-and-evidence.zh-TW.html">設計結論推導與證據手冊（HTML）</a> ·
         <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
-        <a href="./GUIDE.zh-TW.md">本頁 Markdown 原檔</a> ·
+        <a href="./GUIDE.en.html" lang="en">English Version</a> ·
+        <a href="./GUIDE.zh-TW.md">Markdown 原檔</a> ·
         <a href="../README.md">README</a>
       </p>
       <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（170 tests OK, 0 skipped）。</p>

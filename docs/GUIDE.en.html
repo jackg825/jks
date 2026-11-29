@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>jks + Herdr Operational Guide｜Setup, Dual-Track Workflow &amp; CLI Reference</title>
+  <style>
+    :root {
+      --bg-light: #f6f5f0; --bg-dark: #0f1413;
+      --surface-light: #ffffff; --surface-dark: #161e1c;
+      --surface-alt-light: #eaefe9; --surface-alt-dark: #1e2926;
+      --ink-light: #162421; --ink-dark: #e6efec;
+      --muted-light: #4a5e58; --muted-dark: #9cb2ab;
+      --line-light: #cad4cc; --line-dark: #2c3d38;
+      --accent-light: #145a4b; --accent-dark: #63d4ba;
+      --accent-soft-light: #e1f0ec; --accent-soft-dark: #16332c;
+      --blue-light: #1d4d78; --blue-dark: #7ab8f5;
+      --blue-soft-light: #e4eef9; --blue-soft-dark: #192b3d;
+      --warn-light: #8d4212; --warn-dark: #f2a663;
+      --warn-soft-light: #fbf0e4; --warn-soft-dark: #342317;
+      --focus-light: #b86c00; --focus-dark: #ffd166;
+      --thumb-light: #637670; --thumb-dark: #809690;
+      --track-light: #e6ebe5; --track-dark: #18211f;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light); --muted: var(--muted-light); --line: var(--line-light);
+      --accent: var(--accent-light); --accent-soft: var(--accent-soft-light);
+      --blue: var(--blue-light); --blue-soft: var(--blue-soft-light);
+      --warn: var(--warn-light); --warn-soft: var(--warn-soft-light);
+      --focus: var(--focus-light); --thumb: var(--thumb-light); --track: var(--track-light);
+
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--thumb) var(--track);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark); --muted: var(--muted-dark); --line: var(--line-dark);
+        --accent: var(--accent-dark); --accent-soft: var(--accent-soft-dark);
+        --blue: var(--blue-dark); --blue-soft: var(--blue-soft-dark);
+        --warn: var(--warn-dark); --warn-soft: var(--warn-soft-dark);
+        --focus: var(--focus-dark); --thumb: var(--thumb-dark); --track: var(--track-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --blue: light-dark(var(--blue-light), var(--blue-dark));
+        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+        --focus: light-dark(var(--focus-light), var(--focus-dark));
+        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
+        --track: light-dark(var(--track-light), var(--track-dark));
+      }
+    }
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: var(--thumb); }
+      ::-webkit-scrollbar-track { background: var(--track); }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.65; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+      border: 0 !important; white-space: nowrap !important;
+    }
+    .skip-link:focus {
+      position: fixed; inset-block-start: 1rem; inset-inline-start: 1rem; z-index: 100;
+      padding: 0.65rem 1rem; background: var(--surface); color: var(--ink);
+      border: 2px solid var(--focus); border-radius: 0.5rem; font-weight: 700; text-decoration: none;
+    }
+    :where(a:any-link, button, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .container { max-inline-size: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+    header.site-header { background: var(--surface); border-block-end: 1px solid var(--line); padding-block: clamp(1.5rem, 3.5vw, 2.5rem) 1.3rem; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .pill { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.62rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); }
+    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+    .lang-link { font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 0.28rem 0.7rem; border: 1px solid var(--accent); border-radius: 0.45rem; }
+    .lang-link:hover { background: var(--accent-soft); }
+    h1 { font-family: var(--serif); font-size: clamp(1.65rem, 3.2vw, 2.35rem); line-height: 1.24; margin: 0 0 0.6rem; }
+    .lead { color: var(--muted); max-inline-size: 66ch; margin: 0 0 1.15rem; }
+    nav.toc { border-block-start: 1px solid var(--line); padding-block-start: 0.85rem; }
+    nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    nav.toc a { display: inline-block; padding: 0.38rem 0.75rem; min-block-size: 2.2rem; border-radius: 0.45rem; background: var(--surface-alt); color: var(--ink); text-decoration: none; font-size: 0.88rem; font-weight: 500; border: 1px solid transparent; }
+    nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+    main { padding-block: 2rem 3.5rem; }
+    section.chapter { margin-block-end: 2.8rem; scroll-margin-top: 1.1rem; }
+    h2 { font-family: var(--serif); font-size: clamp(1.28rem, 2.1vw, 1.6rem); margin: 0 0 0.75rem; padding-block-end: 0.4rem; border-block-end: 2px solid var(--line); }
+    h3 { font-size: 1.06rem; margin: 1.25rem 0 0.5rem; }
+    p { margin: 0 0 0.85rem; }
+    code { font-family: var(--mono); font-size: 0.87em; background: var(--surface-alt); padding: 0.08rem 0.34rem; border-radius: 0.28rem; border: 1px solid var(--line); }
+    pre.code-block {
+      color-scheme: dark; background: var(--bg-dark); color: var(--ink-dark); accent-color: var(--accent-dark);
+      border: 1px solid var(--line-dark); border-radius: 0.7rem; padding: 0.9rem 1.1rem; overflow-x: auto;
+      font-family: var(--mono); font-size: 0.84rem; line-height: 1.58; margin: 0.7rem 0 1.15rem;
+    }
+    @supports (color: light-dark(white, black)) {
+      pre.code-block { color: var(--ink); accent-color: var(--accent); }
+    }
+    pre.code-block code { background: transparent; border: 0; padding: 0; color: inherit; font-size: inherit; }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.9rem; margin-block: 0.9rem 1.2rem; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.95rem 1.1rem; }
+    .card.accent-bar { border-inline-start: 4px solid var(--accent); }
+    .card.blue-bar { border-inline-start: 4px solid var(--blue); }
+    .card h3 { margin-block-start: 0; }
+    .callout { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 0.7rem; padding: 0.9rem 1.1rem; margin-block: 0.9rem 1.2rem; }
+    .callout.warn { background: var(--warn-soft); border-color: var(--warn); }
+    figure.diagram { margin: 1.1rem 0 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.9rem; }
+    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
+    figure.diagram figcaption { margin-block-start: 0.65rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--line); font-size: 0.86rem; color: var(--muted); }
+    .table-wrapper { overflow: auto; max-inline-size: 100%; container-type: inline-size; background: var(--surface); border: 1px solid var(--line); border-radius: 0.7rem; margin-block: 0.85rem 1.35rem; }
+    table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
+    caption { text-align: start; padding: 0.68rem 0.95rem; font-weight: 700; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th { background: var(--surface-alt); text-align: start; padding: 0.6rem 0.85rem; border-block-end: 1px solid var(--line); font-weight: 700; }
+    tbody th, tbody td { padding: 0.64rem 0.85rem; border-block-end: 1px solid var(--line); vertical-align: top; text-align: start; }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); font-weight: 600; }
+    tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr { margin: 0.7rem; border: 1px solid var(--line); border-radius: 0.55rem; overflow: hidden; }
+      tbody th { position: static; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+      tbody td { border-block-end: 1px dashed var(--line); }
+      tbody td:last-child { border-block-end: 0; }
+      tbody td::before { font-weight: 700; color: var(--muted); display: block; font-size: 0.8rem; margin-block-end: 0.12rem; }
+      table.t-2 td:nth-child(2)::before { content: var(--label-2) ": "; }
+      table.t-3 td:nth-child(2)::before { content: var(--label-2) ": "; }
+      table.t-3 td:nth-child(3)::before { content: var(--label-3) ": "; }
+    }
+    ul.clean { padding-inline-start: 1.25rem; margin: 0.45rem 0 0.95rem; }
+    ul.clean li { margin-block-end: 0.42rem; }
+    footer.site-footer { border-block-start: 1px solid var(--line); background: var(--surface); padding-block: 1.3rem 2rem; color: var(--muted); font-size: 0.88rem; }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="topbar">
+        <div class="eyebrow">
+          <span class="pill accent">Operational Guide</span>
+          <span class="pill blue">agy · Claude Code · Codex</span>
+          <span class="pill">2026-11-30</span>
+        </div>
+        <a class="lang-link" href="./GUIDE.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a>
+      </div>
+      <h1 id="main-content" tabindex="-1">jks + Herdr Operational Guide</h1>
+      <p class="lead">
+        Practical playbook for installing stable plugins and the Herdr App control centre, choosing between interactive deep work and multi-ticket pipelines, setting up work machines cleanly, and operating daily commands.
+      </p>
+      <nav class="toc" aria-label="Table of contents">
+        <ul>
+          <li><a href="#setup">1. First-Time Setup &amp; Work Machines</a></li>
+          <li><a href="#tracks">2. Dual-Track Workflow with Herdr</a></li>
+          <li><a href="#gates">3. Deterministic Gate &amp; Verdicts</a></li>
+          <li><a href="#ops">4. Tickets, Escalations &amp; Merging</a></li>
+          <li><a href="#features">5. Cross-Repo Contracts</a></li>
+          <li><a href="#ref">6. Config, CLI &amp; Known Limits</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="chapter" id="setup">
+      <h2>1. First-Time Setup (3 Steps) &amp; Work-Machine Isolation</h2>
+      <p>Prerequisites: <code>bash</code>, <code>git</code>, <code>jq</code>, <code>python3</code>, at least one harness CLI (<code>agy</code>, <code>claude</code>, or <code>codex</code>), and optionally <code>herdr-app</code>.</p>
+
+      <h3>Step 1: Put <code>jks</code> on PATH and mount stable global plugins</h3>
+      <pre class="code-block"><code>export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
+
+# Copy self-contained plugins out of the dev checkout (auto-synced later by install.sh / jks setup)
+mkdir -p ~/.local/share/jks/plugins
+cp -R ~/Workspace/GitHub/jks/plugins/jks-guard \
+      ~/Workspace/GitHub/jks/plugins/first-principles \
+      ~/.local/share/jks/plugins/</code></pre>
+      <p>Configure <code>~/.gemini/config/plugins.json</code> using an <strong>absolute path</strong> (<code>agy 1.5.20</code> does not expand <code>~/</code>):</p>
+      <pre class="code-block"><code>{
+  "entries": [
+    { "path": "/Users/&lt;you&gt;/.local/share/jks/plugins" }
+  ]
+}</code></pre>
+      <div class="callout">
+        <strong>Toggle axioms independently</strong>: Add <code>"exclude": ["first-principles"]</code> to the entry above to disable the 5 axioms while keeping <code>jks-guard</code> active. Outside <code>jks</code> runs (<code>JKS_ROLE</code> unset), <code>jks-guard</code> is dormant.
+      </div>
+
+      <h3>Step 2: Install the Herdr App Control Centre (optional, recommended)</h3>
+      <pre class="code-block"><code># Defaults to agy (injects GUI PATH with agy/jq/herdr-app and syncs ~/.local/share/jks/plugins)
+~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
+herdr-app do layout.switch --name jks   # Ctrl-Shift-L returns to main layout</code></pre>
+
+      <h3>Step 3: Initialize target repos in Outside Layout (zero repo pollution)</h3>
+      <pre class="code-block"><code>jks setup --repo /path/to/project</code></pre>
+      <p>Creates <code>~/.local/share/jks/projects/&lt;project&gt;/</code> with <code>checks.json</code>, <code>project.md</code>, <code>settings/</code>, and <code>repo.path</code>. The project appears automatically in the Herdr App project picker before its first ticket.</p>
+
+      <h3>Work-Machine Deployment &amp; Accumulation (Two Stages)</h3>
+      <div class="card-grid">
+        <div class="card accent-bar">
+          <h3>Day 1: Local <code>$JKS_HOME</code> only (no extra repo)</h3>
+          <p>Clone personal <code>jks</code> one-way (pull updates only, never push work content back), run <code>install.sh</code> or copy <code>plugins/</code>, and run <code>jks setup --repo</code> per work repo. Everything stays local on the work machine.</p>
+        </div>
+        <div class="card blue-bar">
+          <h3>Day N: Private company config repo when backing up / sharing</h3>
+          <p>Once work <code>checks.json</code>, <code>project.md</code>, and <code>settings/</code> mature, version <code>projects/</code> in a private company Git repo symlinked to <code>~/.local/share/jks/projects/</code>. <strong>Exclude</strong>: <code>state.db</code>, <code>worktrees/</code>, task logs, and machine-specific <code>repo.path</code> (regenerated by <code>jks setup --repo</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="tracks">
+      <h2>2. Dual-Track Workflow with Herdr</h2>
+      <figure class="diagram">
+        <svg role="img" viewBox="0 0 980 280" xmlns="http://www.w3.org/2000/svg">
+          <title>Dual-track daily workflow with Herdr: Track A interactive deep work and Track B control-centre ticket pipeline</title>
+          <defs>
+            <marker id="ge-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
+            </marker>
+            <marker id="ge-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--blue)"/>
+            </marker>
+          </defs>
+
+          <rect x="20" y="20" width="940" height="108" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="38" y="45" font-size="13.5" font-weight="700" fill="var(--accent)">Track A: Interactive Deep Work (No Ticket Overhead)</text>
+          <rect x="38" y="58" width="245" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="50" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">1. Normal agy tab in Herdr Space</text>
+          <text x="50" y="98" font-size="11" fill="var(--muted)">5 axioms active; jks-guard dormant</text>
+          <rect x="328" y="58" width="275" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="340" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">2. Explore, align specs, ship small fixes</text>
+          <text x="340" y="98" font-size="11" fill="var(--muted)">herdr-agent-state.sh updates sidebar</text>
+          <rect x="648" y="58" width="294" height="56" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
+          <text x="660" y="79" font-size="11.5" font-weight="700" fill="var(--accent)">3. Optional pre-commit silencer check</text>
+          <text x="660" y="98" font-size="11" fill="var(--muted)">silencers.sh --staged blocks inline hacks</text>
+          <line x1="283" y1="86" x2="324" y2="86" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#ge-a)"/>
+          <line x1="603" y1="86" x2="644" y2="86" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#ge-a)"/>
+
+          <rect x="20" y="148" width="940" height="114" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="38" y="173" font-size="13.5" font-weight="700" fill="var(--blue)">Track B: Async Multi-Ticket Pipeline (Herdr App jks-centre)</text>
+          <rect x="38" y="186" width="205" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="50" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">1. Pick project / jks orch</text>
+          <text x="50" y="224" font-size="11" fill="var(--muted)">Lists jks setup repos</text>
+          <text x="50" y="239" font-size="11" fill="var(--muted)">Add scope + acceptance</text>
+          <rect x="275" y="186" width="210" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="287" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">2. Click “Start next” (tick)</text>
+          <text x="287" y="224" font-size="11" fill="var(--muted)">Spawns background Space tab</text>
+          <text x="287" y="239" font-size="11" fill="var(--muted)">jks-guard enforces role bounds</text>
+          <rect x="517" y="186" width="205" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="529" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">3. Gate → Fresh Reviewer</text>
+          <text x="529" y="224" font-size="11" fill="var(--muted)">checks.sh + silencers (AMR)</text>
+          <text x="529" y="239" font-size="11" fill="var(--muted)">review.json → script verdict</text>
+          <rect x="754" y="186" width="188" height="62" rx="8" fill="var(--surface)" stroke="var(--warn)"/>
+          <text x="766" y="207" font-size="11.5" font-weight="700" fill="var(--warn)">4. Click “Open worktree”</text>
+          <text x="766" y="224" font-size="11" fill="var(--muted)">Inspect diff &amp; review.json</text>
+          <text x="766" y="239" font-size="11" fill="var(--muted)">Merge manually → Close</text>
+          <line x1="243" y1="217" x2="271" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#ge-b)"/>
+          <line x1="485" y1="217" x2="513" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#ge-b)"/>
+          <line x1="722" y1="217" x2="750" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#ge-b)"/>
+        </svg>
+        <figcaption>Figure 1: Both tracks share one stable plugin directory. For multi-machine setups (MBP ↔ Mac mini), use native Herdr Tailscale <code>machine add</code>—never sync <code>state.db</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section class="chapter" id="gates">
+      <h2>3. Deterministic Gate &amp; Script Verdicts</h2>
+      <p>Every worker round must pass <code>checks.sh</code> before invoking the reviewer: <code>impl-notes</code>, clean worktree (<code>uncommitted</code>), <code>task-json</code>/<code>contract</code> integrity, <code>scope.paths</code>, <code>protected</code> paths, <code>secrets</code>, <code>silencers</code> (renamed <code>AMR</code> + UTF-8 paths + ESLint/TS/Biome/Dart <code>@Skip(</code> &amp; <code>skip: true</code>/Python/Java/Go/Rust/JS), and all <code>checks.json</code> commands. The script also computes <code>fail-first.json</code> and <code>test-changes.json</code> for the reviewer.</p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-verd-en" class="table-wrapper">
+        <table class="t-2" style="--label-2:'Computed verdict';">
+          <caption id="cap-verd-en">Verdict rules (evaluated in order by review.sh)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Condition</th>
+              <th scope="col">Computed verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>acceptance_id</code> set does not match <code>task.json</code>, or any item is <code>blocked</code>/<code>not_run</code></th><td><code>needs_you</code></td></tr>
+            <tr><th scope="row"><code>exercise: true</code> item passed with <code>evidence_level != exercised</code>, or missing <code>test_changes</code> entry</th><td><code>needs_you</code></td></tr>
+            <tr><th scope="row">Any item <code>fail</code>, any <code>blocker</code>/<code>major</code> finding with a <code>command</code>, or <code>weakened</code> test</th><td><code>changes_requested</code></td></tr>
+            <tr><th scope="row">Otherwise (findings without <code>command</code> go to <code>unproven.md</code>)</th><td><code>approve</code> → <code>review</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="chapter" id="ops">
+      <h2>4. Tickets, Escalations &amp; Merging</h2>
+      <pre class="code-block"><code># Run project commands inside worktrees uniformly:
+bash .agents/plugins/jks/bin/run.sh [--tail N] &lt;name&gt; [args...]
+
+# After a ticket reaches review:
+git diff main...jks/T-1
+git merge jks/T-1
+jks close T-1</code></pre>
+      <p>Before merging, inspect <code>review.json</code> (<code>not_checked</code>), <code>unproven.md</code>, and <code>evidence-levels</code>. Use <code>jks answer</code> for questions, <code>jks review &lt;ref&gt;</code> to re-run only the gate and reviewer, or <code>jks retry &lt;ref&gt; "guidance"</code> to continue from the branch.</p>
+    </section>
+
+    <section class="chapter" id="features">
+      <h2>5. Cross-Repo Feature Contracts</h2>
+      <pre class="code-block"><code>jks feature new "Login"
+jks feature add F-1 api/T-3
+jks feature add F-1 web/T-7
+jks feature snapshot F-1 ../api/openapi.yaml ../api/schemas/
+jks queue api/T-3 &amp;&amp; jks queue web/T-7
+jks feature show F-1</code></pre>
+      <p>Updating the snapshot marks previously approved tickets <code>STALE</code>; re-verify each with <code>jks review &lt;ref&gt;</code> until the feature reaches <code>ready</code>, merge in your chosen order, then <code>jks feature close F-1</code>.</p>
+    </section>
+
+    <section class="chapter" id="ref">
+      <h2>6. Environment Variables, CLI Cheat Sheet &amp; Known Limits</h2>
+      <div tabindex="0" role="region" aria-labelledby="cap-env-en" class="table-wrapper">
+        <table class="t-3" style="--label-2:'Purpose'; --label-3:'Default';">
+          <caption id="cap-env-en">Key environment variables</caption>
+          <thead>
+            <tr>
+              <th scope="col">Variable</th>
+              <th scope="col">Purpose</th>
+              <th scope="col">Default</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>JKS_HARNESS</code> / <code>JKS_ORCHESTRATOR_HARNESS</code></th><td>Default harness (<code>agy</code> / <code>claude</code> / <code>codex</code>; <code>orch</code> supports <code>agy</code> / <code>claude</code>)</td><td><code>agy</code></td></tr>
+            <tr><th scope="row"><code>JKS_WORKER_MODEL</code> / <code>JKS_REVIEWER_MODEL</code></th><td>Default models (overridable per ticket in <code>task.json</code>)</td><td>Set by <code>install.sh</code></td></tr>
+            <tr><th scope="row"><code>JKS_HOME</code></th><td>State DB, worktrees, stable <code>plugins/</code>, outside <code>projects/</code></td><td><code>~/.local/share/jks</code></td></tr>
+            <tr><th scope="row"><code>JKS_MAX_COST_USD</code></th><td>Per-run USD cap (Claude Code only; <code>agy</code>/Codex record <code>cost-unknown</code>)</td><td>Unset</td></tr>
+            <tr><th scope="row"><code>JKS_AGY_DEFAULT_AGENT</code></th><td>Set to <code>1</code> to also omit <code>--agent</code> in in-repo layout</td><td>Unset</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <strong>Honest Limitations</strong>:
+        <ul class="clean">
+          <li><code>silencers.sh</code> catches inline code directives only—not config files (<code>analysis_options.yaml</code>, <code>pyproject.toml</code>, <code>.eslintrc.*</code>, <code>tsconfig.json</code>).</li>
+          <li><code>JKS_MAX_COST_USD</code> does not cap subscription <code>agy</code> runs (tokens are tracked in <code>state.db</code> and the Review tab; no token cap yet).</li>
+          <li>Background <code>jks</code> roles (<code>JKS_ROLE</code> set) strictly <code>deny</code> push/PR/merge/deploy; interactive sessions (<code>JKS_ROLE</code> unset) use <code>force_ask</code> confirmation in in-repo layout.</li>
+          <li>Outside-layout real-model E2E is verified on <code>agy</code> (fake stubs for Claude/Codex); Herdr App GUI actions are verified via <code>herdr-app check</code> and Node tests.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        Related docs: <a href="./first-principles-harness-design.en.html">Architecture Overview (EN)</a> ·
+        <a href="./design-rationale-and-evidence.en.html">Rationale &amp; Evidence (EN)</a> ·
+        <a href="./harness-design-journey.en.html">Design Journey (EN)</a> ·
+        <a href="./GUIDE.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a> ·
+        <a href="../README.md">README</a>
+      </p>
+      <p>2026-11-30 · Aligned with <code>jks</code> <code>3056012</code> (170 tests OK, 0 skipped).</p>
+    </div>
+  </footer>
+</body>
+</html>

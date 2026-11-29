@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Design Rationale &amp; Evidence Brief｜Audit &amp; Falsification Guide</title>
+  <style>
+    :root {
+      --bg-light: #f6f5f0; --bg-dark: #0f1413;
+      --surface-light: #ffffff; --surface-dark: #161e1c;
+      --surface-alt-light: #eaefe9; --surface-alt-dark: #1e2926;
+      --ink-light: #162421; --ink-dark: #e6efec;
+      --muted-light: #4a5e58; --muted-dark: #9cb2ab;
+      --line-light: #cad4cc; --line-dark: #2c3d38;
+      --accent-light: #145a4b; --accent-dark: #63d4ba;
+      --accent-soft-light: #e1f0ec; --accent-soft-dark: #16332c;
+      --blue-light: #1d4d78; --blue-dark: #7ab8f5;
+      --blue-soft-light: #e4eef9; --blue-soft-dark: #192b3d;
+      --warn-light: #8d4212; --warn-dark: #f2a663;
+      --warn-soft-light: #fbf0e4; --warn-soft-dark: #342317;
+      --danger-light: #9b2829; --danger-dark: #f28484;
+      --danger-soft-light: #fceaea; --danger-soft-dark: #381c1d;
+      --focus-light: #b86c00; --focus-dark: #ffd166;
+      --thumb-light: #637670; --thumb-dark: #809690;
+      --track-light: #e6ebe5; --track-dark: #18211f;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light); --muted: var(--muted-light); --line: var(--line-light);
+      --accent: var(--accent-light); --accent-soft: var(--accent-soft-light);
+      --blue: var(--blue-light); --blue-soft: var(--blue-soft-light);
+      --warn: var(--warn-light); --warn-soft: var(--warn-soft-light);
+      --danger: var(--danger-light); --danger-soft: var(--danger-soft-light);
+      --focus: var(--focus-light); --thumb: var(--thumb-light); --track: var(--track-light);
+
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--thumb) var(--track);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark); --muted: var(--muted-dark); --line: var(--line-dark);
+        --accent: var(--accent-dark); --accent-soft: var(--accent-soft-dark);
+        --blue: var(--blue-dark); --blue-soft: var(--blue-soft-dark);
+        --warn: var(--warn-dark); --warn-soft: var(--warn-soft-dark);
+        --danger: var(--danger-dark); --danger-soft: var(--danger-soft-dark);
+        --focus: var(--focus-dark); --thumb: var(--thumb-dark); --track: var(--track-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --blue: light-dark(var(--blue-light), var(--blue-dark));
+        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+        --danger: light-dark(var(--danger-light), var(--danger-dark));
+        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+        --focus: light-dark(var(--focus-light), var(--focus-dark));
+        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
+        --track: light-dark(var(--track-light), var(--track-dark));
+      }
+    }
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: var(--thumb); }
+      ::-webkit-scrollbar-track { background: var(--track); }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.65; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+      border: 0 !important; white-space: nowrap !important;
+    }
+    .skip-link:focus {
+      position: fixed; inset-block-start: 1rem; inset-inline-start: 1rem; z-index: 100;
+      padding: 0.65rem 1rem; background: var(--surface); color: var(--ink);
+      border: 2px solid var(--focus); border-radius: 0.5rem; font-weight: 700; text-decoration: none;
+    }
+    :where(a:any-link, button, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .container { max-inline-size: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+    header.site-header { background: var(--surface); border-block-end: 1px solid var(--line); padding-block: clamp(1.5rem, 3.5vw, 2.5rem) 1.25rem; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .pill { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.62rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); }
+    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+    .lang-link { font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 0.28rem 0.7rem; border: 1px solid var(--accent); border-radius: 0.45rem; }
+    .lang-link:hover { background: var(--accent-soft); }
+    h1 { font-family: var(--serif); font-size: clamp(1.65rem, 3.2vw, 2.35rem); line-height: 1.24; margin: 0 0 0.6rem; }
+    .lead { color: var(--muted); max-inline-size: 66ch; margin: 0 0 1.15rem; }
+    nav.toc { border-block-start: 1px solid var(--line); padding-block-start: 0.85rem; }
+    nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    nav.toc a {
+      display: inline-block; padding: 0.38rem 0.75rem; min-block-size: 2.2rem; border-radius: 0.45rem;
+      background: var(--surface-alt); color: var(--ink); text-decoration: none; font-size: 0.88rem; font-weight: 500;
+      border: 1px solid transparent;
+    }
+    nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+    main { padding-block: 2rem 3.5rem; }
+    section.chapter { margin-block-end: 2.75rem; scroll-margin-top: 1.1rem; }
+    h2 { font-family: var(--serif); font-size: clamp(1.28rem, 2.1vw, 1.6rem); margin: 0 0 0.75rem; padding-block-end: 0.4rem; border-block-end: 2px solid var(--line); }
+    h3 { font-size: 1.05rem; margin: 1.15rem 0 0.45rem; }
+    p { margin: 0 0 0.85rem; }
+    code { font-family: var(--mono); font-size: 0.87em; background: var(--surface-alt); padding: 0.08rem 0.34rem; border-radius: 0.28rem; border: 1px solid var(--line); }
+    figure.diagram { margin: 1rem 0 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.9rem; }
+    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
+    figure.diagram figcaption { margin-block-start: 0.65rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--line); font-size: 0.86rem; color: var(--muted); }
+    .table-wrapper { overflow: auto; max-inline-size: 100%; container-type: inline-size; background: var(--surface); border: 1px solid var(--line); border-radius: 0.7rem; margin-block: 0.85rem 1.35rem; }
+    table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
+    caption { text-align: start; padding: 0.68rem 0.95rem; font-weight: 700; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th { background: var(--surface-alt); text-align: start; padding: 0.6rem 0.85rem; border-block-end: 1px solid var(--line); font-weight: 700; }
+    tbody th, tbody td { padding: 0.64rem 0.85rem; border-block-end: 1px solid var(--line); vertical-align: top; text-align: start; }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); font-weight: 600; }
+    tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr { margin: 0.7rem; border: 1px solid var(--line); border-radius: 0.55rem; overflow: hidden; }
+      tbody th { position: static; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+      tbody td { border-block-end: 1px dashed var(--line); }
+      tbody td:last-child { border-block-end: 0; }
+      tbody td::before { font-weight: 700; color: var(--muted); display: block; font-size: 0.8rem; margin-block-end: 0.12rem; }
+      table.t-4 td:nth-child(2)::before { content: var(--label-2) ": "; }
+      table.t-4 td:nth-child(3)::before { content: var(--label-3) ": "; }
+      table.t-4 td:nth-child(4)::before { content: var(--label-4) ": "; }
+    }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.9rem; margin-block: 0.9rem 1.2rem; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.95rem 1.1rem; }
+    .card.danger-bar { border-inline-start: 4px solid var(--danger); }
+    .card.warn-bar { border-inline-start: 4px solid var(--warn); }
+    .card h3 { margin-block-start: 0; }
+    ul.clean { padding-inline-start: 1.25rem; margin: 0.45rem 0 0.9rem; }
+    ul.clean li { margin-block-end: 0.4rem; }
+    footer.site-footer { border-block-start: 1px solid var(--line); background: var(--surface); padding-block: 1.3rem 2rem; color: var(--muted); font-size: 0.88rem; }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="topbar">
+        <div class="eyebrow">
+          <span class="pill accent">Rationale &amp; Evidence Brief</span>
+          <span class="pill danger">Built to Be Challenged</span>
+          <span class="pill">2026-11-30 · 170 tests OK</span>
+        </div>
+        <a class="lang-link" href="./design-rationale-and-evidence.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a>
+      </div>
+      <h1 id="main-content" tabindex="-1">Design Rationale, Falsified Assumptions &amp; Evidence Brief</h1>
+      <p class="lead">
+        Every major architectural decision broken down into <strong>Claim → Evidence or Falsification → Trade-off → What Would Disprove It</strong>, so reviewers and collaborators can quickly audit the reasoning and spot flaws.
+      </p>
+      <nav class="toc" aria-label="Table of contents">
+        <ul>
+          <li><a href="#map">1. Evidence-to-Decision Map</a></li>
+          <li><a href="#killed">2. 5 Assumptions We Killed</a></li>
+          <li><a href="#decisions">3. 6 Final Decisions &amp; Revisit Triggers</a></li>
+          <li><a href="#evidence">4. Raw Empirical Ledger</a></li>
+          <li><a href="#blindspots">5. Known Blind Spots (Challenge Here First)</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="chapter" id="map">
+      <h2>1. 30-Second Map: How Each Conclusion Was Derived</h2>
+      <figure class="diagram">
+        <svg role="img" viewBox="0 0 980 315" xmlns="http://www.w3.org/2000/svg">
+          <title>Mapping of empirical evidence and review findings to final architectural decisions</title>
+          <defs>
+            <marker id="re-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
+            </marker>
+          </defs>
+
+          <rect x="20" y="18" width="420" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+          <text x="34" y="37" font-size="11.5" font-weight="700" fill="var(--danger)">Evidence 1: Test A did not reproduce 4x; existing jks has 4,600 LoC</text>
+          <text x="34" y="53" font-size="10.5" fill="var(--ink)">No proof that fail-first / secrets / contracts are broken</text>
+
+          <rect x="20" y="70" width="420" height="44" rx="7" fill="var(--blue-soft)" stroke="var(--blue)"/>
+          <text x="34" y="89" font-size="11.5" font-weight="700" fill="var(--blue)">Evidence 2: Worktree plugins are editable; --json-schema needs finish</text>
+          <text x="34" y="105" font-size="10.5" fill="var(--ink)">agy 1.5.20 ignores ~/ in plugins.json; omitting --agent drops tool limits</text>
+
+          <rect x="20" y="122" width="420" height="44" rx="7" fill="var(--blue-soft)" stroke="var(--blue)"/>
+          <text x="34" y="141" font-size="11.5" font-weight="700" fill="var(--blue)">Evidence 3: Renamed (R), UTF-8 paths &amp; Dart skips evade naive scans</text>
+          <text x="34" y="157" font-size="10.5" fill="var(--ink)">5s Stop hook blocks plain Q&amp;A and Flutter cold test starts</text>
+
+          <rect x="20" y="174" width="420" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+          <text x="34" y="193" font-size="11.5" font-weight="700" fill="var(--warn)">Evidence 4: Bloated rules dilute attention; work code cannot leak</text>
+          <text x="34" y="209" font-size="10.5" fill="var(--ink)">Hard compliance boundary between personal repo and work repos</text>
+
+          <rect x="20" y="226" width="420" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="34" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">Evidence 5: jks-centre 4 tabs already fit; only 4 integration seams</text>
+          <text x="34" y="261" font-size="10.5" fill="var(--ink)">GUI PATH, agy tokens, agy orch, and outside-setup discovery</text>
+
+          <rect x="520" y="18" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="534" y="37" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 1: Keep jks intact; add 3 decoupled increments</text>
+          <text x="534" y="53" font-size="10.5" fill="var(--muted)">Collect 5–10 real tickets before deleting any legacy component</text>
+
+          <rect x="520" y="70" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="534" y="89" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 2: Self-contained jks-guard (matcher:"*") + external prompt</text>
+          <text x="534" y="105" font-size="10.5" fill="var(--muted)">Sync to ~/.local/share/jks/plugins; allow finish; fail-closed bounds</text>
+
+          <rect x="520" y="122" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="534" y="141" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 3: External silencer gate (AMR + UTF-8 + Dart skips)</text>
+          <text x="534" y="157" font-size="10.5" fill="var(--muted)">Reusable via --staged in pre-commit; defer global Stop hook</text>
+
+          <rect x="520" y="174" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="534" y="193" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 4: 5 O(1) axioms + two-stage work-machine isolation</text>
+          <text x="534" y="209" font-size="10.5" fill="var(--muted)">Toggle via exclude; Day 1 local $JKS_HOME, Day N private work repo</text>
+
+          <rect x="520" y="226" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="534" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 5: Patch jks-centre instead of redesigning it</text>
+          <text x="534" y="261" font-size="10.5" fill="var(--muted)">Interactive force_ask vs background deny; defer Decisions API (#1)</text>
+
+          <line x1="440" y1="40" x2="516" y2="40" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
+          <line x1="440" y1="92" x2="516" y2="92" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
+          <line x1="440" y1="144" x2="516" y2="144" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
+          <line x1="440" y1="196" x2="516" y2="196" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
+          <line x1="440" y1="248" x2="516" y2="248" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
+
+          <text x="20" y="298" font-size="11" fill="var(--muted)">How to challenge: disprove any evidence block on the left with stronger data, and the paired decision on the right should change.</text>
+        </svg>
+        <figcaption>Figure 1: Every shipped decision maps directly to local measurement or red-team findings rather than folklore.</figcaption>
+      </figure>
+    </section>
+
+    <section class="chapter" id="killed">
+      <h2>2. Five Early Assumptions We Falsified</h2>
+      <div tabindex="0" role="region" aria-labelledby="cap-killed-en" class="table-wrapper">
+        <table class="t-4" style="--label-2:'Initial belief'; --label-3:'How it was falsified'; --label-4:'Resulting change';">
+          <caption id="cap-killed-en">Assumptions eliminated through red-team review and local testing</caption>
+          <thead>
+            <tr>
+              <th scope="col">Assumption</th>
+              <th scope="col">Initial belief</th>
+              <th scope="col">How it was falsified</th>
+              <th scope="col">Resulting change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">1. <code>--agent</code> always burns 4x quota</th>
+              <td>Community reports claimed custom agents burn 4x, justifying wiping <code>jks</code></td>
+              <td>No evidence in local <code>agy</code> binary/changelog; local Test A on <code>agy 1.5.20</code> (Trial 1: 1.00x floor; Trial 2: 1.37x–1.42x on 5h bucket, <code>N=1</code>) <strong>did not reproduce 4x</strong></td>
+              <td>Kept <code>jks</code> intact; dropped fixed quota-savings claims</td>
+            </tr>
+            <tr>
+              <th scope="row">2. Four unbypassable layers</th>
+              <td>Called <code>--sandbox</code>, <code>PreToolUse</code>, and a 5s <code>Stop</code> hook hard enforcement</td>
+              <td><code>--sandbox</code> covers shell only, not file-write tools; <code>Stop</code> hook runs inside the agent session and blocks Q&amp;A/Flutter cold starts; work CI is external</td>
+              <td>Honest boundaries: L1 early guard, L2 external <code>checks.sh</code> hard gate, L4 human; deferred <code>Stop</code> hook</td>
+            </tr>
+            <tr>
+              <th scope="row">3. Probe pass = E2E safe</th>
+              <td>Assumed passing a small <code>matcher:"*"</code> probe guaranteed full pipeline success</td>
+              <td>Re-running full real-model <code>jks start</code> E2E caught that <code>agy --json-schema</code> calls an internal <code>finish</code> tool that our allowlist blocked</td>
+              <td>Added <code>finish</code>, <code>command_status</code>, <code>read_terminal</code>; re-ran full E2E to <code>APPROVED</code></td>
+            </tr>
+            <tr>
+              <th scope="row">4. <code>plugins.json</code> expands <code>~/</code> &amp; uses CLI disable</th>
+              <td>Used <code>~/.../plugins</code> and documented <code>agy plugin disable</code></td>
+              <td>Empirical probe on <code>agy 1.5.20</code> showed <code>~/</code> silently fails to load and <code>agy plugin disable</code> ignores <code>plugins.json</code> entries</td>
+              <td>Required absolute paths and verified toggling via <code>"exclude"</code> in <code>plugins.json</code></td>
+            </tr>
+            <tr>
+              <th scope="row">5. Cross-project FTS5 + auto-merge + Decisions API verdict</th>
+              <td>Proposed mining work transcripts into personal <code>precedents/</code>, auto-merging PRs, and replacing Step 4 with Decisions API</td>
+              <td>Compliance leak for work code; reversed human merge policy; Step 4 is 0 ms deterministic <code>jq</code>—replacing it with a probabilistic API is regression</td>
+              <td>One-way tool deployment; kept human remote boundary; filed Decisions API as <a href="https://github.com/jackg825/jks/issues/1">Issue #1</a> for future pre-filtering</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="chapter" id="decisions">
+      <h2>3. Six Final Decisions &amp; Explicit Revisit Triggers</h2>
+      <div tabindex="0" role="region" aria-labelledby="cap-dec-en" class="table-wrapper">
+        <table class="t-4" style="--label-2:'Primary rationale'; --label-3:'Accepted trade-off'; --label-4:'Revisit / disprove trigger';">
+          <caption id="cap-dec-en">Core conclusions and when to overturn them</caption>
+          <thead>
+            <tr>
+              <th scope="col">Decision</th>
+              <th scope="col">Primary rationale</th>
+              <th scope="col">Accepted trade-off</th>
+              <th scope="col">Revisit / disprove trigger</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Keep <code>jks</code> + 3 increments</th>
+              <td>Existing ~4,600 LoC already delivers fail-first, secrets, contract snapshots, and multi-harness adapters</td>
+              <td>Larger footprint than a one-file script until real usage justifies pruning</td>
+              <td>10+ real tickets show a pipeline stage adds latency with zero valid catches</td>
+            </tr>
+            <tr>
+              <th scope="row">Self-contained <code>jks-guard</code> at stable path</th>
+              <td>Outside layout cannot trust worktree <code>plugin.json</code>; copying to <code>~/.local/share/jks/plugins</code> decouples dev branch switches</td>
+              <td>Command policy exists in both <code>jks-guard</code> and <code>project-template</code> (locked together by parity test)</td>
+              <td>Future <code>agy</code> versions add required internal tools causing frequent <code>may not call tool</code> errors</td>
+            </tr>
+            <tr>
+              <th scope="row">External <code>silencers.sh</code> (AMR + UTF-8 + Dart)</th>
+              <td>Catches newly added inline suppressions across renames and UTF-8 paths without punishing legacy debt or tripping itself</td>
+              <td>Does not scan config files (<code>analysis_options.yaml</code>, <code>tsconfig.json</code>, <code>.eslintrc.*</code>)</td>
+              <td>Repeated config-weakening escapes in practice → surface config diffs to reviewer or revisit Issue #1</td>
+            </tr>
+            <tr>
+              <th scope="row">5 O(1) axioms + <code>Plain &amp; Concise</code></th>
+              <td>Fixed constant-size guidance; machine-checkable rules go to gates, project rules stay in <code>project.md</code>/<code>docs/specs/</code></td>
+              <td><code>exclude</code> is machine-wide (cannot split A/B per ticket); Axiom 4 may increase worker <code>BLOCKED:</code> stops</td>
+              <td>Unattended workers over-escalate due to Axiom 4, or disabling axioms shows no qualitative drop</td>
+            </tr>
+            <tr>
+              <th scope="row">Interactive <code>force_ask</code> vs background <code>deny</code></th>
+              <td>Background roles never push/merge/deploy; interactive sessions prompt every time via <code>force_ask</code></td>
+              <td>Depends on adapters always setting <code>JKS_ROLE</code> for unattended roles</td>
+              <td>Any background path executes without <code>JKS_ROLE</code> → revert to unconditional <code>deny</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Two-stage work-machine setup</th>
+              <td>Day 1 uses local <code>$JKS_HOME</code> (zero extra repo friction); Day N versions only <code>projects/</code> in a private work repo</td>
+              <td>Day 1 requires manual backup if switching laptops before Day N</td>
+              <td>Accumulating rules across 3+ work repos or sharing configs with teammates</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="chapter" id="evidence">
+      <h2>4. Raw Empirical Evidence Ledger</h2>
+      <ul class="clean">
+        <li><strong>Test A (<code>agy 1.5.20</code> quota comparison, <code>N=1</code>)</strong>:
+          <ul class="clean">
+            <li>Trial 1 (<code>gemini-4-neon-medium</code>, 1 turn, 11k–16k tokens): both default and <code>--agent worker</code> deducted <code>1.001668%</code> weekly / <code>1.00666%</code> 5h (1.00x quantization floor).</li>
+            <li>Trial 2 (<code>gemini-4-neon-high</code>, 2 turns, ~110 KB corpus): default = <code>$0.36584</code> API-equiv / <code>1.262236%</code> 5h (<code>3.4503%/$1</code>); <code>--agent worker</code> = <code>$0.35311</code> / <code>1.726687%</code> 5h (<code>4.8900%/$1</code>) → <code>1.368x</code> raw 5h / <code>1.417x</code> per dollar (Turn 1 <code>1.21x</code>, Turn 2 <code>1.75x</code>; noisy weekly bucket). <strong>Conclusion: 4x not reproduced; sample too small to claim a fixed savings ratio.</strong></li>
+          </ul>
+        </li>
+        <li><strong>Final-guard Real-Model E2E (<code>matcher:"*"</code> + <code>finish</code>)</strong>: clean zero-<code>.jks/</code> repo ran <code>jks start T-1</code> on <code>gemini-4-neon-medium</code> → Round 1 gate caught <code>uncommitted __pycache__/</code> → Round 2 fixed inside <code>scope.paths</code> → Reviewer produced valid <code>review.json</code> on first turn (<code>exercised 1, test 1, none 0</code>) → <code>APPROVED jks/T-1 @ 345d467</code>, <code>tokens_in: 705707</code>, <code>tokens_out: 11915</code>, all 3 <code>.err</code> files 0 bytes, main repo <code>porcelain=""</code>.</li>
+        <li><strong>Automated Test Suite</strong>: <code>bash .agents/plugins/jks/bin/run.sh tests</code> (with Node) → <strong><code>Ran 170 tests in 201.902s — OK</code> (0 skipped)</strong>; <code>syntax</code>, <code>json</code>, <code>silencers.sh --staged</code>, <code>herdr-app check</code>, <code>agy plugin validate</code>, and strict XML SVG validation all passed.</li>
+      </ul>
+    </section>
+
+    <section class="chapter" id="blindspots">
+      <h2>5. Known Blind Spots (Please Challenge These First)</h2>
+      <div class="card-grid">
+        <div class="card danger-bar">
+          <h3>1. Config-file rule weakening is not auto-blocked</h3>
+          <p><code>silencers.sh</code> skips <code>analysis_options.yaml</code>, <code>pyproject.toml</code>, <code>.eslintrc.*</code>, and <code>tsconfig.json</code>. Currently reliant on L3/L4 review; could mirror <code>test-changes.json</code> for linter configs if needed.</p>
+        </div>
+        <div class="card warn-bar">
+          <h3>2. No per-ticket token cap on <code>agy</code> yet</h3>
+          <p><code>JKS_MAX_COST_USD</code> only caps USD-reporting Claude Code runs; subscription <code>agy</code> logs <code>cost-unknown</code>. Now that <code>tokens_in</code>/<code>tokens_out</code> are recorded, adding <code>limits.max_tokens</code> is the natural next step if runaway runs occur.</p>
+        </div>
+        <div class="card warn-bar">
+          <h3>3. Remaining unexercised edges</h3>
+          <p>(a) Live clicking “Open worktree” / “Start next” inside the Herdr App window (verified via <code>herdr-app check</code> + Node mock); (b) in-repo layout still passes <code>--agent</code> unless <code>JKS_AGY_DEFAULT_AGENT=1</code>; (c) watching whether Axiom 4 causes excessive worker <code>BLOCKED:</code> stops.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        Related docs: <a href="./first-principles-harness-design.en.html">Architecture Overview (EN)</a> ·
+        <a href="./GUIDE.en.html">Operational Guide (EN)</a> ·
+        <a href="./harness-design-journey.en.html">Design Journey (EN)</a> ·
+        <a href="./design-rationale-and-evidence.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a>
+      </p>
+      <p>2026-11-30 · Aligned with <code>jks</code> <code>3056012</code> (170 tests OK, 0 skipped).</p>
+    </div>
+  </footer>
+</body>
+</html>

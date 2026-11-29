@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Harness Design Evolution Record｜From Heavy Rewrite to Empirical Increments</title>
+  <style>
+    :root {
+      --bg-light: #f6f5f0; --bg-dark: #0f1413;
+      --surface-light: #ffffff; --surface-dark: #161e1c;
+      --surface-alt-light: #eaefe9; --surface-alt-dark: #1e2926;
+      --ink-light: #162421; --ink-dark: #e6efec;
+      --muted-light: #4a5e58; --muted-dark: #9cb2ab;
+      --line-light: #cad4cc; --line-dark: #2c3d38;
+      --accent-light: #145a4b; --accent-dark: #63d4ba;
+      --accent-soft-light: #e1f0ec; --accent-soft-dark: #16332c;
+      --blue-light: #1d4d78; --blue-dark: #7ab8f5;
+      --blue-soft-light: #e4eef9; --blue-soft-dark: #192b3d;
+      --warn-light: #8d4212; --warn-dark: #f2a663;
+      --warn-soft-light: #fbf0e4; --warn-soft-dark: #342317;
+      --danger-light: #9b2829; --danger-dark: #f28484;
+      --danger-soft-light: #fceaea; --danger-soft-dark: #381c1d;
+      --focus-light: #b86c00; --focus-dark: #ffd166;
+      --thumb-light: #637670; --thumb-dark: #809690;
+      --track-light: #e6ebe5; --track-dark: #18211f;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light); --muted: var(--muted-light); --line: var(--line-light);
+      --accent: var(--accent-light); --accent-soft: var(--accent-soft-light);
+      --blue: var(--blue-light); --blue-soft: var(--blue-soft-light);
+      --warn: var(--warn-light); --warn-soft: var(--warn-soft-light);
+      --danger: var(--danger-light); --danger-soft: var(--danger-soft-light);
+      --focus: var(--focus-light); --thumb: var(--thumb-light); --track: var(--track-light);
+
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+      --serif: Georgia, "Times New Roman", serif;
+      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--thumb) var(--track);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark); --muted: var(--muted-dark); --line: var(--line-dark);
+        --accent: var(--accent-dark); --accent-soft: var(--accent-soft-dark);
+        --blue: var(--blue-dark); --blue-soft: var(--blue-soft-dark);
+        --warn: var(--warn-dark); --warn-soft: var(--warn-soft-dark);
+        --danger: var(--danger-dark); --danger-soft: var(--danger-soft-dark);
+        --focus: var(--focus-dark); --thumb: var(--thumb-dark); --track: var(--track-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --blue: light-dark(var(--blue-light), var(--blue-dark));
+        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+        --danger: light-dark(var(--danger-light), var(--danger-dark));
+        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+        --focus: light-dark(var(--focus-light), var(--focus-dark));
+        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
+        --track: light-dark(var(--track-light), var(--track-dark));
+      }
+    }
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: var(--thumb); }
+      ::-webkit-scrollbar-track { background: var(--track); }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.65; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+      border: 0 !important; white-space: nowrap !important;
+    }
+    .skip-link:focus {
+      position: fixed; inset-block-start: 1rem; inset-inline-start: 1rem; z-index: 100;
+      padding: 0.65rem 1rem; background: var(--surface); color: var(--ink);
+      border: 2px solid var(--focus); border-radius: 0.5rem; font-weight: 700; text-decoration: none;
+    }
+    :where(a:any-link, button, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .container { max-inline-size: 70rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+    header.site-header { background: var(--surface); border-block-end: 1px solid var(--line); padding-block: clamp(1.5rem, 3.5vw, 2.5rem) 1.3rem; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .pill { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.62rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); }
+    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+    .lang-link { font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 0.28rem 0.7rem; border: 1px solid var(--accent); border-radius: 0.45rem; }
+    .lang-link:hover { background: var(--accent-soft); }
+    h1 { font-family: var(--serif); font-size: clamp(1.65rem, 3.2vw, 2.35rem); line-height: 1.24; margin: 0 0 0.6rem; }
+    .lead { color: var(--muted); max-inline-size: 66ch; margin: 0 0 1.1rem; }
+    main { padding-block: 2rem 3.5rem; }
+    section.chapter { margin-block-end: 2.6rem; }
+    h2 { font-family: var(--serif); font-size: clamp(1.28rem, 2.1vw, 1.6rem); margin: 0 0 0.75rem; padding-block-end: 0.4rem; border-block-end: 2px solid var(--line); }
+    code { font-family: var(--mono); font-size: 0.87em; background: var(--surface-alt); padding: 0.08rem 0.34rem; border-radius: 0.28rem; border: 1px solid var(--line); }
+    figure.diagram { margin: 1rem 0 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.9rem; }
+    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
+    figure.diagram figcaption { margin-block-start: 0.65rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--line); font-size: 0.86rem; color: var(--muted); }
+    .table-wrapper { overflow: auto; max-inline-size: 100%; container-type: inline-size; background: var(--surface); border: 1px solid var(--line); border-radius: 0.7rem; margin-block: 0.85rem 1.35rem; }
+    table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
+    caption { text-align: start; padding: 0.68rem 0.95rem; font-weight: 700; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th { background: var(--surface-alt); text-align: start; padding: 0.6rem 0.85rem; border-block-end: 1px solid var(--line); font-weight: 700; }
+    tbody th, tbody td { padding: 0.64rem 0.85rem; border-block-end: 1px solid var(--line); vertical-align: top; text-align: start; }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); font-weight: 600; }
+    tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr { margin: 0.7rem; border: 1px solid var(--line); border-radius: 0.55rem; overflow: hidden; }
+      tbody th { position: static; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
+      tbody td { border-block-end: 1px dashed var(--line); }
+      tbody td:last-child { border-block-end: 0; }
+      tbody td::before { font-weight: 700; color: var(--muted); display: block; font-size: 0.8rem; margin-block-end: 0.12rem; }
+      table.t-4 td:nth-child(2)::before { content: var(--label-2) ": "; }
+      table.t-4 td:nth-child(3)::before { content: var(--label-3) ": "; }
+      table.t-4 td:nth-child(4)::before { content: var(--label-4) ": "; }
+    }
+    footer.site-footer { border-block-start: 1px solid var(--line); background: var(--surface); padding-block: 1.3rem 2rem; color: var(--muted); font-size: 0.88rem; }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="topbar">
+        <div class="eyebrow">
+          <span class="pill accent">Evolution Log</span>
+          <span class="pill blue">3 Red-Team Reviews · Live Empirical Fixes</span>
+          <span class="pill">2026-11-30</span>
+        </div>
+        <a class="lang-link" href="./harness-design-journey.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a>
+      </div>
+      <h1 id="main-content" tabindex="-1">Harness Design Discussion &amp; Evolution Journey</h1>
+      <p class="lead">
+        Chronological log of how the architecture evolved from a heavy multi-agent idea to a clean-slate rewrite proposal, and finally converged—after three Fable-5.2 reviews and real-world <code>agy 1.5.20</code> measurements—into keeping <code>jks</code> intact with verified increments.
+      </p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="chapter">
+      <h2>Four-Stage Evolution Arc</h2>
+      <figure class="diagram">
+        <svg role="img" viewBox="0 0 980 250" xmlns="http://www.w3.org/2000/svg">
+          <title>Four-stage harness design evolution from heavy multi-role concept to empirically verified increments</title>
+          <defs>
+            <marker id="te-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--ink)"/>
+            </marker>
+          </defs>
+
+          <rect x="20" y="30" width="210" height="170" rx="10" fill="var(--surface-alt)" stroke="var(--line)" stroke-width="1.8"/>
+          <text x="34" y="55" font-size="12.5" font-weight="700" fill="var(--ink)">1. Heavy → Subtract</text>
+          <text x="34" y="78" font-size="11" fill="var(--muted)">• Rejected Orca cloud/MEMORY.md</text>
+          <text x="34" y="96" font-size="11" fill="var(--ink)">• Adopted pstack ethos:</text>
+          <text x="34" y="114" font-size="11" fill="var(--ink)">  Deep First, Then Fast</text>
+          <text x="34" y="132" font-size="11" fill="var(--ink)">  Encode Lessons in Structure</text>
+          <text x="34" y="180" font-size="10.5" fill="var(--muted)">Split specs vs machine checks</text>
+
+          <rect x="262" y="30" width="215" height="170" rx="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.8"/>
+          <text x="276" y="55" font-size="12.5" font-weight="700" fill="var(--danger)">2. Radical Rewrite Draft</text>
+          <text x="276" y="78" font-size="11" fill="var(--ink)">• Believed --agent 4x rumor</text>
+          <text x="276" y="96" font-size="11" fill="var(--ink)">• Proposed wiping jks</text>
+          <text x="276" y="114" font-size="11" fill="var(--ink)">• Proposed 5s Stop hook + FTS5</text>
+          <text x="276" y="132" font-size="11" fill="var(--ink)">• Drafted 5 first-principles axioms</text>
+          <text x="276" y="180" font-size="10.5" fill="var(--danger)">Pivot: unverified claims challenged</text>
+
+          <rect x="509" y="30" width="215" height="170" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
+          <text x="523" y="55" font-size="12.5" font-weight="700" fill="var(--warn)">3. Reviews #1–#2 + Test A</text>
+          <text x="523" y="78" font-size="11" fill="var(--ink)">• Test A: 4x not reproduced</text>
+          <text x="523" y="96" font-size="11" fill="var(--ink)">• Built Increments 1–3 on jks</text>
+          <text x="523" y="114" font-size="11" fill="var(--ink)">• Fixed AMR renames, matcher:"*",</text>
+          <text x="523" y="132" font-size="11" fill="var(--ink)">  AGENTS.md &amp; self-contained sync</text>
+          <text x="523" y="180" font-size="10.5" fill="var(--warn)">Pivot: honest layers + Herdr patch</text>
+
+          <rect x="756" y="30" width="204" height="170" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+          <text x="770" y="55" font-size="12.5" font-weight="700" fill="var(--accent)">4. Review #3 + Final E2E</text>
+          <text x="770" y="78" font-size="11" fill="var(--ink)">• Re-ran live E2E → caught</text>
+          <text x="770" y="96" font-size="11" fill="var(--ink)">  missing 'finish' tool!</text>
+          <text x="770" y="114" font-size="11" fill="var(--ink)">• Fail-closed bounds, UTF-8/Dart,</text>
+          <text x="770" y="132" font-size="11" fill="var(--ink)">  untracked files, force_ask</text>
+          <text x="770" y="150" font-size="11" font-weight="700" fill="var(--accent)">• 170 tests + live E2E APPROVED</text>
+          <text x="770" y="180" font-size="10.5" fill="var(--accent)">Ready for 5–10 real tickets</text>
+
+          <line x1="230" y1="115" x2="258" y2="115" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#te-arr)"/>
+          <line x1="477" y1="115" x2="505" y2="115" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#te-arr)"/>
+          <line x1="724" y1="115" x2="752" y2="115" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#te-arr)"/>
+
+          <text x="20" y="232" font-size="11.5" fill="var(--muted)">Core lesson: apply first principles to your own harness—every assumption about quota, hooks, or tool names must survive live execution.</text>
+        </svg>
+        <figcaption>Figure 1: Every major improvement came from adversarial review paired with immediate local testing.</figcaption>
+      </figure>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-turns-en" class="table-wrapper">
+        <table class="t-4" style="--label-2:'Starting point'; --label-3:'Counterexample / measurement'; --label-4:'Course correction';">
+          <caption id="cap-turns-en">Key turning points across the design process</caption>
+          <thead>
+            <tr>
+              <th scope="col">Stage</th>
+              <th scope="col">Starting point</th>
+              <th scope="col">Counterexample / measurement</th>
+              <th scope="col">Course correction</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">1–2. Heavy → pstack</th><td>Orca-style multi-agent + auto <code>MEMORY.md</code></td><td>Third-party cloud &amp; stale memory drift</td><td>Keep specs in repos; encode lessons in checks</td></tr>
+            <tr><th scope="row">3–6. Rewrite draft</th><td>Wipe <code>jks</code> assuming 4x quota; add 5s <code>Stop</code> hook + FTS5</td><td>No local proof of 4x; <code>Stop</code> hook blocks Flutter/Q&amp;A; work code leak risk</td><td>Keep <code>jks</code>; compress to 5 axioms + 3 increments</td></tr>
+            <tr><th scope="row">7–8. Test A + Increments</th><td>Measured <code>agy 1.5.20</code> and mounted <code>plugins.json</code></td><td>4x not reproduced; <code>~/</code> ignored in <code>plugins.json</code>; tool name is <code>write_file</code>; toggled via <code>exclude</code></td><td>Absolute path, external prompt injection, verified live probes</td></tr>
+            <tr><th scope="row">9–10. Review #2 + Relocation</th><td>Static review of uncommitted diff + copy to stable dir</td><td>Missed renames (<code>R</code>), dropped tool allowlists, missing <code>AGENTS.md</code>, broken <code>../../../</code> relative delegate</td><td><code>AMR</code> renames, <code>matcher:"*"</code> allowlists, external <code>AGENTS.md</code>, self-contained <code>jks-guard</code></td></tr>
+            <tr><th scope="row">11. Herdr + Interactive Guard</th><td>Evaluated redesigning <code>jks-centre</code> &amp; interactive push UX</td><td>Existing 4 tabs already fit; needed GUI <code>PATH</code>, <code>agy</code> tokens, <code>agy orch</code>, setup discovery, worktree button, interactive <code>force_ask</code></td><td>Surgical patches (no redesign) + live <code>force_ask</code> push verified</td></tr>
+            <tr><th scope="row">12. Review #3 + Final E2E</th><td>Re-ran full live <code>agy</code> E2E under final <code>matcher:"*"</code></td><td>Caught hidden <code>finish</code> tool for <code>--json-schema</code>; hardened fail-closed bounds, UTF-8/Dart silencers, untracked reviewer files &amp; auto plugin sync</td><td>170 tests OK (0 skipped) + final live E2E <code>APPROVED @ 345d467</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        Related docs: <a href="./first-principles-harness-design.en.html">Architecture Overview (EN)</a> ·
+        <a href="./design-rationale-and-evidence.en.html">Rationale &amp; Evidence (EN)</a> ·
+        <a href="./GUIDE.en.html">Operational Guide (EN)</a> ·
+        <a href="./harness-design-journey.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a>
+      </p>
+      <p>2026-11-30 · Aligned with <code>jks</code> <code>3056012</code> (170 tests OK, 0 skipped).</p>
+    </div>
+  </footer>
+</body>
+</html>

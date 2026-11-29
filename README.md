@@ -6,7 +6,16 @@ fresh-context reviewer. State lives outside the agents in SQLite and git, and th
 
 使用指南（繁體中文）：[docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md)
 
-Status: experimental. Claude Code and Codex have each run a whole ticket with a real model, rework included; with agy the worker has, the reviewer's structured output has not.
+Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket end-to-end with a real model (including rework and structured review; `agy` verified under the final outside-layout `matcher: "*"` guard).
+
+## Documentation
+
+| Topic | English (HTML) | 繁體中文 (HTML) | Markdown |
+|---|---|---|---|
+| Operational guide (`jks` + Herdr + work-machine isolation) | [docs/GUIDE.en.html](docs/GUIDE.en.html) | [docs/GUIDE.zh-TW.html](docs/GUIDE.zh-TW.html) | [docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md) |
+| Final harness architecture overview (trees, diagrams, axioms) | [docs/first-principles-harness-design.en.html](docs/first-principles-harness-design.en.html) | [docs/first-principles-harness-design.zh-TW.html](docs/first-principles-harness-design.zh-TW.html) | — |
+| Design rationale, falsified assumptions & evidence brief | [docs/design-rationale-and-evidence.en.html](docs/design-rationale-and-evidence.en.html) | [docs/design-rationale-and-evidence.zh-TW.html](docs/design-rationale-and-evidence.zh-TW.html) | — |
+| Design evolution record (turning points & 3 red-team reviews) | [docs/harness-design-journey.en.html](docs/harness-design-journey.en.html) | [docs/harness-design-journey.zh-TW.html](docs/harness-design-journey.zh-TW.html) | [docs/harness-design-journey.zh-TW.md](docs/harness-design-journey.zh-TW.md) |
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
 
