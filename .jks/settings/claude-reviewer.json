@@ -12,7 +12,9 @@
       "Bash(/bin/bash -n:*)",
       "Bash(bash -n:*)",
       "Bash(bash tests/try-jks.sh:*)",
-      "Bash(jq:*)"
+      "Bash(jq:*)",
+      "Bash(bash .agents/plugins/jks/bin/run.sh:*)",
+      "Bash(.agents/plugins/jks/bin/run.sh:*)"
     ],
     "deny": [
       "Bash(git push:*)",
