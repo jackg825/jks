@@ -541,6 +541,85 @@ class Pickup(Base):
         self.assertEqual(p.events("pickup"), ["1 commits since main, 0 uncommitted files"])
 
 
+class Blocked(Base):
+    NOTE = "BLOCKED: need .team/checks.json because the gate needs a new command\n"
+
+    def questions(self, p):
+        return [r["question"] for r in p.rows("SELECT question FROM escalations WHERE task='T-1' ORDER BY id")]
+
+    def test_review_only_continues_a_blocked_ticket_after_a_manual_fix(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"notes": self.NOTE}})
+        rc, out = p.start()
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.status(), "needs_you")
+        with open(os.path.join(p.wt(), "src", "fix.txt"), "w") as f:
+            f.write("manual fix\n")
+        sh(["git", "add", "src/fix.txt"], p.wt(), p.env)
+        sh(["git", "commit", "-q", "-m", "manual fix"], p.wt(), p.env)
+
+        p.jstack("review", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
+        self.assertIn("review only, worker skipped", out)
+        self.assertIn("checks (.team/checks.json)", out)
+        self.assertEqual(p.status(), "review")
+        self.assertEqual(p.events("done")[-1], "approved in round 1")
+        self.assertIn("src/fix.txt", p.read("diff.patch"))
+
+    def test_review_only_rework_round_still_stops_on_a_new_blocked(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"notes": self.NOTE}}, reviewer={"calls": [{"status": {"A1": "fail"}}]})
+        p.start()
+
+        p.jstack("review", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "worker"])
+        self.assertEqual(self.questions(p)[-1], "worker: " + self.NOTE.strip())
+
+    def test_blocked_in_a_normal_run_escalates_with_the_line(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"notes": self.NOTE}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker"])
+        self.assertEqual(p.status(), "needs_you")
+        self.assertEqual(self.questions(p), ["worker: " + self.NOTE.strip()])
+
+    def test_blocked_in_a_retry_run_escalates_with_the_line(self):
+        p = self.project()
+        p.task()
+        rc, out = p.start()
+        self.assertEqual(rc, 0, out)
+        p.jstack("retry", "T-1")
+        p.plan(worker={"default": {"notes": self.NOTE}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "worker"])
+        self.assertEqual(p.status(), "needs_you")
+        self.assertEqual(self.questions(p)[-1], "worker: " + self.NOTE.strip())
+
+    def test_guide_says_review_only_continues_a_blocked_ticket(self):
+        with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md")) as f:
+            guide = f.read()
+        limits = guide.split("## 目前的限制", 1)[1]
+
+        self.assertNotIn("BLOCKED", limits)
+        row = next(line for line in guide.splitlines() if line.startswith("| 工作者回報 `BLOCKED`"))
+        self.assertIn("`jstack review <票>`", row)
+
+
 class Escalations(Base):
     def state(self, p, *args):
         return sh([sys.executable, os.path.join(PLUGIN, "lib", "team_state.py"), *args], p.repo, p.env)

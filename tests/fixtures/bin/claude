@@ -72,7 +72,7 @@ else:
         with open(p, "w") as f:
             f.write("dirty\n")
     with open(os.path.join(taskdir, "impl-notes.md"), "w") as f:
-        f.write(f"# Notes\n\nround {rnd}\n\n## Learned\n\n- stub fact from round {rnd}\n")
+        f.write(step.get("notes", f"# Notes\n\nround {rnd}\n\n## Learned\n\n- stub fact from round {rnd}\n"))
     out = None
     cost = step.get("cost", 0.5)
 

@@ -211,6 +211,7 @@ herdr-app do layout.switch --name team
 | 有問題要你回答 | `jstack answer <提問編號> --text "…"`，票重新排隊 |
 | 實作沒問題，是驗收條件寫錯 | 改 `task.json`，再 `jstack review <票>`。只花審查者的錢 |
 | 審查者漏交代測試變更，或證據等級不足 | `jstack review <票>` |
+| 工作者回報 `BLOCKED`，你已在 worktree 動手解決並 commit | `jstack review <票>`。跳過工作者，直接跑腳本關卡與審查者 |
 | 想給方向後重跑 | `jstack retry <票> "指示"`。工作者會從分支上既有的工作繼續 |
 | 工作者缺某個指令的權限 | 自己在 `.team/settings/` 加上，再 `jstack retry` |
 | 不做了 | `jstack cancel <票>` |
@@ -331,7 +332,6 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
 - **agy 的 `unattended` 模式是選用的**：帶上 `--dangerously-skip-permissions --sandbox`，所有工具呼叫自動核准，hook 的拒絕清單照常生效。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。
-- **被 `BLOCKED` 的票不能用「只重審」續跑**，只能回答或重試。
 - **專案範本的工作者權限沒有 `chmod`**，要新增可執行檔的票會卡住，需自行加上。
 - **編輯備註會讓內容重複**（終端機介面與面板都有）。
 - **合併是手動的**，沒有合併佇列。
