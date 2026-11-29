@@ -22,6 +22,7 @@
       "Bash(sudo:*)",
       "Bash(herdr:*)",
       "Bash(herdr-app:*)",
+      "Bash(jstack:*)",
       "Bash(team:*)",
       "Bash(gh pr:*)"
     ]
