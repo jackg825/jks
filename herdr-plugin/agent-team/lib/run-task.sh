@@ -209,13 +209,20 @@ while [ "$round" -le "$max" ]; do
              (.findings[] | select('"$counted"') | "- [\(.severity)] \(.file):\(.line // "?") \(.summary)\n  \(.evidence)\n  command: \(.command)"),
              (.acceptance[] | select(.status != "pass") | "- [acceptance \(.acceptance_id): \(.status)] \(.evidence)")' \
          "$dir/review.json" > "$dir/feedback.md"
+      [ -s "$dir/test-changes.feedback.md" ] && cat "$dir/test-changes.feedback.md" >> "$dir/feedback.md"
       [ -s "$dir/unproven.md" ] && { echo; sed "1s/^# /## /" "$dir/unproven.md"; } >> "$dir/feedback.md"
       st event --project "$project" --task "$task" --type changes-requested --detail "round $round" --evidence "$PWD/$dir/review.json"
       failsig "$(jq -r '([.acceptance[] | select(.status != "pass") | .acceptance_id] | sort | .[]),
-                        ([.findings[] | select('"$counted"') | "\(.file):\(.line // "?")"] | sort | .[])' "$dir/review.json")"
+                        ([.findings[] | select('"$counted"') | "\(.file):\(.line // "?")"] | sort | .[])' "$dir/review.json"
+                 sed 's/\].*//' "$dir/test-changes.feedback.md" 2>/dev/null)"
       round=$((round + 1)) ;;
-    *) why=$(jq -r '[.acceptance[] | select(.status == "blocked" or .status == "not_run")
-                     | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"] | join(" | ")' "$dir/review.json" 2>/dev/null)
+    *) why=$(jq -r --slurpfile t "$dir/task.json" '[$t[0].acceptance[] | select(.exercise == true) | .id] as $ex
+                     | [.acceptance[] | select(.status == "blocked" or .status == "not_run")
+                     | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"]
+                     + [.acceptance[] | select(.status == "pass" and (.acceptance_id | IN($ex[])) and .evidence_level != "exercised")
+                     | "\(.acceptance_id) not exercised: task.json sets exercise: true but the pass rests on evidence_level \(.evidence_level // "none"), not on running the product"]
+                     | join(" | ")' "$dir/review.json" 2>/dev/null)
+       [ -s "$dir/test-changes.missing" ] && why="${why:+$why | }no test_changes entry for $(tr '\n' ' ' < "$dir/test-changes.missing")(rerun the review: team review $task)"
        human "reviewer could not check ${why:-every criterion (ids do not match task.json)}. Fix the criterion or tell the worker what to do; details in $dir/review.json" ;;
   esac
 done

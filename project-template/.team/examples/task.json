@@ -13,7 +13,8 @@
   "acceptance": [
     {
       "id": "A1",
-      "text": "A valid code reduces the total and shows the discount line."
+      "text": "A valid code reduces the total and shows the discount line.",
+      "exercise": true
     },
     {
       "id": "A2",

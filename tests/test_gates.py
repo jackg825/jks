@@ -19,7 +19,7 @@ def sh(args, cwd, env=None):
 
 
 class Project:
-    def __init__(self, checks=None, tests=None):
+    def __init__(self, checks=None, tests=None, exercise=None):
         self.tmp = tempfile.mkdtemp(prefix="jstack-test-")
         self.repo = os.path.join(self.tmp, "proj")
         self.home = os.path.join(self.tmp, "home")
@@ -42,6 +42,8 @@ class Project:
         spec = {"commands": checks if checks is not None else [{"name": "ok", "run": "true"}]}
         if tests:
             spec["tests"] = tests
+        if exercise:
+            spec["exercise"] = exercise
         self.write(".team/checks.json", json.dumps(spec))
         self.write("src/.keep", "")
         sh(["git", "add", "-A"], self.repo, env)
@@ -302,6 +304,119 @@ class Secrets(Base):
         self.assertIn("Possible secret in src/config.txt", fb)
         self.assertNotIn(key, fb)
         self.assertNotIn(key, out)
+
+
+class Protected(Base):
+    def test_changing_the_check_definitions_fails_the_gate(self):
+        p = self.project()
+        p.task(scope={"paths": ["src/", ".team/"]}, limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": ["src/app.txt", ".team/checks.json"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker"])
+        self.assertEqual(p.read("checks/failed.txt").split(), ["protected"])
+        self.assertIn("Protected: .team/checks.json", p.read("checks.feedback.md"))
+
+
+class TestChanges(Base):
+    def project_with_test(self):
+        p = self.project(tests=FailFirst.TESTS)
+        p.write("tests/t.sh", "test -f src/app.txt\necho extra\n")
+        sh(["git", "add", "-A"], p.repo, p.env)
+        sh(["git", "commit", "-q", "-m", "add test"], p.repo, p.env)
+        p.task()
+        p.plan(worker={"default": {"test_file": {"path": "tests/t.sh", "content": "true\n"}}})
+        return p
+
+    def test_unaccounted_test_change_asks_the_human(self):
+        p = self.project_with_test()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(json.loads(p.read("test-changes.json")),
+                         [{"file": "tests/t.sh", "change": "modified", "removed_lines": 2}])
+        self.assertIn("existing test files (tests/t.sh;", p.calls()[1]["prompt"])
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
+        self.assertIn("no test_changes entry for tests/t.sh", p.rows("SELECT question FROM escalations")[0]["question"])
+
+    def test_weakened_is_sent_back_and_justified_approves(self):
+        p = self.project_with_test()
+        weak = {"file": "tests/t.sh", "verdict": "weakened", "reason": "assertion removed"}
+        fine = {"file": "tests/t.sh", "verdict": "justified", "reason": "A1 changes the expected output"}
+        p.plan(reviewer={"calls": [{"test_changes": [weak]}], "default": {"test_changes": [fine]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "worker", "reviewer"])
+        self.assertIn("- [test tests/t.sh: weakened] assertion removed", p.read("feedback.md"))
+        self.assertEqual(p.events("done"), ["approved in round 2"])
+
+    def test_no_tests_paths_writes_no_list(self):
+        p = self.project()
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.exists(os.path.join(p.tdir(), "test-changes.json")))
+
+
+class Exercise(Base):
+    EXERCISE = {"commands": [{"name": "integration", "run": "bash tests/e2e.sh"}], "notes": "starts the app"}
+
+    def test_flagged_criterion_backed_by_tests_needs_you(self):
+        p = self.project(exercise=self.EXERCISE)
+        p.task(acceptance=[{"id": "A1", "text": "works", "exercise": True}, {"id": "A2", "text": "also"}])
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.status(), "needs_you")
+        prompt = p.calls()[1]["prompt"]
+        self.assertIn("you may run: integration: `bash tests/e2e.sh` (starts the app).", prompt)
+        self.assertIn("Criteria A1 must be exercised", prompt)
+        q = p.rows("SELECT question FROM escalations")[0]["question"]
+        self.assertIn("A1 not exercised", q)
+        self.assertNotIn("A2", q)
+        self.assertEqual(p.events("evidence-levels"), ["exercised 0, test 2, none 0"])
+
+    def test_flagged_criterion_exercised_is_approved(self):
+        p = self.project(exercise=self.EXERCISE)
+        p.task(acceptance=[{"id": "A1", "text": "works", "exercise": True}])
+        p.plan(reviewer={"default": {"evidence_level": {"A1": "exercised"}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.events("evidence-levels"), ["exercised 1, test 0, none 0"])
+        self.assertIn("evidence: exercised 1, test 0, none 0", out)
+
+    def test_unflagged_criterion_backed_by_tests_is_approved(self):
+        p = self.project(exercise=self.EXERCISE)
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("must be exercised", p.calls()[1]["prompt"])
+
+    def test_queue_accepts_the_flag_and_rejects_a_non_boolean(self):
+        p = self.project()
+        p.team("new", "flagged")
+        p.task(acceptance=[{"id": "A1", "text": "works", "exercise": "yes"}])
+        bad = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "queue", "T-1"], cwd=p.repo, env=p.env,
+                             capture_output=True, text=True)
+        p.task(acceptance=[{"id": "A1", "text": "works", "exercise": True}])
+
+        p.team("queue", "T-1")
+
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("acceptance exercise must be true or false", bad.stdout + bad.stderr)
+        self.assertEqual(p.status(), "queued")
 
 
 class HarnessFailure(Base):

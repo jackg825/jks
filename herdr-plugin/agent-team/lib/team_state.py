@@ -462,6 +462,8 @@ def task_file_error(t):
         bad.append('acceptance must be a list of {"id": "A1", "text": "..."} objects')
     elif len({c["id"] for c in acc}) != len(acc):
         bad.append("acceptance ids must be unique")
+    elif not all(isinstance(c.get("exercise", False), bool) for c in acc):
+        bad.append("acceptance exercise must be true or false")
     paths = (d.get("scope") or {}).get("paths") if isinstance(d.get("scope"), dict) else None
     if not isinstance(paths, list) or not all(isinstance(x, str) for x in paths):
         bad.append("scope.paths must be a list of path strings")

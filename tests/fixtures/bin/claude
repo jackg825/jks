@@ -39,9 +39,12 @@ if reviewer:
     with open(os.path.join(taskdir, "task.json")) as f:
         task = json.load(f)
     status = step.get("status", {})
+    level = step.get("evidence_level", {})
     out = {"acceptance": [{"acceptance_id": a["id"], "status": status.get(a["id"], "pass"), "command": "true",
-                           "evidence": "stub"} for a in task["acceptance"]],
+                           "evidence": "stub", "evidence_level": level.get(a["id"], "test")} for a in task["acceptance"]],
            "findings": step.get("findings", []), "checked": ["stub"], "not_checked": []}
+    if "test_changes" in step:
+        out["test_changes"] = step["test_changes"]
     cost = step.get("cost", 0.5)
 else:
     rnd = re.search(r"round (\d+) of", prompt).group(1)
