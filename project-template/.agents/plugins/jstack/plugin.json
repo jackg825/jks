@@ -1,0 +1,5 @@
+{
+  "name": "jstack",
+  "version": "0.2.0",
+  "description": "Harness adapter for jstack: roles, guard hook and the orchestrator skill."
+}

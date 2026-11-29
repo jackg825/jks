@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+src=$0
+while [ -L "$src" ]; do
+  t=$(readlink "$src")
+  case $t in /*) src=$t ;; *) src=$(dirname "$src")/$t ;; esac
+done
+root=$(cd "$(dirname "$src")/.." && pwd)
+export JSTACK_PLUGIN_ROOT=$root
+state() { exec python3 "$root/lib/jstack_state.py" "$@"; }
+ref() {
+  local r=${1:?missing <project>/<task>} c
+  case $r in */*) printf '%s' "$r"; return ;; esac
+  if c=$(git rev-parse --git-common-dir 2>/dev/null); then
+    printf '%s/%s' "$(basename "$(dirname "$(cd "$c" && pwd)")")" "$r"
+  else
+    printf '%s' "$r"
+  fi
+}
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+case $cmd in
+  start)    exec bash "$root/lib/start.sh" "$@" ;;
+  run-task) exec bash "$root/lib/run-task.sh" "$@" ;;
+  role)     exec bash "$root/lib/role.sh" "$@" ;;
+  new)      exec bash "$root/lib/new.sh" "$@" ;;
+  tick)     exec bash "$root/lib/tick.sh" "$@" ;;
+  orch)     exec bash "$root/lib/orch.sh" "$@" ;;
+  state)    state "$@" ;;
+  task)     state task "$@" ;;
+  kb)       exec python3 "$root/lib/jstack_kb.py" "$@" ;;
+  board|report|answer) state "$cmd" "$@" ;;
+  queue)    r=$(ref "${1:-}"); state task set "$r" --status queued ;;
+  cancel)   r=$(ref "${1:-}"); state task set "$r" --status cancelled ;;
+  close)    r=$(ref "${1:-}"); state task set "$r" --status done ;;
+  prio)     r=$(ref "${1:-}"); state task set "$r" --priority "${2:?usage: jstack prio <ref> <1|2|3>}" ;;
+  note)     r=$(ref "${1:-}"); t=${2:?usage: jstack note <ref> \"<text>\" [--replace]}
+            case ${3:-} in
+              "") state task note "$r" --text "$t" ;;
+              --replace) state task note "$r" --replace --text "$t" ;;
+              *) echo "usage: jstack note <ref> \"<text>\" [--replace]" >&2; exit 2 ;;
+            esac ;;
+  retry)    r=$(ref "${1:-}"); if [ -n "${2:-}" ]; then state task retry "$r" --text "$2"; else state task retry "$r"; fi ;;
+  review)   r=$(ref "${1:-}"); state task retry "$r" --review ;;
+  tidy)     exec bash "$root/lib/tidy.sh" "$@" ;;
+  show)     r=$(ref "${1:-}"); shift; state task show "$r" "$@" ;;
+  ui)       exec python3 "$root/lib/ui_json.py" "$@" ;;
+  *) cat >&2 <<'EOF'
+usage: jstack <command>
+  new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]
+                                      create ticket T-<n> (draft) and .jstack/tasks/T-<n>/task.json
+  queue <ref>                         mark a ticket ready (task.json needs acceptance and scope.paths)
+  tick                                start the highest-priority queued ticket if capacity allows
+  start <task-id>                     create the worktree and run the task pipeline now
+  prio <ref> <1|2|3>                  1 high, 2 normal, 3 low
+  note <ref> "<text>" [--replace]     guidance the next run reads as human-note.md; added to any
+                                      existing note, or with --replace stored as the whole note
+  retry <ref> ["<text>"]              add an optional note and queue the ticket again
+  review <ref>                        queue the ticket again for the reviewer only
+  tidy                                close Herdr App tabs left by tickets that are no longer running or waiting
+  cancel <ref> | close <ref>          drop a ticket | close an approved ticket after merging
+  show <ref> [--json]                 ticket, runs, open question, recent events
+  task <add|set|note|retry|seen|list|counts|next|show>   low-level ticket commands
+  orch                                interactive orchestrator agent for this repo
+  role <plan|investigate|design> <task-id|feature>   run an optional role once
+  board | report [--hours N]          what is running, what is waiting for you
+  answer <id> --text "..."            answer an escalation; the ticket is queued again with it
+  kb <add|search|show|context|index|sync>
+  state <...>                         low-level state commands
+<ref> is <project>/<task>, or just <task> inside the project's repo.
+Ticket status: draft, queued, running, needs_you, review (approved, not merged), done, cancelled.
+EOF
+     exit 2 ;;
+esac
