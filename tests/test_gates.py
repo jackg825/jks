@@ -306,6 +306,31 @@ class Secrets(Base):
         self.assertNotIn(key, out)
 
 
+class PipelineCommit(Base):
+    def test_pipeline_commits_for_a_harness_that_cannot_write_the_index(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"dirty": ["src/extra.txt"]}})
+        p.env["TEAM_PIPELINE_COMMIT"] = "1"
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Do not stage or commit", p.calls()[0]["prompt"])
+        self.assertEqual(sh(["git", "status", "--porcelain", "--", "src"], p.wt(), p.env).strip(), "")
+        self.assertIn("src/extra.txt", sh(["git", "show", "--stat", "--format=%s", "HEAD"], p.wt(), p.env))
+
+    def test_without_it_uncommitted_work_still_fails_the_gate(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(worker={"default": {"dirty": ["src/extra.txt"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertIn("uncommitted", p.read("checks/failed.txt"))
+
+
 class Protected(Base):
     def test_changing_the_check_definitions_fails_the_gate(self):
         p = self.project()

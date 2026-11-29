@@ -2,6 +2,7 @@
 in=$(cat)
 role=${TEAM_ROLE:-}
 cmd=$(jq -r '.toolCall.args.CommandLine // ""' <<<"$in")
+[ -z "${TEAM_CMD_LOG:-}" ] || printf '%s\n' "$cmd" >> "$TEAM_CMD_LOG"
 
 b='(^|[^[:alnum:]_.-])'          # start of a command word
 mid='([^;&|]*[[:space:]])?'      # anything up to a later word of the same command
@@ -25,4 +26,3 @@ if [ "$role" != "orchestrator" ] && [[ $cmd =~ (^|[;\&|][[:space:]]*)(herdr|team
   echo '{"decision":"deny","reason":"Only the orchestrator role runs herdr and team commands."}'
   exit 0
 fi
-echo '{}'

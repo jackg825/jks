@@ -5,7 +5,7 @@
 - **它是什麼**：把寫程式的工作切成一張張票，每張票走固定三步：工作者實作、腳本關卡檢查、審查者審查。你只處理需要你決定的事。
 - **你在哪裡操作**：Herdr App。中間跟協調者說要做什麼，右邊的控制中心面板看進度、回答問題、結案。
 - **狀態放哪裡**：全部在 agent 之外。票與執行紀錄在 SQLite，程式碼在每張票自己的 git worktree 與分支。agent 掛了或重開機，狀態都還在。
-- **用哪個模型**：每張票自己指定，Claude Code、Codex、agy 都可以。目前只有 Claude Code 這條路用真實模型跑過。
+- **用哪個模型**：每張票自己指定，Claude Code、Codex、agy 都可以。Claude Code 與 Codex 用真實模型跑完過整張票；agy 只驗證到工作者。
 - **最短流程**：開票 → 補上驗收條件與範圍 → 排入 → 啟動 → 核准後你自己合併 → 結案。
 
 ```bash
@@ -167,6 +167,7 @@ git merge team/T-1
 | `agents.worker.harness` / `model` / `effort` | 這張票的工作者用誰 |
 | `agents.worker.models` | 每輪用不同模型，例如 `"claude-opus-5-5,claude-opus-5-5,claude-fable-5-2"` |
 | `agents.worker.efforts` | 每輪用不同思考深度 |
+| `agents.<角色>.mode` | 交給 harness 的權限模式。agy 可設 `unattended`（見「目前的限制」） |
 | `agents.reviewer.*` | 審查者用誰。想讓不同廠商互相檢查時，在這裡換 |
 | `verify.fail_first: false` | 關掉「新測試必須在舊程式上失敗」的提示 |
 | `acceptance[].exercise: true` | 這條驗收條件必須實際跑起產品來驗證。審查者回報的證據等級不是 `exercised`（只有 `test` 或 `none`）時，不算通過，票轉成 `needs_you` |
@@ -213,7 +214,10 @@ git merge team/T-1
 
 ## 目前的限制
 
-- **只有 Claude Code 用真實模型驗證過**。Codex 與 agy 的轉接層還沒跑過。
+- **各 harness 的驗證程度不同**。Claude Code（2.1.332）與 Codex（0.172.0）用真實模型跑完過整張票，含退回重做。agy（1.5.18）的工作者跑通了，審查者的結構化輸出還沒有完整跑通一次。
+- **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit，提示也會告訴它不要自己 stage 或 commit。
+- **agy 只要有一個指令不在允許清單，那一輪就沒有任何輸出**。轉接層會把這種情況回報成失敗，並在 `.err` 檔寫出是哪個指令。提示裡也會列出允許的指令。
+- **agy 的 `unattended` 模式是選用的**：在票的 `agents.<角色>.mode` 設 `"unattended"`，會帶上 `--dangerously-skip-permissions --sandbox`。所有工具呼叫都自動核准，hook 的拒絕清單照常生效，`.git` 唯讀（工作者改由流程代為 commit）。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。
 - **合併是手動的**，沒有合併佇列。
 - **排程是手動觸發**：`team tick` 一次啟動一張，沒有常駐的排程器。
 - **重開機後 agent 的對話不會自動接回**。票的狀態與分支上的工作都在，重跑時工作者會被告知從既有的工作繼續。
