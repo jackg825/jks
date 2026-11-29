@@ -15,6 +15,9 @@ rm -f "$dir/unproven.md" "$dir/test-changes.feedback.md" "$dir/test-changes.miss
 
 prompt="Review task $task. Read $dir/task.json, then $dir/diff.patch (against $base). Do not read $dir/impl-notes.md. Give one result per acceptance id."
 [ "$layout" = outside ] && prompt="$prompt $(outside_hint "$task")"
+contract=$(st feature contract "$project/$task" 2>/dev/null)
+cfeat=$(jq -r '.feature // empty' <<<"$contract" 2>/dev/null)
+[ -n "$cfeat" ] && prompt="$prompt This ticket belongs to feature $cfeat: $dir/contract/ is its contract (hash $(jq -r '.hash[:12]' <<<"$contract")), the interface agreement shared with tickets in other repositories. The change must conform to it; a deviation is a blocker finding."
 case $(jq -r '.status // empty' "$dir/fail-first.json" 2>/dev/null) in
   passes_on_base) prompt="$prompt The changed test files ($(jq -r '.files | join(", ")' "$dir/fail-first.json")) also pass on the base commit (see $dir/checks/fail-first.log), so check whether any test actually fails without this change." ;;
   no_test_changes) prompt="$prompt The diff adds or changes no file under the test paths in .jks/checks.json, so check which test covers each acceptance criterion." ;;

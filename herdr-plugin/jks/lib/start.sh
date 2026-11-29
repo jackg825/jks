@@ -23,6 +23,7 @@ case $status in
   cancelled) echo "$project/$task is cancelled; reopen it with 'jks task set $project/$task --status draft' first" >&2; exit 2 ;;
   done) echo "$project/$task is done (closed by you); create a new task with 'jks new' instead" >&2; exit 2 ;;
 esac
+st feature contract "$project/$task" >/dev/null || exit 2
 wt="${JKS_HOME:-$HOME/.local/share/jks}/worktrees/$project/$task"
 branch="jks/$task"
 

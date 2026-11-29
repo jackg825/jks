@@ -45,6 +45,12 @@ case $cmd in
   review)   r=$(ref "${1:-}"); state task retry "$r" --review ;;
   tidy)     exec bash "$root/lib/tidy.sh" "$@" ;;
   show)     r=$(ref "${1:-}"); shift; state task show "$r" "$@" ;;
+  feature)  sub=${1:-}; [ $# -gt 0 ] && shift
+            case $sub in
+              new|show|close|list|snapshot) state feature "$sub" "$@" ;;
+              add) f=${1:?usage: jks feature add <feature> <project>/<task>}; r=$(ref "${2:-}"); state feature add "$f" "$r" ;;
+              *) echo "usage: jks feature <new|add|snapshot|show|list|close>" >&2; exit 2 ;;
+            esac ;;
   ui)       exec python3 "$root/lib/ui_json.py" "$@" ;;
   *) cat >&2 <<'EOF'
 usage: jks <command>
@@ -64,6 +70,13 @@ usage: jks <command>
   tidy                                close Herdr App tabs left by tickets that are no longer running or waiting
   cancel <ref> | close <ref>          drop a ticket | close an approved ticket after merging
   show <ref> [--json]                 ticket, runs, open question, recent events
+  feature new "<title>"               create feature F-<n>: tickets in any project held to one contract
+  feature add <feature> <ref>         attach a ticket; a ticket belongs to at most one feature
+  feature snapshot <feature> <file or directory>...
+                                      replace the contract with these files and record its content hash
+  feature show <feature> [--json]     status, contract hash and files, members (stale: approved against an older
+                                      contract; re-review with jks review <ref>)
+  feature list | feature close <feature>   all features | mark a ready feature done after merging
   task <add|set|note|retry|seen|list|counts|next|show>   low-level ticket commands
   orch                                interactive orchestrator agent for this repo
   role <plan|investigate|design> <task-id|feature>   run an optional role once
@@ -73,6 +86,8 @@ usage: jks <command>
   state <...>                         low-level state commands
 <ref> is <project>/<task>, or just <task> inside the project's repo.
 Ticket status: draft, queued, running, needs_you, review (approved, not merged), done, cancelled.
+Feature status: draft (no members or no snapshot), building, needs_you, ready (every member approved against
+the current contract), done.
 EOF
      exit 2 ;;
 esac
