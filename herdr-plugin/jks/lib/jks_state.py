@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -192,6 +193,70 @@ def cmd_event(db, a):
     return 0
 
 
+SECRET_PATTERNS = (
+    (re.compile(r"AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}"
+                r"|xox[boaprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+"
+                r"|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----"), "[redacted]"),
+    (re.compile(r"(?i)\b(authorization\s*:\s*(?:bearer|basic|token)?\s*)\S+"), r"\1[redacted]"),
+    (re.compile(r"(?i)\b(bearer\s+)\S{8,}"), r"\1[redacted]"),
+    (re.compile(r"(://[^/\s:@]+:)[^@\s/]+@"), r"\1[redacted]@"),
+    (re.compile(r"(?i)(--?[a-z-]*(?:token|secret|password|passwd|api-?key|access-?key)[a-z-]*[= ]\s*)"
+                r"(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[redacted]"),
+    (re.compile(r"(?i)\b([a-z0-9_]*(?:token|secret|password|passwd|api_?key|access_?key|credential)[a-z0-9_]*"
+                r"\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|\S+)"), r"\1[redacted]"),
+    (re.compile(r"(?<![A-Za-z0-9+/_=-])(?=[A-Za-z0-9+/_=-]*[A-Z])(?=[A-Za-z0-9+/_=-]*[a-z])"
+                r"(?=[A-Za-z0-9+/_=-]*[0-9])[A-Za-z0-9+/_=-]{32,}"), "[redacted]"),
+)
+REFUSED_MAX = 160
+REFUSED_ARGS = ("command", "file_path", "notebook_path", "path", "url", "pattern", "query")
+
+
+def redact(text):
+    for rx, repl in SECRET_PATTERNS:
+        text = rx.sub(repl, text)
+    return text
+
+
+def refused_text(item):
+    tool = str(item.get("tool_name") or "unknown tool")
+    inp = item.get("tool_input") if isinstance(item.get("tool_input"), dict) else {}
+    arg = next((inp[k] for k in REFUSED_ARGS if isinstance(inp.get(k), str) and inp[k].strip()), "")
+    text = arg if tool == "Bash" and arg else f"{tool} {arg}".strip()
+    text = redact(" ".join(text.split()))
+    return text if len(text) <= REFUSED_MAX else text[:REFUSED_MAX - 1] + "…"
+
+
+def cmd_refusals(db, a):
+    try:
+        with open(a.raw) as f:
+            items = json.load(f).get("denials")
+    except (OSError, ValueError, AttributeError):
+        return 0
+    if not isinstance(items, list):
+        return 0
+    items = [i for i in items if isinstance(i, dict)]
+    for item in items:
+        add_event(db, a.project, a.task, "refused", f"{a.role} round {a.round}: {refused_text(item)}", a.raw)
+    if items:
+        print(f"[{time.strftime('%H:%M:%S')}] {a.task} round {a.round}: {a.role} had {len(items)} refused tool "
+              f"call{'s' if len(items) != 1 else ''} (jks show {a.task})")
+    return 0
+
+
+REFUSED_DETAIL = re.compile(r"^\S+ round \d+: (.*)$", re.S)
+
+
+def refused_groups(rows):
+    groups = {}
+    for r in rows:
+        m = REFUSED_DETAIL.match(r["detail"] or "")
+        key = " ".join((m.group(1) if m else r["detail"] or "").split()[:2]) or "?"
+        g = groups.setdefault(key, [0, set()])
+        g[0] += 1
+        g[1].add((r["project"], r["task"]))
+    return sorted(((k, n, len(t)) for k, (n, t) in groups.items()), key=lambda x: (-x[1], -x[2], x[0]))
+
+
 def cmd_escalate(db, a):
     cur = db.execute(
         "INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
@@ -319,6 +384,12 @@ def cmd_report(db, a):
         usd = f"${c['usd']:.2f}" if c["usd"] is not None else "cost not recorded"
         print(f"- {c['project']}/{c['task']}: {c['n']} runs, {c['rounds']} rounds, {usd}")
     if not cost:
+        print("- none")
+    print("\n## Refused commands (by first two words)")
+    groups = refused_groups(events("refused"))
+    for key, n, tickets in groups:
+        print(f"- {key}: {n} refusal{'s' if n != 1 else ''} in {tickets} ticket{'s' if tickets != 1 else ''}")
+    if not groups:
         print("- none")
     return 0
 
@@ -652,9 +723,12 @@ def cmd_task_show(db, a):
         "SELECT * FROM escalations WHERE project=? AND task=? AND answer IS NULL ORDER BY id DESC LIMIT 1", key
     ).fetchone()
     ev = db.execute("SELECT * FROM events WHERE project=? AND task=? ORDER BY id DESC LIMIT 10", key).fetchall()
+    refused = db.execute("SELECT * FROM events WHERE project=? AND task=? AND type='refused' ORDER BY id DESC LIMIT 50",
+                         key).fetchall()
     if a.json:
         print(json.dumps({"task": dict(t, ref=ref_of(t)), "runs": [dict(r) for r in runs],
-                          "escalation": dict(esc) if esc else None, "events": [dict(e) for e in ev]}))
+                          "escalation": dict(esc) if esc else None, "events": [dict(e) for e in ev],
+                          "refused": [dict(e) for e in refused]}))
         return 0
     print(f"{ref_of(t)}  {t['status']}  P{t['priority']}  {t['title']}")
     print(f"  repo {t['repo_dir'] or '-'}  created {ts(t['created_at'])}  updated {ts(t['updated_at'])}")
@@ -668,6 +742,10 @@ def cmd_task_show(db, a):
     print("EVENTS")
     for e in ev:
         print(f"  {ts(e['at'])} {e['type']:<17} {e['detail'] or ''}")
+    if refused:
+        print(f"REFUSED TOOL CALLS ({len(refused)})")
+        for e in refused:
+            print(f"  {ts(e['at'])} {e['detail'] or ''}")
     return 0
 
 
@@ -709,6 +787,11 @@ def main():
     s.add_argument("--detail", required=True)
     s.add_argument("--evidence")
     s.set_defaults(fn=cmd_event)
+
+    s = sub.add_parser("refusals")
+    for name in ("project", "task", "role", "round", "raw"):
+        s.add_argument(f"--{name}", required=True)
+    s.set_defaults(fn=cmd_refusals)
 
     s = sub.add_parser("escalate")
     s.add_argument("--project", required=True)
