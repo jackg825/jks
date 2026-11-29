@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 import json
+import os
+import subprocess
 import sys
 import time
 
 from overview import App, HIST_WINDOW, ref_of, stage_text, age_of
 from overview_data import Store, parse_filter
 
+USAGE = "usage: jks ui snapshot [0|1|2|3] [--repo DIR] | jks ui detail <project/task>"
 LIMITS = {"needs": 50, "review": 50, "running": 50, "recent": 5, "backlog": 100, "history": 100}
 
 
@@ -19,7 +22,33 @@ def slim(r, now):
     }
 
 
-def snapshot(win):
+def project_of(repo):
+    try:
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"], capture_output=True, text=True,
+                           timeout=10)
+        common = r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        common = ""
+    main = os.path.dirname(os.path.realpath(os.path.join(repo, common))) if common else os.path.realpath(repo)
+    return os.path.basename(main), main
+
+
+def projects(store, home_repo):
+    found = {}
+    if home_repo and os.path.isdir(home_repo):
+        name, repo = project_of(home_repo)
+        found[name] = {"name": name, "repo": repo, "home": True}
+    if store.ready and store.mode == "tasks" and store.has("tasks", "repo_dir"):
+        order = "MAX(updated_at) DESC" if store.has("tasks", "updated_at") else "MAX(id) DESC"
+        for r in store.q("SELECT project, repo_dir FROM main.tasks WHERE project IS NOT NULL AND project <> '' "
+                         f"AND repo_dir IS NOT NULL AND repo_dir <> '' GROUP BY project, repo_dir ORDER BY {order}"):
+            if r["project"] not in found and os.path.isdir(r["repo_dir"]):
+                found[r["project"]] = {"name": r["project"], "repo": r["repo_dir"], "home": False}
+    rest = sorted((p for p in found.values() if not p["home"]), key=lambda p: p["name"])
+    return [p for p in found.values() if p["home"]] + rest
+
+
+def snapshot(win, home_repo=None):
     now = int(time.time())
     store = Store()
     store.reload()
@@ -36,6 +65,7 @@ def snapshot(win):
     w = HIST_WINDOW[win][0]
     out["review"] = store.review(now - w if w else None, now)
     out["window"] = HIST_WINDOW[win][1]
+    out["projects"] = projects(store, home_repo)
     return out
 
 
@@ -56,8 +86,17 @@ def detail(ref):
 def main(argv):
     cmd = argv[0] if argv else "snapshot"
     if cmd == "snapshot":
-        win = int(argv[1]) if len(argv) > 1 and argv[1] in ("0", "1", "2", "3") else 1
-        print(json.dumps(snapshot(win), ensure_ascii=False))
+        rest = argv[1:]
+        home_repo = None
+        if "--repo" in rest:
+            i = rest.index("--repo")
+            if i + 1 >= len(rest):
+                print(USAGE, file=sys.stderr)
+                return 2
+            home_repo = rest[i + 1]
+            del rest[i:i + 2]
+        win = int(rest[0]) if rest and rest[0] in ("0", "1", "2", "3") else 1
+        print(json.dumps(snapshot(win, home_repo), ensure_ascii=False))
         return 0
     if cmd == "detail" and len(argv) > 1:
         d = detail(argv[1])
@@ -66,7 +105,7 @@ def main(argv):
             return 2
         print(json.dumps(d, ensure_ascii=False))
         return 0
-    print("usage: jks ui snapshot [0|1|2|3] | jks ui detail <project/task>", file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 2
 
 
