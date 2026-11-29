@@ -627,6 +627,8 @@ def cmd_task_retry(db, a):
         db.execute("ROLLBACK")
         return 2
     err = check_transition(db, t, "queued") if t["status"] != "queued" else None
+    if err and a.review and t["status"] == "done" and stale_member(db, t):
+        err = None
     if err:
         db.execute("ROLLBACK")
         print(err, file=sys.stderr)
@@ -827,6 +829,14 @@ def feature_status(f, members):
     if all(member_state(f, t) == "approved" for t in members):
         return "ready"
     return "building"
+
+
+def stale_member(db, t):
+    """A closed or approved ticket whose approval was against an older contract of its feature."""
+    if not t["feature"]:
+        return False
+    f = db.execute("SELECT * FROM features WHERE id=?", (int(t["feature"][2:]),)).fetchone()
+    return bool(f and f["hash"]) and member_state(f, t) == "stale"
 
 
 def snapshot_hint(f):
