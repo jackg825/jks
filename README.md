@@ -114,10 +114,11 @@ listed in `unproven.md` and on the ticket. Two rounds failing the same way ask t
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
-or whose added code lines (including renamed files) introduce inline lint/type/test silencers
-(`eslint-disable`, `@ts-ignore`, `// ignore:`, `# noqa`, `# type: ignore`, `pylint: disable`,
-`@SuppressWarnings`, `pytest.mark.skip`/`xfail`, `@unittest.skip(`, `it.skip(`, `t.Skip(`, `//nolint`,
-`#[allow(` — inline code directives only, not `.json` linter configs; opt out with
+or whose added code lines (including renamed and non-ASCII files) introduce inline lint/type/test
+silencers (`eslint-disable`, `@ts-ignore`, `// ignore:`, `# noqa`, `# type: ignore`, `pylint: disable`,
+`@SuppressWarnings`, `pytest.mark.skip`/`xfail`, `@unittest.skip(`, Dart `@Skip(` / `skip: true`,
+`it.skip(`, `t.Skip(`, `//nolint`, `#[allow(` — inline code directives only, not config files like
+`.json`, `analysis_options.yaml`, `pyproject.toml`, or `.eslintrc.yml`; opt out with
 `verify.allow_silencers: true` in `task.json` or `"silencers": false` in `checks.json`; reuse
 standalone in git `pre-commit` via `herdr-plugin/jks/lib/silencers.sh --staged`),
 whatever harness made the commit. It also fails a branch that changes `.jks/checks.json`, `.jks/settings/`

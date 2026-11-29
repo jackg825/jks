@@ -25,6 +25,9 @@ class SilencerGate(Base):
             ("tests/test_b.py", "@" + "pytest" + ".mark.xfail\ndef test_y(): pass\n"),
             ("tests/app.test.ts", "it." + "skip('later', () => {});\n"),
             ("tests/app_test.go", "func TestX(t *testing.T) { t." + "Skip(\"later\") }\n"),
+            ("test/widget_test.dart", "@" + "Skip('broken')\nvoid main() {}\n"),
+            ("test/unit_test.dart", "void main() { test('x', () {}, " + "skip" + ": true); }\n"),
+            ("test/reason_test.dart", "void main() { test('y', () {}, " + "skip" + ": 'wip'); }\n"),
         )
         for path, content in cases:
             with self.subTest(path=path):
@@ -43,12 +46,36 @@ class SilencerGate(Base):
     def test_iterator_skip_method_does_not_false_positive(self):
         p = self.project()
         p.task()
-        p.plan(worker={"default": {"test_file": {"path": "src/app.dart", "content": "final rest = items.skip(1).toList();\n"}}})
+        p.plan(worker={"default": {"test_file": {
+            "path": "src/app.dart",
+            "content": "final rest = items.skip(1).toList();\nfinal run = test('ok', () {}, " + "skip" + ": false);\n",
+        }}})
 
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
         self.assertNotIn("silencers", p.read("checks/failed.txt").split())
+
+    def test_non_ascii_filename_silencer_is_caught_in_range_and_staged(self):
+        p = self.project()
+        body = "".join(f"line_{i} = {i}\n" for i in range(15))
+        p.write("src/舊檔.py", body)
+        sh(["git", "add", "src/舊檔.py"], p.repo, p.env)
+        sh(["git", "commit", "-q", "-m", "seed utf8"], p.repo, p.env)
+        base = sh(["git", "rev-parse", "HEAD"], p.repo, p.env).strip()
+
+        sh(["git", "mv", "src/舊檔.py", "src/中文測試.py"], p.repo, p.env)
+        p.write("src/中文測試.py", body + "x = 1  # " + "no" + "qa: F401\n")
+        sh(["git", "add", "src/中文測試.py"], p.repo, p.env)
+
+        r_staged = subprocess.run(["bash", SILENCERS, "--staged"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+        self.assertEqual(r_staged.returncode, 1, r_staged.stderr)
+        self.assertIn("src/中文測試.py", r_staged.stderr)
+
+        sh(["git", "commit", "-q", "-m", "utf8 rename silence"], p.repo, p.env)
+        r_range = subprocess.run(["bash", SILENCERS, "--range", f"{base}...HEAD"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+        self.assertEqual(r_range.returncode, 1, r_range.stdout)
+        self.assertIn("1\tsrc/中文測試.py", r_range.stdout)
 
     def test_docs_and_preexisting_silencers_do_not_fail(self):
         p = self.project()

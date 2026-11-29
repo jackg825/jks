@@ -455,7 +455,7 @@
       </p>
 
       <div class="kpi-grid">
-        <div class="kpi"><div class="num">167 / 167</div><div class="label">測試全過（<code>0 skipped</code>，含 Node 面板）</div></div>
+        <div class="kpi"><div class="num">170 / 170</div><div class="label">測試全過（<code>0 skipped</code>，含 Node 面板）</div></div>
         <div class="kpi"><div class="num">5 條＋1 句</div><div class="label">常駐公理＋白話精簡原則（可 <code>exclude</code>）</div></div>
         <div class="kpi"><div class="num">0 汙染</div><div class="label">outside layout 目標 repo 零 <code>.jks/</code></div></div>
         <div class="kpi"><div class="num">APPROVED</div><div class="label">真實 <code>agy</code> 跑通兩輪自癒＋結構化審查</div></div>
@@ -682,10 +682,10 @@
           <text x="34" y="258" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--blue)">L2 核心硬防線（外部 checks.sh + silencers.sh）</tspan>：跑在模型之外，強制檢查 scope、受保護檔、金鑰、改名檔消音 (AMR) 與所有測試指令</text>
 
           <rect x="20" y="284" width="940" height="44" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
-          <text x="34" y="310" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--warn)">L3 獨立驗收（review.sh + run-task.sh）</tspan>：要求 exercise 實跑證據、無 command 的發現歸 unproven.md、事後核對 reviewer 未動 HEAD/diff</text>
+          <text x="34" y="310" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--warn)">L3 獨立驗收（review.sh + run-task.sh）</tspan>：要求 exercise 實跑證據、無 command 的發現歸 unproven.md、事後核對 reviewer 未動 HEAD/tracked/untracked</text>
 
           <rect x="20" y="336" width="940" height="44" rx="8" fill="var(--danger-soft)" stroke="var(--danger)"/>
-          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 人類把關（高風險確認）</tspan>：背景 jks 角色死擋 push/PR/merge/deploy；互動對話（無 JKS_ROLE）改觸發 force_ask 經你確認才執行</text>
+          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 人類把關（高風險確認）</tspan>：背景 jks 角色死擋 push/PR/merge/deploy；互動對話（無 JKS_ROLE）觸發 force_ask 確認，並把關 lint 設定檔放寬</text>
         </svg>
         <figcaption>圖 2：上方為每張票的實際狀態機，下方誠實標出四層各自擋得住與擋不住的邊界（公理本身屬模型自律，不算硬防線）。</figcaption>
       </figure>
@@ -778,21 +778,21 @@
             </tr>
             <tr>
               <th scope="row">全 repo 測試套件</th>
-              <td><code>167 tests OK (0 skipped)</code>＋<code>syntax</code>／<code>json</code>／<code>herdr-app check</code>／<code>agy plugin validate</code></td>
-              <td>含改名檔消音、零自打、<code>jks-guard</code> 預設拒絕與異地自包含、<code>agy</code> token、<code>jks orch</code>、Node 面板測試</td>
+              <td><code>170 tests OK (0 skipped)</code>＋<code>syntax</code>／<code>json</code>／<code>herdr-app check</code>／<code>agy plugin validate</code></td>
+              <td>含 UTF-8 改名消音、Dart 跳測、零自打、fail-closed 寫檔邊界、雙檔策略一致、未追蹤新檔攔截、<code>agy</code> token、<code>jks orch</code> 與 Node 面板</td>
               <td><span class="badge ok">已實測</span></td>
             </tr>
             <tr>
               <th scope="row">穩定外掛活體探針</th>
               <td><code>~/.local/share/jks/plugins</code> 載入成功；<code>reviewer</code> 放行 <code>read_file</code>、硬拒 <code>search_web</code> 與 <code>cat &gt;</code></td>
-              <td>確認 <code>plugins.json</code> 須用絕對路徑（不展開 <code>~/</code>）且 <code>exclude</code> 可獨立關公理</td>
+              <td><code>install.sh</code> 與 <code>jks setup</code> 自動同步穩定副本；確認 <code>plugins.json</code> 須用絕對路徑且 <code>exclude</code> 可關公理</td>
               <td><span class="badge ok">已實測</span></td>
             </tr>
             <tr>
-              <th scope="row">真實模型 E2E &amp; GUI</th>
-              <td>真實 <code>agy</code> 跑通 <code>demo/T-1</code> 兩輪自癒並 <code>APPROVED</code></td>
-              <td>E2E 跑於最後一輪 <code>matcher:"*"</code> 前；Herdr App 視窗實點「開 worktree」待日常實操驗證</td>
-              <td><span class="badge warn">待實戰累積</span></td>
+              <th scope="row">最終版真實模型 E2E</th>
+              <td>最終 <code>matcher:"*"</code> 守衛下真實 <code>agy</code> 跑通 <code>demo/T-1</code> 兩輪自癒並 <code>APPROVED</code>（<code>tokens_in: 705k, out: 11.9k</code>）</td>
+              <td>實測抓出 <code>--json-schema</code> 需放行 <code>finish</code> 工具並已修補驗證；僅剩 Herdr App 視窗實點「開 worktree」待日常實操</td>
+              <td><span class="badge ok">已實測</span></td>
             </tr>
           </tbody>
         </table>
@@ -800,12 +800,12 @@
 
       <div class="card-grid">
         <div class="card accent-bar">
-          <h3>下一步：5–10 任務實戰對照</h3>
-          <p>用 Herdr App 的 <code>jks-centre</code>「回顧」頁追蹤首輪通過率、平均輪數、token 與重複失敗；必要時以 <code>"exclude": ["first-principles"]</code> 做 A/B 對照，有數據再做管線減法。</p>
+          <h3>下一步：5–10 任務定性實戰觀察</h3>
+          <p><code>exclude</code> 為整機開關，5–10 票適合當<strong>定性觀察</strong>（非統計檢定）；用 <code>jks-centre</code>「回顧」頁觀察重工與 token，並特別留意公理 4 是否讓無人值守 worker 更常回報 <code>BLOCKED:</code>。</p>
         </div>
         <div class="card warn-bar">
-          <h3>刻意暫緩（無痛點不加層）</h3>
-          <p>不刪既有 <code>jks</code> 管線、不加全域 5 秒 <code>Stop</code> hook（避開 Flutter 冷啟動與純問答阻塞）、不建跨專案 FTS5 判例庫、不自動化 <code>push</code>／合併 PR。</p>
+          <h3>已知邊界與刻意暫緩</h3>
+          <p>暫不刪既有管線、不加 5 秒 <code>Stop</code> hook、不建 FTS5；<code>silencers.sh</code> 不掃 <code>analysis_options.yaml</code>／<code>.eslintrc.*</code>／<code>tsconfig.json</code> 等設定檔；<code>JKS_MAX_COST_USD</code> 對訂閱制 <code>agy</code> 無效（未來可改做 token 上限）。</p>
         </div>
       </div>
     </section>
@@ -819,7 +819,7 @@
         <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
         <a href="../README.md">README</a>
       </p>
-      <p>2026-11-30｜與 <code>jks</code> 實作同步（167 tests OK, 0 skipped）。</p>
+      <p>2026-11-30｜與 <code>jks</code> 實作同步（170 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>
