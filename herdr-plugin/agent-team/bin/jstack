@@ -34,7 +34,12 @@ case $cmd in
   cancel)   r=$(ref "${1:-}"); state task set "$r" --status cancelled ;;
   close)    r=$(ref "${1:-}"); state task set "$r" --status done ;;
   prio)     r=$(ref "${1:-}"); state task set "$r" --priority "${2:?usage: jstack prio <ref> <1|2|3>}" ;;
-  note)     r=$(ref "${1:-}"); state task note "$r" --text "${2:?usage: jstack note <ref> \"<text>\"}" ;;
+  note)     r=$(ref "${1:-}"); t=${2:?usage: jstack note <ref> \"<text>\" [--replace]}
+            case ${3:-} in
+              "") state task note "$r" --text "$t" ;;
+              --replace) state task note "$r" --replace --text "$t" ;;
+              *) echo "usage: jstack note <ref> \"<text>\" [--replace]" >&2; exit 2 ;;
+            esac ;;
   retry)    r=$(ref "${1:-}"); if [ -n "${2:-}" ]; then state task retry "$r" --text "$2"; else state task retry "$r"; fi ;;
   review)   r=$(ref "${1:-}"); state task retry "$r" --review ;;
   tidy)     exec bash "$root/lib/tidy.sh" "$@" ;;
@@ -48,7 +53,8 @@ usage: jstack <command>
   tick                                start the highest-priority queued ticket if capacity allows
   start <task-id>                     create the worktree and run the task pipeline now
   prio <ref> <1|2|3>                  1 high, 2 normal, 3 low
-  note <ref> "<text>"                 guidance the next run reads as human-note.md
+  note <ref> "<text>" [--replace]     guidance the next run reads as human-note.md; added to any
+                                      existing note, or with --replace stored as the whole note
   retry <ref> ["<text>"]              add an optional note and queue the ticket again
   review <ref>                        queue the ticket again for the reviewer only
   tidy                                close Herdr App tabs left by tickets that are no longer running or waiting

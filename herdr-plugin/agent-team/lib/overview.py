@@ -1178,7 +1178,7 @@ class App:
             if not buf:
                 self.flash("備註是空的，未送出", "yellow", 3)
                 return
-            self.execute(["note", ref_of(r), buf], self.cwd_of(r))
+            self.execute(["note", ref_of(r), buf, "--replace"], self.cwd_of(r))
         elif kind == "retry":
             self.confirm(["retry", ref_of(r)] + ([buf] if buf else []), self.cwd_of(r), f"重試 {ref_of(r)}")
 

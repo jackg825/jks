@@ -117,7 +117,7 @@ export default class TeamCentre extends View {
     if (!m) return;
     const text = this.text.trim();
     if (m.kind === "answer") { if (text) this.act(cx, ["answer", String(m.row.esc_id), "--text", text], m.row, `回答 ${m.row.ref}`); }
-    else if (m.kind === "note") { if (text) this.act(cx, ["note", m.row.ref, text], m.row, `備註 ${m.row.ref}`); }
+    else if (m.kind === "note") { if (text) this.act(cx, ["note", m.row.ref, text, "--replace"], m.row, `備註 ${m.row.ref}`); }
     else if (m.kind === "retry") this.act(cx, text ? ["retry", m.row.ref, text] : ["retry", m.row.ref], m.row, `重試 ${m.row.ref}`);
   }
 
