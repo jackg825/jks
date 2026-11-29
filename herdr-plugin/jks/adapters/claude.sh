@@ -16,6 +16,7 @@ claude_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
        structured_output: (.structured_output // null), conversation_id: (.session_id // null),
        cost_usd: (.total_cost_usd // null),
        tokens_in: (.usage | if . then (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0) else null end),
-       tokens_out: (.usage.output_tokens // null)}' \
+       tokens_out: (.usage.output_tokens // null),
+       denials: (if (.permission_denials | type) == "array" then .permission_denials else null end)}' \
      "$raw.native" > "$raw"
 }
