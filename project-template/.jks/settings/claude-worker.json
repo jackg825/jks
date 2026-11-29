@@ -10,7 +10,9 @@
       "Bash(git commit:*)",
       "Bash(flutter test:*)",
       "Bash(flutter analyze:*)",
-      "Bash(chmod +x:*)"
+      "Bash(chmod +x:*)",
+      "Bash(bash .agents/plugins/jks/bin/run.sh:*)",
+      "Bash(.agents/plugins/jks/bin/run.sh:*)"
     ],
     "deny": [
       "Bash(git push:*)",
