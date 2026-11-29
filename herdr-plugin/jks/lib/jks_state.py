@@ -1,0 +1,791 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import sqlite3
+import sys
+import time
+
+HOME = os.environ.get("JKS_HOME") or os.path.expanduser("~/.local/share/jks")
+DB = os.path.join(HOME, "state.db")
+MAX_ACTIVE = int(os.environ.get("JKS_MAX_ACTIVE", "3"))
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project TEXT NOT NULL, task TEXT NOT NULL, role TEXT NOT NULL, kind TEXT NOT NULL,
+  round INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'active',
+  pane TEXT, worktree TEXT, harness TEXT, model TEXT,
+  started_at INTEGER NOT NULL, lease_until INTEGER NOT NULL, ended_at INTEGER,
+  result TEXT, cost_usd REAL, stage TEXT, stage_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS runs_active ON runs(state, project, task);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+  project TEXT NOT NULL, task TEXT, type TEXT NOT NULL, detail TEXT, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS escalations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+  project TEXT NOT NULL, task TEXT, question TEXT NOT NULL, answer TEXT, answered_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project TEXT NOT NULL, task TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft', priority INTEGER NOT NULL DEFAULT 2,
+  repo_dir TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, seen_at INTEGER,
+  UNIQUE(project, task)
+);
+"""
+STATUSES = ("draft", "queued", "running", "needs_you", "review", "done", "cancelled")
+TRANSITIONS = {
+    "draft": {"queued", "cancelled"},
+    "queued": {"draft", "cancelled", "running"},
+    "running": {"needs_you", "review", "queued", "cancelled"},
+    "needs_you": {"queued", "cancelled"},
+    "review": {"done", "queued", "cancelled"},
+    "done": {"cancelled"},
+    "cancelled": {"draft"},
+}
+STATUS_EVENT = {"queued": "queued", "cancelled": "cancelled", "done": "closed"}
+MIGRATE = {
+    "runs": (("stage", "TEXT"), ("stage_at", "INTEGER"), ("tokens_in", "INTEGER"), ("tokens_out", "INTEGER")),
+    "tasks": (("title", "TEXT NOT NULL DEFAULT ''"), ("status", "TEXT NOT NULL DEFAULT 'draft'"),
+              ("priority", "INTEGER NOT NULL DEFAULT 2"), ("repo_dir", "TEXT"), ("note", "TEXT"),
+              ("created_at", "INTEGER NOT NULL DEFAULT 0"), ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
+              ("seen_at", "INTEGER"), ("resume_at", "TEXT")),
+}
+
+
+def connect():
+    os.makedirs(HOME, exist_ok=True)
+    db = sqlite3.connect(DB, timeout=30, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")
+    db.executescript(SCHEMA)
+    for table, cols in MIGRATE.items():
+        have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        for col, kind in cols:
+            if col not in have:
+                try:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                except sqlite3.OperationalError as e:
+                    if "duplicate column" not in str(e):
+                        raise
+    db.execute("CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status, priority, created_at)")
+    db.execute(
+        "INSERT OR IGNORE INTO tasks(project, task, title, status, priority, repo_dir, created_at, updated_at) "
+        "SELECT r.project, r.task, '', CASE WHEN r.state = 'active' THEN 'running' WHEN r.result = 'approved' THEN 'review' "
+        "WHEN r.result = 'needs_human' THEN 'needs_you' ELSE 'done' END, 2, NULL, r.started_at, "
+        "COALESCE(r.ended_at, r.started_at) FROM runs r WHERE r.id IN (SELECT MAX(id) FROM runs GROUP BY project, task) "
+        "AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.project = r.project AND t.task = r.task)")
+    return db
+
+
+def now():
+    return int(time.time())
+
+
+def ts(value):
+    return time.strftime("%m-%d %H:%M", time.localtime(value)) if value else "-"
+
+
+def ago(value):
+    if not value:
+        return "-"
+    s = max(0, now() - value)
+    if s < 3600:
+        return f"{s // 60}m{s % 60:02d}s"
+    return f"{s // 3600}h{s % 3600 // 60:02d}m"
+
+
+def add_event(db, project, task, kind, detail, evidence=None):
+    db.execute(
+        "INSERT INTO events(at, project, task, type, detail, evidence) VALUES (?,?,?,?,?,?)",
+        (now(), project, task, kind, detail, evidence),
+    )
+
+
+def expire(db):
+    rows = db.execute(
+        "SELECT * FROM runs WHERE state='active' AND lease_until < ?", (now(),)
+    ).fetchall()
+    for r in rows:
+        db.execute(
+            "UPDATE runs SET state='interrupted', ended_at=?, result='lease expired' WHERE id=?",
+            (now(), r["id"]),
+        )
+        add_event(db, r["project"], r["task"], "interrupted", f"run {r['id']} {r['role']} lease expired")
+        t = db.execute("SELECT * FROM tasks WHERE project=? AND task=? AND status='running'",
+                       (r["project"], r["task"])).fetchone()
+        if t and not has_active_run(db, t):
+            q = (f"run {r['id']} was interrupted (its lease ran out). Run 'jks retry {ref_of(t)}' to continue: "
+                 "the worker picks up from the work on the branch.")
+            db.execute("INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
+                       (now(), t["project"], t["task"], q))
+            add_event(db, t["project"], t["task"], "escalated", q)
+            set_status(db, t, "needs_you", f"run {r['id']} interrupted")
+    return rows
+
+
+def cmd_run_start(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    busy = db.execute(
+        "SELECT id, role FROM runs WHERE state='active' AND project=? AND task=?",
+        (a.project, a.task),
+    ).fetchone()
+    if busy:
+        db.execute("ROLLBACK")
+        print(f"CLAIMED by run {busy['id']} ({busy['role']})", file=sys.stderr)
+        return 5
+    active = db.execute("SELECT COUNT(*) FROM runs WHERE state='active'").fetchone()[0]
+    if active >= MAX_ACTIVE:
+        db.execute("ROLLBACK")
+        print(f"AT_CAPACITY {active}/{MAX_ACTIVE} runs active", file=sys.stderr)
+        return 6
+    cur = db.execute(
+        "INSERT INTO runs(project, task, role, kind, round, pane, worktree, harness, model, started_at, lease_until)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (a.project, a.task, a.role, a.kind, a.round, a.pane, a.worktree, a.harness, a.model,
+         now(), now() + a.lease_sec),
+    )
+    add_event(db, a.project, a.task, "started", f"{a.role} {a.kind} round {a.round}")
+    db.execute("COMMIT")
+    print(cur.lastrowid)
+    return 0
+
+
+def cmd_run_finish(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    r = db.execute("SELECT * FROM runs WHERE id=?", (a.id,)).fetchone()
+    if not r:
+        db.execute("ROLLBACK")
+        print(f"no run {a.id}", file=sys.stderr)
+        return 2
+    db.execute(
+        "UPDATE runs SET state='done', ended_at=?, result=?, cost_usd=COALESCE(?, cost_usd),"
+        " tokens_in=COALESCE(?, tokens_in), tokens_out=COALESCE(?, tokens_out) WHERE id=?",
+        (now(), a.result, a.cost, a.tokens_in, a.tokens_out, a.id),
+    )
+    add_event(db, r["project"], r["task"], "finished", f"{r['role']} {r['kind']}: {a.result}", a.evidence)
+    db.execute("COMMIT")
+    return 0
+
+
+def cmd_run_heartbeat(db, a):
+    n = db.execute(
+        "UPDATE runs SET lease_until=? WHERE id=? AND state='active'", (now() + a.lease_sec, a.id)
+    ).rowcount
+    return 0 if n else 2
+
+
+def cmd_run_stage(db, a):
+    n = db.execute(
+        "UPDATE runs SET stage=?, stage_at=?, round=COALESCE(?, round) WHERE id=? AND state='active'",
+        (a.stage, now(), a.round, a.id),
+    ).rowcount
+    return 0 if n else 2
+
+
+def cmd_event(db, a):
+    add_event(db, a.project, a.task, a.type, a.detail, a.evidence)
+    return 0
+
+
+def cmd_escalate(db, a):
+    cur = db.execute(
+        "INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
+        (now(), a.project, a.task, a.question),
+    )
+    add_event(db, a.project, a.task, "escalated", a.question)
+    print(cur.lastrowid)
+    return 0
+
+
+def cmd_answer(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    n = db.execute(
+        "UPDATE escalations SET answer=?, answered_at=? WHERE id=? AND answer IS NULL",
+        (a.text, now(), a.id),
+    ).rowcount
+    if not n:
+        db.execute("ROLLBACK")
+        return 2
+    e = db.execute("SELECT project, task FROM escalations WHERE id=?", (a.id,)).fetchone()
+    t = e["task"] and db.execute(
+        "SELECT * FROM tasks WHERE project=? AND task=?", (e["project"], e["task"])
+    ).fetchone()
+    if t:
+        append_note(db, t, f"Answer to escalation #{a.id}: {a.text}")
+        if t["status"] == "needs_you":
+            set_status(db, t, "queued", f"answered escalation #{a.id}")
+            print(f"{e['project']}/{e['task']} queued with your answer as a note")
+    db.execute("COMMIT")
+    return 0
+
+
+def cmd_reconcile(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    rows = expire(db)
+    db.execute("COMMIT")
+    print(json.dumps([dict(r) for r in rows]))
+    return 0
+
+
+def cmd_board(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    db.execute("COMMIT")
+    runs = db.execute("SELECT * FROM runs WHERE state='active' ORDER BY project, task").fetchall()
+    stuck = db.execute(
+        "SELECT * FROM runs WHERE state='interrupted' AND ended_at > ? ORDER BY ended_at DESC",
+        (now() - 86400,),
+    ).fetchall()
+    esc = db.execute("SELECT * FROM escalations WHERE answer IS NULL ORDER BY at").fetchall()
+    if a.json:
+        recent = db.execute(
+            "SELECT * FROM runs WHERE state='done' ORDER BY ended_at DESC, id DESC LIMIT 10"
+        ).fetchall()
+        active = [dict(r, stage_age_sec=(now() - r["stage_at"]) if r["stage_at"] else None) for r in runs]
+        print(json.dumps({
+            "active": active,
+            "interrupted": [dict(r) for r in stuck],
+            "waiting": [dict(e) for e in esc],
+            "recent": [dict(r) for r in recent],
+            "counts": task_counts(db),
+        }))
+        return 0
+    print(f"ACTIVE RUNS ({len(runs)}/{MAX_ACTIVE})")
+    for r in runs:
+        stage = f"  {r['stage']} for {ago(r['stage_at'])}" if r["stage"] else ""
+        print(f"  {r['project']:<18} {r['task']:<10} {r['role']:<13} r{r['round']} "
+              f"since {ts(r['started_at'])}  lease {ts(r['lease_until'])}  {r['pane'] or ''}{stage}")
+    print(f"\nINTERRUPTED, LAST 24H ({len(stuck)})")
+    for r in stuck:
+        print(f"  {r['project']:<18} {r['task']:<10} {r['role']:<13} at {ts(r['ended_at'])}")
+    print(f"\nWAITING FOR YOU ({len(esc)})")
+    for e in esc:
+        print(f"  #{e['id']} {e['project']}/{e['task'] or '-'}: {e['question']}")
+    return 0
+
+
+def cmd_report(db, a):
+    since = now() - a.hours * 3600
+    where, params = "at >= ?", [since]
+    if a.project:
+        where += " AND project = ?"
+        params.append(a.project)
+
+    def events(kind):
+        return db.execute(
+            f"SELECT * FROM events WHERE {where} AND type=? ORDER BY at", (*params, kind)
+        ).fetchall()
+
+    print(f"# jks report, last {a.hours}h\n")
+    print("## Done (with evidence)")
+    done = events("done")
+    for e in done:
+        print(f"- {e['project']}/{e['task']}: {e['detail']} [{e['evidence'] or 'NO EVIDENCE'}]")
+    if not done:
+        print("- none")
+    print("\n## In progress")
+    rows = db.execute("SELECT * FROM runs WHERE state='active' ORDER BY project, task").fetchall()
+    for r in rows:
+        print(f"- {r['project']}/{r['task']}: {r['role']} round {r['round']} since {ts(r['started_at'])}")
+    for e in events("interrupted"):
+        print(f"- {e['project']}/{e['task']}: INTERRUPTED, {e['detail']}")
+    if not rows:
+        print("- no active runs")
+    print("\n## Waiting for you")
+    esc = db.execute("SELECT * FROM escalations WHERE answer IS NULL ORDER BY at").fetchall()
+    for e in esc:
+        print(f"- #{e['id']} {e['project']}/{e['task'] or '-'}: {e['question']}")
+    if not esc:
+        print("- nothing")
+    print("\n## Decisions made for you")
+    dec = events("decision")
+    for e in dec:
+        print(f"- {e['project']}/{e['task'] or '-'}: {e['detail']}")
+    if not dec:
+        print("- none")
+    print("\n## Runs and cost per task")
+    cost = db.execute(
+        "SELECT project, task, COUNT(*) AS n, MAX(round) AS rounds, SUM(cost_usd) AS usd"
+        " FROM runs WHERE started_at >= ?" + (" AND project = ?" if a.project else "")
+        + " GROUP BY project, task ORDER BY project, task",
+        params,
+    ).fetchall()
+    for c in cost:
+        usd = f"${c['usd']:.2f}" if c["usd"] is not None else "cost not recorded"
+        print(f"- {c['project']}/{c['task']}: {c['n']} runs, {c['rounds']} rounds, {usd}")
+    if not cost:
+        print("- none")
+    return 0
+
+
+def stamp():
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime())
+
+
+def find_task(db, ref):
+    if "/" in ref:
+        project, task = ref.split("/", 1)
+        r = db.execute("SELECT * FROM tasks WHERE project=? AND task=?", (project, task)).fetchone()
+        if not r:
+            print(f"no task {ref}", file=sys.stderr)
+        return r
+    rows = db.execute("SELECT * FROM tasks WHERE task=?", (ref,)).fetchall()
+    if len(rows) == 1:
+        return rows[0]
+    print(f"no task {ref}" if not rows else f"{ref} is ambiguous: use <project>/{ref}", file=sys.stderr)
+    return None
+
+
+def ref_of(t):
+    return f"{t['project']}/{t['task']}"
+
+
+def task_file(t):
+    return os.path.join(t["repo_dir"], ".jks", "tasks", t["task"], "task.json") if t["repo_dir"] else None
+
+
+def scope_error(paths):
+    bad = [p for p in paths if isinstance(p, str) and (
+        not p.strip() or p.strip() in (".", "./") or p.strip().startswith("/") or ".." in p.split("/"))]
+    if not bad:
+        return None
+    return (f"scope.paths entries {', '.join(json.dumps(p) for p in bad)} match every file or leave the repo: "
+            "use repo-relative prefixes such as \"src/\", without \"..\"")
+
+
+def not_ready(t):
+    path = task_file(t)
+    if not path:
+        return None
+    try:
+        with open(path) as f:
+            spec = json.load(f)
+    except (OSError, ValueError) as e:
+        return f"cannot read {path}: {e}"
+    paths = (spec.get("scope") or {}).get("paths")
+    if isinstance(paths, list) and scope_error(paths):
+        return f"{ref_of(t)} is not ready: {path}: {scope_error(paths)}"
+    if spec.get("acceptance") and paths:
+        return None
+    return (f"{ref_of(t)} is not ready: {path} needs at least one acceptance entry and one scope.paths "
+            f"entry. Complete it, or ask the orchestrator (jks orch), then run 'jks queue {ref_of(t)}'.")
+
+
+def set_status(db, t, status, detail=None):
+    db.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, now(), t["id"]))
+    add_event(db, t["project"], t["task"], STATUS_EVENT.get(status, "status"),
+              f"{t['status']} -> {status}" + (f": {detail}" if detail else ""))
+
+
+def append_note(db, t, text):
+    cur = db.execute("SELECT note FROM tasks WHERE id=?", (t["id"],)).fetchone()["note"]
+    note = (cur + "\n\n" if cur else "") + f"## {stamp()}\n{text.strip()}"
+    db.execute("UPDATE tasks SET note=?, updated_at=? WHERE id=?", (note, now(), t["id"]))
+    add_event(db, t["project"], t["task"], "note", text.strip()[:200])
+
+
+def close_escalations(db, t, text):
+    db.execute("UPDATE escalations SET answer=?, answered_at=? WHERE project=? AND task=? AND answer IS NULL",
+               (text, now(), t["project"], t["task"]))
+
+
+def has_active_run(db, t):
+    return db.execute(
+        "SELECT 1 FROM runs WHERE state='active' AND project=? AND task=?", (t["project"], t["task"])
+    ).fetchone() is not None
+
+
+def check_transition(db, t, status):
+    cur = t["status"]
+    if status == cur:
+        return None
+    if status in ("running", "needs_you", "review"):
+        return f"{ref_of(t)}: {status} is set by the pipeline"
+    if status not in TRANSITIONS.get(cur, ()):
+        return f"{ref_of(t)}: cannot go from {cur} to {status}"
+    if cur == "running" and has_active_run(db, t):
+        return f"{ref_of(t)} is running; wait for it to finish"
+    if status == "queued" and cur == "draft":
+        return not_ready(t)
+    return None
+
+
+def cmd_task_add(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    t = db.execute("SELECT * FROM tasks WHERE project=? AND task=?", (a.project, a.task)).fetchone()
+    repo = os.path.abspath(a.repo_dir) if a.repo_dir else None
+    if t:
+        title = a.title if a.title is not None else t["title"]
+        repo = repo or t["repo_dir"]
+        if (title, repo) != (t["title"], t["repo_dir"]):
+            db.execute("UPDATE tasks SET title=?, repo_dir=?, updated_at=? WHERE id=?",
+                       (title, repo, now(), t["id"]))
+            add_event(db, a.project, a.task, "edited", f"title {title!r}, repo {repo}")
+        db.execute("COMMIT")
+        print(f"{a.project}/{a.task} {t['status']}")
+        return 0
+    cur = db.execute(
+        "INSERT INTO tasks(project, task, title, status, priority, repo_dir, created_at, updated_at)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (a.project, a.task, a.title or "", "draft", a.priority, repo, now(), now()),
+    )
+    add_event(db, a.project, a.task, "created", a.title or "")
+    t = db.execute("SELECT * FROM tasks WHERE id=?", (cur.lastrowid,)).fetchone()
+    if a.status == "queued":
+        err = not_ready(t)
+        if err:
+            db.execute("COMMIT")
+            print(f"{a.project}/{a.task} draft")
+            print(err, file=sys.stderr)
+            return 3
+        set_status(db, t, "queued")
+    db.execute("COMMIT")
+    print(f"{a.project}/{a.task} {a.status}")
+    return 0
+
+
+def task_file_error(t):
+    if not t["repo_dir"]:
+        return None
+    path = os.path.join(t["repo_dir"], ".jks", "tasks", t["task"], "task.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        return f"{path}: not readable JSON ({e})"
+    bad = []
+    acc = d.get("acceptance")
+    ok = isinstance(acc, list) and all(
+        isinstance(c, dict) and isinstance(c.get("id"), str) and c["id"] and isinstance(c.get("text"), str) and c["text"].strip()
+        for c in acc)
+    if not ok:
+        bad.append('acceptance must be a list of {"id": "A1", "text": "..."} objects')
+    elif len({c["id"] for c in acc}) != len(acc):
+        bad.append("acceptance ids must be unique")
+    elif not all(isinstance(c.get("exercise", False), bool) for c in acc):
+        bad.append("acceptance exercise must be true or false")
+    paths = (d.get("scope") or {}).get("paths") if isinstance(d.get("scope"), dict) else None
+    if not isinstance(paths, list) or not all(isinstance(x, str) for x in paths):
+        bad.append("scope.paths must be a list of path strings")
+    elif scope_error(paths):
+        bad.append(scope_error(paths))
+    if not isinstance(d.get("base_ref"), str) or not d["base_ref"]:
+        bad.append("base_ref is missing")
+    return f"{path}: " + "; ".join(bad) if bad else None
+
+
+def cmd_task_set(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    if a.status and a.status != t["status"]:
+        err = None if a.force else check_transition(db, t, a.status)
+        if not err and not a.force and a.status == "queued":
+            err = task_file_error(t)
+        if err:
+            db.execute("ROLLBACK")
+            print(err, file=sys.stderr)
+            return 3
+        set_status(db, t, a.status, a.detail)
+        if a.status in ("cancelled", "running", "review") or (a.status == "queued" and t["status"] == "needs_you"):
+            close_escalations(db, t, {"cancelled": "cancelled", "running": "superseded by a new run",
+                                      "review": "superseded by an approval"}.get(a.status, "queued again"))
+    if a.priority is not None and a.priority != t["priority"]:
+        db.execute("UPDATE tasks SET priority=?, updated_at=? WHERE id=?", (a.priority, now(), t["id"]))
+        add_event(db, t["project"], t["task"], "priority", f"{t['priority']} -> {a.priority}")
+    if a.title is not None and a.title != t["title"]:
+        db.execute("UPDATE tasks SET title=?, updated_at=? WHERE id=?", (a.title, now(), t["id"]))
+        add_event(db, t["project"], t["task"], "edited", f"title {a.title!r}")
+    db.execute("COMMIT")
+    r = db.execute("SELECT status, priority FROM tasks WHERE id=?", (t["id"],)).fetchone()
+    print(f"{t['project']}/{t['task']}: {r['status']}, P{r['priority']}")
+    return 0
+
+
+def cmd_task_note(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    if a.clear:
+        db.execute("UPDATE tasks SET note=NULL, updated_at=? WHERE id=?", (now(), t["id"]))
+        add_event(db, t["project"], t["task"], "note", a.text or "note cleared")
+    elif a.text and a.text.strip() and a.replace:
+        db.execute("UPDATE tasks SET note=?, updated_at=? WHERE id=?", (a.text.strip(), now(), t["id"]))
+        add_event(db, t["project"], t["task"], "note", a.text.strip()[:200])
+    elif a.text and a.text.strip():
+        append_note(db, t, a.text)
+    else:
+        db.execute("ROLLBACK")
+        print("--text is empty", file=sys.stderr)
+        return 2
+    db.execute("COMMIT")
+    print(f"{t['project']}/{t['task']}: note {'cleared' if a.clear else 'saved for the next run'}")
+    return 0
+
+
+def cmd_task_retry(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    err = check_transition(db, t, "queued") if t["status"] != "queued" else None
+    if err:
+        db.execute("ROLLBACK")
+        print(err, file=sys.stderr)
+        return 3
+    if a.text and a.text.strip():
+        append_note(db, t, a.text)
+    resume = "review" if a.review else None
+    db.execute("UPDATE tasks SET status='queued', resume_at=?, updated_at=? WHERE id=?", (resume, now(), t["id"]))
+    close_escalations(db, t, "re-review requested" if a.review else "retried")
+    add_event(db, t["project"], t["task"], "retry", f"{t['status']} -> queued" + (", review only" if a.review else ""))
+    db.execute("COMMIT")
+    print(f"{t['project']}/{t['task']}: queued for " + ("review only" if a.review else "another run"))
+    return 0
+
+
+def cmd_task_resume(db, a):
+    t = find_task(db, a.ref)
+    if not t:
+        return 2
+    print(t["resume_at"] or "")
+    if a.clear and t["resume_at"]:
+        db.execute("UPDATE tasks SET resume_at=NULL WHERE id=?", (t["id"],))
+    return 0
+
+
+def cmd_task_seen(db, a):
+    t = find_task(db, a.ref)
+    if not t:
+        return 2
+    db.execute("UPDATE tasks SET seen_at=? WHERE id=?", (now(), t["id"]))
+    add_event(db, t["project"], t["task"], "seen", t["status"])
+    print(f"{t['project']}/{t['task']}: marked as seen")
+    return 0
+
+
+def cmd_task_list(db, a):
+    where, params = [], []
+    if a.status:
+        st = [s.strip() for s in a.status.split(",") if s.strip()]
+        where.append(f"status IN ({','.join('?' * len(st))})")
+        params += st
+    if a.project:
+        where.append("project=?")
+        params.append(a.project)
+    if a.query:
+        where.append("(title LIKE ? OR task LIKE ? OR note LIKE ?)")
+        params += [f"%{a.query}%"] * 3
+    sql = "SELECT * FROM tasks" + (" WHERE " + " AND ".join(where) if where else "")
+    sql += " ORDER BY priority, created_at, id LIMIT ? OFFSET ?"
+    rows = db.execute(sql, (*params, a.limit, a.offset)).fetchall()
+    if a.json:
+        print(json.dumps([dict(r, ref=ref_of(r)) for r in rows]))
+        return 0
+    for r in rows:
+        print(f"  P{r['priority']} {r['status']:<9} {ref_of(r):<28} {r['title']}  ({ago(r['updated_at'])} ago)")
+    if not rows:
+        print("  no tasks")
+    return 0
+
+
+def task_counts(db):
+    out = {"status": {s: 0 for s in STATUSES}, "projects": {}}
+    for r in db.execute("SELECT project, status, COUNT(*) AS n FROM tasks GROUP BY project, status"):
+        out["status"][r["status"]] = out["status"].get(r["status"], 0) + r["n"]
+        out["projects"].setdefault(r["project"], {})[r["status"]] = r["n"]
+    return out
+
+
+def cmd_task_counts(db, a):
+    c = task_counts(db)
+    if a.json:
+        print(json.dumps(c))
+        return 0
+    print("  " + "  ".join(f"{s} {n}" for s, n in c["status"].items()))
+    for p, by in sorted(c["projects"].items()):
+        print(f"  {p:<18} " + "  ".join(f"{s} {n}" for s, n in by.items()))
+    return 0
+
+
+def cmd_task_next(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    db.execute("COMMIT")
+    t = db.execute(
+        "SELECT * FROM tasks t WHERE status='queued' AND NOT EXISTS (SELECT 1 FROM runs r"
+        " WHERE r.state='active' AND r.project=t.project AND r.task=t.task)"
+        " ORDER BY priority, created_at, id LIMIT 1"
+    ).fetchone()
+    if not t:
+        print("nothing queued", file=sys.stderr)
+        return 3
+    active = db.execute("SELECT COUNT(*) FROM runs WHERE state='active'").fetchone()[0]
+    if active >= MAX_ACTIVE:
+        print(f"AT_CAPACITY {active}/{MAX_ACTIVE} runs active", file=sys.stderr)
+        return 6
+    print(json.dumps(dict(t, ref=ref_of(t))) if a.json else f"{ref_of(t)}\t{t['repo_dir'] or ''}")
+    return 0
+
+
+def cmd_task_show(db, a):
+    t = find_task(db, a.ref)
+    if not t:
+        return 2
+    key = (t["project"], t["task"])
+    runs = db.execute("SELECT * FROM runs WHERE project=? AND task=? ORDER BY id DESC", key).fetchall()
+    esc = db.execute(
+        "SELECT * FROM escalations WHERE project=? AND task=? AND answer IS NULL ORDER BY id DESC LIMIT 1", key
+    ).fetchone()
+    ev = db.execute("SELECT * FROM events WHERE project=? AND task=? ORDER BY id DESC LIMIT 10", key).fetchall()
+    if a.json:
+        print(json.dumps({"task": dict(t, ref=ref_of(t)), "runs": [dict(r) for r in runs],
+                          "escalation": dict(esc) if esc else None, "events": [dict(e) for e in ev]}))
+        return 0
+    print(f"{ref_of(t)}  {t['status']}  P{t['priority']}  {t['title']}")
+    print(f"  repo {t['repo_dir'] or '-'}  created {ts(t['created_at'])}  updated {ts(t['updated_at'])}")
+    if t["note"]:
+        print("  pending note:\n" + "\n".join("    " + line for line in t["note"].splitlines()))
+    if esc:
+        print(f"  waiting for you: #{esc['id']} {esc['question']}")
+    print(f"RUNS ({len(runs)})")
+    for r in runs:
+        print(f"  #{r['id']} {r['state']:<11} r{r['round']} {r['stage'] or '-':<12} {ts(r['started_at'])}  {r['result'] or ''}")
+    print("EVENTS")
+    for e in ev:
+        print(f"  {ts(e['at'])} {e['type']:<17} {e['detail'] or ''}")
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(prog="jks state")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    run = sub.add_parser("run").add_subparsers(dest="run_cmd", required=True)
+    s = run.add_parser("start")
+    for name in ("project", "task", "role", "kind"):
+        s.add_argument(f"--{name}", required=True)
+    s.add_argument("--round", type=int, default=1)
+    for name in ("pane", "worktree", "harness", "model"):
+        s.add_argument(f"--{name}")
+    s.add_argument("--lease-sec", type=int, default=900)
+    s.set_defaults(fn=cmd_run_start)
+    s = run.add_parser("finish")
+    s.add_argument("id", type=int)
+    s.add_argument("--result", required=True)
+    s.add_argument("--evidence")
+    s.add_argument("--cost", type=float)
+    s.add_argument("--tokens-in", type=int)
+    s.add_argument("--tokens-out", type=int)
+    s.set_defaults(fn=cmd_run_finish)
+    s = run.add_parser("heartbeat")
+    s.add_argument("id", type=int)
+    s.add_argument("--lease-sec", type=int, default=900)
+    s.set_defaults(fn=cmd_run_heartbeat)
+    s = run.add_parser("stage")
+    s.add_argument("id", type=int)
+    s.add_argument("--stage", required=True)
+    s.add_argument("--round", type=int)
+    s.set_defaults(fn=cmd_run_stage)
+
+    s = sub.add_parser("event")
+    s.add_argument("--project", required=True)
+    s.add_argument("--task")
+    s.add_argument("--type", required=True)
+    s.add_argument("--detail", required=True)
+    s.add_argument("--evidence")
+    s.set_defaults(fn=cmd_event)
+
+    s = sub.add_parser("escalate")
+    s.add_argument("--project", required=True)
+    s.add_argument("--task")
+    s.add_argument("--question", required=True)
+    s.set_defaults(fn=cmd_escalate)
+    s = sub.add_parser("answer")
+    s.add_argument("id", type=int)
+    s.add_argument("--text", required=True)
+    s.set_defaults(fn=cmd_answer)
+
+    sub.add_parser("reconcile").set_defaults(fn=cmd_reconcile)
+    s = sub.add_parser("board")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_board)
+    s = sub.add_parser("report")
+    s.add_argument("--hours", type=int, default=24)
+    s.add_argument("--project")
+    s.set_defaults(fn=cmd_report)
+
+    task = sub.add_parser("task").add_subparsers(dest="task_cmd", required=True)
+    s = task.add_parser("add")
+    s.add_argument("--project", required=True)
+    s.add_argument("--task", required=True)
+    s.add_argument("--title")
+    s.add_argument("--status", choices=["draft", "queued"], default="draft")
+    s.add_argument("--priority", type=int, choices=[1, 2, 3], default=2)
+    s.add_argument("--repo-dir")
+    s.set_defaults(fn=cmd_task_add)
+    s = task.add_parser("set")
+    s.add_argument("ref")
+    s.add_argument("--status", choices=STATUSES)
+    s.add_argument("--priority", type=int, choices=[1, 2, 3])
+    s.add_argument("--title")
+    s.add_argument("--detail")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_task_set)
+    s = task.add_parser("note")
+    s.add_argument("ref")
+    s.add_argument("--text")
+    s.add_argument("--clear", action="store_true")
+    s.add_argument("--replace", action="store_true")
+    s.set_defaults(fn=cmd_task_note)
+    s = task.add_parser("retry")
+    s.add_argument("ref")
+    s.add_argument("--text")
+    s.add_argument("--review", action="store_true")
+    s.set_defaults(fn=cmd_task_retry)
+    s = task.add_parser("resume")
+    s.add_argument("ref")
+    s.add_argument("--clear", action="store_true")
+    s.set_defaults(fn=cmd_task_resume)
+    s = task.add_parser("seen")
+    s.add_argument("ref")
+    s.set_defaults(fn=cmd_task_seen)
+    s = task.add_parser("list")
+    s.add_argument("--status")
+    s.add_argument("--project")
+    s.add_argument("--query")
+    s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--offset", type=int, default=0)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_task_list)
+    s = task.add_parser("counts")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_task_counts)
+    s = task.add_parser("next")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_task_next)
+    s = task.add_parser("show")
+    s.add_argument("ref")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_task_show)
+
+    a = p.parse_args()
+    sys.exit(a.fn(connect(), a))
+
+
+if __name__ == "__main__":
+    main()

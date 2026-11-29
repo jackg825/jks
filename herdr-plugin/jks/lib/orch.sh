@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# jks orch    Interactive orchestrator agent (claude) in this terminal, for the current repo.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+role=.agents/plugins/jks/agents/orchestrator.md
+settings=.jks/settings/claude-orchestrator.json
+[ -f "$role" ] || { echo "missing $role: copy the jks project template into this repo" >&2; exit 2; }
+[ -f "$settings" ] || { echo "missing $settings: copy it from the jks project template" >&2; exit 2; }
+body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$role")
+args=(--model "${JKS_ORCHESTRATOR_MODEL:-claude-opus-5-5}" --append-system-prompt "$body" --settings "$settings")
+[ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
+exec claude "${args[@]}"

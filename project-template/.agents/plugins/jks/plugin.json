@@ -1,0 +1,5 @@
+{
+  "name": "jks",
+  "version": "0.2.0",
+  "description": "Harness adapter for jks: roles, guard hook and the orchestrator skill."
+}
