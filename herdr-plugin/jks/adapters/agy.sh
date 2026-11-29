@@ -44,6 +44,11 @@ ${rules}$prompt"
     denied=1
     echo "last command the agent tried: $(tail -n 1 "$cmds" 2>/dev/null || echo unknown). Allow it in $(cfg_file "settings/$role.json") or tell the agent not to use it." >> "$err"
   fi
-  jq --argjson denied "$denied" '{status: (if $denied == 1 then "ERROR" else .status end),
-       structured_output: (.structured_output // null), conversation_id: (.conversation_id // null)}' "$raw.native" > "$raw"
+  jq --argjson denied "$denied" '{
+       status: (if $denied == 1 then "ERROR" else .status end),
+       structured_output: (.structured_output // null),
+       conversation_id: (.conversation_id // null),
+       cost_usd: (.cost_usd // null),
+       tokens_in: (.usage | if . then (.input_tokens // 0) + (.cache_read_tokens // 0) else null end),
+       tokens_out: (.usage.output_tokens // null)}' "$raw.native" > "$raw"
 }

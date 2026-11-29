@@ -440,6 +440,25 @@ class Agy(OutsideBase):
         self.assertTrue(os.path.isfile(os.path.join(p.wt(), ".agents", "plugins", "jks", "bin", "run.sh")))
         self.assertEqual(git(p.repo, "diff", "--name-only", "main...jks/T-1").split(), ["src/app.txt"])
         self.assertEqual(p.porcelain(), "")
+        run = json.loads(p.ok("show", "proj/T-1", "--json"))["runs"][0]
+        self.assertEqual((run["tokens_in"], run["tokens_out"]), (300, 75))
+
+    def test_agy_orch_runs_in_outside_and_repo_layouts(self):
+        p = self.outside(harness="agy")
+        p.ok("orch")
+        call = p.calls()[0]
+        self.assertEqual((call["harness"], call["role"], call["layout"]), ("agy", "orchestrator", "outside"))
+        self.assertIsNone(call["agent"])
+        self.assertEqual(call["settings"], os.path.join(p.pdir, "settings", "orchestrator.json"))
+        self.assertIn("# Orchestrator", call["prompt"])
+        self.assertIn("Run one plain command per call", call["prompt"])
+
+        p2 = self.outside(setup=False, inrepo=True, harness="agy")
+        p2.ok("orch")
+        call2 = p2.calls()[0]
+        self.assertEqual((call2["harness"], call2["role"], call2["layout"]), ("agy", "orchestrator", "repo"))
+        self.assertEqual(call2["agent"], "orchestrator")
+        self.assertEqual(call2["settings"], os.path.join(os.path.realpath(p2.repo), ".jks", "settings", "orchestrator.json"))
 
 
 class ExternalGuardPlugin(OutsideBase):
