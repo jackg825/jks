@@ -31,13 +31,43 @@ Herdr App. The Herdr TUI plugin in `herdr-plugin/` still works without the app.
 cp -R project-template/.jks project-template/.agents /path/to/project/
 ```
 
-Fill in `.jks/project.md` and `.jks/checks.json`, then:
+This is the in-repository layout: `.jks/` and `.agents/plugins/jks/` are committed with the project.
+
+To keep the repository free of jks files instead (no `.jks/`, no `.agents/plugins/jks/`, no `.gitignore`
+change), use the outside layout:
+
+```bash
+herdr-plugin/jks/bin/jks setup --repo /path/to/project
+```
+
+`jks setup` creates `$JKS_HOME/projects/<project>/` with `checks.json`, `project.md` and `settings/` from
+`project-template/.jks/` and leaves the repository untouched (`git status --porcelain` stays empty).
+`<project>` is the main checkout's folder name. Where each file lives in that layout:
+
+| What | Where |
+|---|---|
+| checks, project notes, per-role settings | `$JKS_HOME/projects/<project>/checks.json`, `project.md`, `settings/` |
+| tickets | `$JKS_HOME/projects/<project>/tasks/<task>/task.json` |
+| roles, rules, hooks, `run.sh` | `project-template/.agents/plugins/jks/` of the jks installation (override with `JKS_TEMPLATE`) |
+| per-round output (notes, review, `run.log`) | `.jks/tasks/<task>/` in the ticket worktree |
+
+The ticket worktree gets working copies of `checks.json`, `project.md`, the ticket and
+`.agents/plugins/jks/`, so prompts name only paths inside it; `jks start` adds `/.jks/` and
+`/.agents/plugins/jks/` to the repository's `.git/info/exclude` so they are never tracked or committed.
+The gate, the settings, the role prompts, `run.sh` and the ticket a run enforces are always read from
+outside the repository; edited copies are restored before the next round and before review, and a
+changed ticket copy still fails the gate. When both layouts exist, the outside one is used and
+`jks start` prints the directory. The outside layout was tested with fake `claude` and `codex`
+binaries only (a whole ticket each); agy is not supported in it, because agy loads roles and hooks
+from the worktree's `.agents/plugins/jks/`, which there is a copy the worker can edit.
+
+Fill in `project.md` and `checks.json` (in `.jks/` or in `$JKS_HOME/projects/<project>/`), then:
 
 ```bash
 export PATH="$PWD/herdr-plugin/jks/bin:$PATH"
 export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=claude-opus-5-5
 cd /path/to/project
-jks new "Add a max length to slugify"   # writes .jks/tasks/T-<n>/task.json as a draft
+jks new "Add a max length to slugify"   # writes tasks/T-<n>/task.json as a draft and prints its path
 jks queue T-1                            # after filling acceptance and scope.paths
 jks tick                                 # starts the highest-priority queued ticket
 ```
@@ -79,7 +109,7 @@ listed in `unproven.md` and on the ticket. Two rounds failing the same way ask t
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
 whatever harness made the commit. It also fails a branch that changes `.jks/checks.json`, `.jks/settings/`
-or anything under `.agents/plugins/jks/`.
+or anything under `.agents/plugins/jks/`; in the outside layout, any path under `.jks/` as well.
 
 ## Running project commands
 
@@ -90,7 +120,8 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <name> [arguments]
 ```
 
 - It looks `<name>` up in `commands` and then `exercise.commands` of the main checkout's
-  `.jks/checks.json`, so a task branch cannot change what runs.
+  `.jks/checks.json` (outside layout: `$JKS_HOME/projects/<project>/checks.json`), so a task branch
+  cannot change what runs.
 - It runs the command with `bash -c` from the worktree root, whatever directory it is called from.
 - Further arguments reach the command as positional parameters: write `"$@"` (or `$1`, `"${@:-default}"`)
   in `run` where they belong, for example `"run": "bash tests/try-jks.sh \"$@\""`. They are passed as

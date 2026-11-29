@@ -849,6 +849,8 @@ class App:
             add([("工作樹 ", "d"), (tail_fit(d["worktree"], w - 7),)])
         if d.get("repo_dir"):
             add([("專案庫 ", "d"), (tail_fit(d["repo_dir"], w - 7),)])
+        if d.get("task_file"):
+            add([("工單檔 ", "d"), (tail_fit(d["task_file"], w - 7),)])
         if d.get("note"):
             nl = wrap(d["note"], w - 9)
             add([("下次備註 ", "d"), (nl[0],)])

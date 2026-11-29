@@ -202,6 +202,7 @@ export default class JksCentre extends View {
       .child(div().text_color(t.muted).child(meta));
     if (row.question) el.child(div().text_color(t.blocked).child(row.question));
     if (row.note) el.child(div().text_color(t.muted).child(`備註：${row.note}`));
+    if (d?.task_file) el.child(div().text_size(11.5).text_color(t.dim).truncate().child(`工單檔：${d.task_file}`));
     if (d?.events?.length) {
       el.child(v_flex().gap(2).children(d.events.slice(0, 6).map((e) =>
         h_flex().gap(8).text_size(11.5).child(div().w(40).text_color(t.dim).child(clock(e.at)))
