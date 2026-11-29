@@ -26,7 +26,8 @@ def git(*args):
 
 
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
-    f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt}) + "\n")
+    f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt,
+                        "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt")}) + "\n")
     ncall = f.tell()
 
 if reviewer:
@@ -45,6 +46,9 @@ if reviewer:
            "findings": step.get("findings", []), "checked": ["stub"], "not_checked": []}
     if "test_changes" in step:
         out["test_changes"] = step["test_changes"]
+    for p in step.get("modify", []):
+        with open(p, "a") as f:
+            f.write("reviewer edit\n")
     cost = step.get("cost", 0.5)
 else:
     rnd = re.search(r"round (\d+) of", prompt).group(1)

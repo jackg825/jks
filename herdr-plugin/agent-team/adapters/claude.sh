@@ -1,12 +1,13 @@
 # Claude Code. Run for real once (2.1.332, claude-opus-5-5, effort medium): worker and reviewer both worked.
 # The role file's body is appended to the system prompt.
 claude_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
-  local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort
+  local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort settings
   mode=$(role_var "$role" MODE)
   effort=$(role_var "$role" EFFORT)
+  settings=$(main_file ".team/settings/claude-$role.json")
   local args=(-p "$prompt" --model "$model" --output-format json --permission-mode "${mode:-acceptEdits}"
               --append-system-prompt "$(role_body "$role")")
-  [ -f ".team/settings/claude-$role.json" ] && args+=(--settings ".team/settings/claude-$role.json")
+  [ -f "$settings" ] && args+=(--settings "$settings")
   [ -n "$effort" ] && args+=(--effort "$effort")
   [ -n "$schema" ] && args+=(--json-schema "$(cat "$schema")")
   [ -n "$resume" ] && args+=(--resume "$resume")

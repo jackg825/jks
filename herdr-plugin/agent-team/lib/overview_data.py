@@ -267,7 +267,7 @@ class Store:
             if self.has("escalations", "project") and self.has("escalations", "task"):
                 open_cond = " AND ".join(f"{c} IS NULL" for c in ("answer", "answered_at") if self.has("escalations", c)) or "1"
                 db.execute(f"CREATE TEMP TABLE oe AS SELECT {self.sel('escalations', ESC_COLS)} FROM main.escalations "
-                           f"WHERE rowid IN (SELECT MIN(rowid) FROM main.escalations WHERE {open_cond} GROUP BY project, task)")
+                           f"WHERE rowid IN (SELECT MAX(rowid) FROM main.escalations WHERE {open_cond} GROUP BY project, task)")
             else:
                 db.execute("CREATE TEMP TABLE oe(" + ", ".join(ESC_COLS) + ")")
             db.execute("CREATE INDEX temp.oe_pt ON oe(project, task)")

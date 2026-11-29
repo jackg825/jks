@@ -57,7 +57,7 @@ team close T-1
 | `review` | 已核准，還沒合併 | 看過後自己合併，再結案 |
 | `done` / `cancelled` | 結束 | 無 |
 
-會轉成 `needs_you` 的情況：輪數用完還沒通過、有驗收條件審查者無法驗證（含標了 `exercise: true` 卻只靠測試通過）、花費到上限、工作者自己回報被擋住、模型呼叫失敗。
+會轉成 `needs_you` 的情況：輪數用完還沒通過、有驗收條件審查者無法驗證（含標了 `exercise: true` 卻只靠測試通過）、花費到上限、工作者自己回報被擋住、模型呼叫失敗、審查者改動了檔案或分支、執行中斷（租約過期，用 `team retry` 從分支上的工作繼續）。
 
 ## 第一次設定
 
@@ -163,7 +163,7 @@ git merge team/T-1
 | 欄位 | 作用 |
 |---|---|
 | `limits.max_rounds` | 最多重工幾輪，預設 3 |
-| `limits.max_cost_usd` | 這次執行的花費上限，到了就停下來問你 |
+| `limits.max_cost_usd` | 這次執行的花費上限，到了就停下來問你。Codex 與 agy 不回報花費，用它們時上限無法執行：每次執行記一筆 `cost-unknown` 事件並在 `run.log` 印一行，但不會擋 |
 | `agents.worker.harness` / `model` / `effort` | 這張票的工作者用誰 |
 | `agents.worker.models` | 每輪用不同模型，例如 `"claude-opus-5-5,claude-opus-5-5,claude-fable-5-2"` |
 | `agents.worker.efforts` | 每輪用不同思考深度 |

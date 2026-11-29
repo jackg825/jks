@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -17,6 +18,7 @@ LISTS = ("repos", "modules", "tags", "links", "depends_on", "used_by")
 ORDER = ("id", "title", "type", "repos", "modules", "tags", "depends_on", "used_by", "status",
          "verified", "source", "date", "supersedes", "superseded_by", "links")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+CJK = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]")
 STOP = set("a an and are as at be by for from has in is it of on or that the this to was will with".split())
 
 
@@ -103,7 +105,13 @@ def fts(text, limit):
         have = set(re.findall(r"\w{2,}", f"{title} {tags} {body}".lower()))
         if len(set(words) & have) >= need:
             out.append(nid)
-    return out
+    cjk = [w for w in words if CJK.search(w)]
+    if cjk:
+        for path, meta, body in notes():
+            text = f"{meta.get('title', '')} {' '.join(meta['tags'] + meta['modules'])} {body}".lower()
+            if meta["id"] not in out and any(w in text for w in cjk):
+                out.append(meta["id"])
+    return out[:limit]
 
 
 def live(meta):
@@ -149,7 +157,9 @@ def cmd_add(a):
     if not body:
         print("the note body is read from stdin and must not be empty", file=sys.stderr)
         return 2
-    slug = re.sub(r"[^a-z0-9]+", "-", a.title.lower()).strip("-")[:60] or "note"
+    slug = re.sub(r"[^a-z0-9]+", "-", a.title.lower()).strip("-")[:60]
+    if len(slug) < 3:
+        slug = f"{slug or 'note'}-{hashlib.sha1(a.title.encode('utf-8')).hexdigest()[:8]}"
     nid = a.id or (f"repo-{repos[0]}" if a.type == "map" and repos else f"{a.type}-{slug}")
     folder = os.path.join(KB, TYPES[a.type], "repos" if a.type == "map" else "")
     os.makedirs(folder, exist_ok=True)

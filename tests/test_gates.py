@@ -515,6 +515,148 @@ class Pickup(Base):
         self.assertEqual(p.events("pickup"), ["1 commits since main, 0 uncommitted files"])
 
 
+class Escalations(Base):
+    def state(self, p, *args):
+        return sh([sys.executable, os.path.join(PLUGIN, "lib", "team_state.py"), *args], p.repo, p.env)
+
+    def needs_you(self, p, question):
+        self.state(p, "task", "set", "proj/T-1", "--force", "--status", "needs_you")
+        self.state(p, "escalate", "--project", "proj", "--task", "T-1", "--question", question)
+
+    def test_retry_closes_the_old_question_and_the_panel_shows_the_newest(self):
+        p = self.project()
+        self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        self.needs_you(p, "OLD")
+        p.team("retry", "T-1")
+        self.needs_you(p, "NEW")
+
+        row = json.loads(p.team("ui", "snapshot"))["sections"]["needs"]["rows"][0]
+
+        self.assertEqual((row["question"], row["esc_id"]), ("NEW", 2))
+        self.assertEqual(p.rows("SELECT id, answer FROM escalations ORDER BY id"),
+                         [{"id": 1, "answer": "retried"}, {"id": 2, "answer": None}])
+        self.assertEqual(json.loads(p.team("show", "T-1", "--json"))["escalation"]["question"], "NEW")
+
+    def test_cancel_closes_open_questions(self):
+        p = self.project()
+        self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        self.needs_you(p, "Q")
+
+        p.team("cancel", "T-1")
+
+        self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "cancelled"}])
+
+    def test_a_new_run_or_an_approval_closes_open_questions(self):
+        p = self.project()
+        self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        for status, answer in (("running", "superseded by a new run"), ("review", "superseded by an approval")):
+            self.needs_you(p, "Q")
+
+            self.state(p, "task", "set", "proj/T-1", "--force", "--status", status)
+
+            self.assertEqual(p.rows("SELECT answer FROM escalations ORDER BY id DESC LIMIT 1"), [{"answer": answer}])
+
+
+class Interrupted(Base):
+    def test_expired_run_moves_a_running_ticket_to_needs_you_only(self):
+        p = self.project()
+        st = Escalations.state
+        for task, status in (("T-1", "running"), ("T-2", "review")):
+            st(self, p, "task", "add", "--project", "proj", "--task", task, "--repo-dir", p.repo)
+            st(self, p, "task", "set", f"proj/{task}", "--force", "--status", status)
+            st(self, p, "run", "start", "--project", "proj", "--task", task, "--role", "worker", "--kind", "pipeline",
+               "--lease-sec=-10")
+
+        p.team("board")
+
+        self.assertEqual((p.status("T-1"), p.status("T-2")), ("needs_you", "review"))
+        q = p.rows("SELECT task, question FROM escalations")
+        self.assertEqual([r["task"] for r in q], ["T-1"])
+        self.assertIn("run 1 was interrupted", q[0]["question"])
+        self.assertIn("team retry proj/T-1", q[0]["question"])
+        p.team("retry", "T-1")
+        self.assertEqual(p.status("T-1"), "queued")
+        self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "retried"}])
+
+
+class ScopePaths(Base):
+    def test_queue_rejects_paths_that_match_everything(self):
+        p = self.project()
+        p.team("new", "scoped")
+        for bad in ("", " ", ".", "./", "/etc", "src/../..", ".."):
+            p.task(scope={"paths": ["src/", bad]})
+            r = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "queue", "T-1"], cwd=p.repo, env=p.env,
+                               capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertIn("match every file or leave the repo", r.stderr, bad)
+            self.assertEqual(p.status(), "draft")
+        p.task(scope={"paths": ["src/"]})
+
+        p.team("queue", "T-1")
+
+        self.assertEqual(p.status(), "queued")
+
+
+class MainCheckoutFiles(Base):
+    def test_role_and_settings_come_from_the_main_checkout(self):
+        p = self.project()
+        role = ".agents/plugins/agent-team/agents/worker.md"
+        settings = ".team/settings/claude-worker.json"
+        p.task(scope={"paths": ["src/", ".agents/", ".team/"]}, limits={"max_rounds": 2})
+        p.plan(worker={"default": {"commit": ["src/app.txt", role, settings]}})
+        body = sh(["awk", "f >= 2 { print } /^---$/ { f++ }", role], p.repo).rstrip("\n")
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        calls = p.calls()
+        self.assertEqual([c["role"] for c in calls], ["worker", "worker"])
+        self.assertTrue(sh(["cat", role], p.wt()).startswith("round 2 "))
+        for c in calls:
+            self.assertEqual(c["system"], body)
+            self.assertEqual(os.path.realpath(c["settings"]), os.path.realpath(os.path.join(p.repo, settings)))
+
+
+class ReviewerEdits(Base):
+    def test_reviewer_changing_a_tracked_file_needs_you(self):
+        p = self.project()
+        p.task()
+        p.plan(reviewer={"default": {"modify": ["src/app.txt"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.status(), "needs_you")
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer"])
+        q = p.rows("SELECT question FROM escalations")[0]["question"]
+        self.assertIn("the reviewer changed tracked files: src/app.txt", q)
+        self.assertIn("reviewer edit", sh(["cat", "src/app.txt"], p.wt()))
+
+
+class CostUnknown(Base):
+    def test_cap_without_reported_cost_is_recorded_once(self):
+        p = self.project()
+        p.task(limits={"max_cost_usd": 5})
+        p.plan(worker={"default": {"cost": None}}, reviewer={"default": {"cost": None}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        why = "cost cap $5 cannot be enforced: the claude harness reports no cost for the worker"
+        self.assertEqual(p.events("cost-unknown"), [why])
+        self.assertIn(why, out)
+
+    def test_no_event_without_a_cap(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"cost": None}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.events("cost-unknown"), [])
+
+
 class Repeats(Base):
     def test_store_review_reports_checks_and_files_seen_in_two_tickets(self):
         p = self.project()

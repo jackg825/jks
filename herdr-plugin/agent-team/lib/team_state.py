@@ -28,9 +28,6 @@ CREATE TABLE IF NOT EXISTS escalations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
   project TEXT NOT NULL, task TEXT, question TEXT NOT NULL, answer TEXT, answered_at INTEGER
 );
-CREATE TABLE IF NOT EXISTS locks (
-  name TEXT PRIMARY KEY, project TEXT NOT NULL, task TEXT, at INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project TEXT NOT NULL, task TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
@@ -118,6 +115,15 @@ def expire(db):
             (now(), r["id"]),
         )
         add_event(db, r["project"], r["task"], "interrupted", f"run {r['id']} {r['role']} lease expired")
+        t = db.execute("SELECT * FROM tasks WHERE project=? AND task=? AND status='running'",
+                       (r["project"], r["task"])).fetchone()
+        if t and not has_active_run(db, t):
+            q = (f"run {r['id']} was interrupted (its lease ran out). Run 'team retry {ref_of(t)}' to continue: "
+                 "the worker picks up from the work on the branch.")
+            db.execute("INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
+                       (now(), t["project"], t["task"], q))
+            add_event(db, t["project"], t["task"], "escalated", q)
+            set_status(db, t, "needs_you", f"run {r['id']} interrupted")
     return rows
 
 
@@ -215,22 +221,6 @@ def cmd_answer(db, a):
             set_status(db, t, "queued", f"answered escalation #{a.id}")
             print(f"{e['project']}/{e['task']} queued with your answer as a note")
     db.execute("COMMIT")
-    return 0
-
-
-def cmd_lock(db, a):
-    if a.action == "release":
-        db.execute("DELETE FROM locks WHERE name=?", (a.name,))
-        return 0
-    try:
-        db.execute(
-            "INSERT INTO locks(name, project, task, at) VALUES (?,?,?,?)",
-            (a.name, a.project, a.task, now()),
-        )
-    except sqlite3.IntegrityError:
-        r = db.execute("SELECT * FROM locks WHERE name=?", (a.name,)).fetchone()
-        print(f"LOCKED by {r['project']}/{r['task']}", file=sys.stderr)
-        return 5
     return 0
 
 
@@ -359,6 +349,15 @@ def task_file(t):
     return os.path.join(t["repo_dir"], ".team", "tasks", t["task"], "task.json") if t["repo_dir"] else None
 
 
+def scope_error(paths):
+    bad = [p for p in paths if isinstance(p, str) and (
+        not p.strip() or p.strip() in (".", "./") or p.strip().startswith("/") or ".." in p.split("/"))]
+    if not bad:
+        return None
+    return (f"scope.paths entries {', '.join(json.dumps(p) for p in bad)} match every file or leave the repo: "
+            "use repo-relative prefixes such as \"src/\", without \"..\"")
+
+
 def not_ready(t):
     path = task_file(t)
     if not path:
@@ -368,7 +367,10 @@ def not_ready(t):
             spec = json.load(f)
     except (OSError, ValueError) as e:
         return f"cannot read {path}: {e}"
-    if spec.get("acceptance") and (spec.get("scope") or {}).get("paths"):
+    paths = (spec.get("scope") or {}).get("paths")
+    if isinstance(paths, list) and scope_error(paths):
+        return f"{ref_of(t)} is not ready: {path}: {scope_error(paths)}"
+    if spec.get("acceptance") and paths:
         return None
     return (f"{ref_of(t)} is not ready: {path} needs at least one acceptance entry and one scope.paths "
             f"entry. Complete it, or ask the orchestrator (team orch), then run 'team queue {ref_of(t)}'.")
@@ -385,6 +387,11 @@ def append_note(db, t, text):
     note = (cur + "\n\n" if cur else "") + f"## {stamp()}\n{text.strip()}"
     db.execute("UPDATE tasks SET note=?, updated_at=? WHERE id=?", (note, now(), t["id"]))
     add_event(db, t["project"], t["task"], "note", text.strip()[:200])
+
+
+def close_escalations(db, t, text):
+    db.execute("UPDATE escalations SET answer=?, answered_at=? WHERE project=? AND task=? AND answer IS NULL",
+               (text, now(), t["project"], t["task"]))
 
 
 def has_active_run(db, t):
@@ -467,6 +474,8 @@ def task_file_error(t):
     paths = (d.get("scope") or {}).get("paths") if isinstance(d.get("scope"), dict) else None
     if not isinstance(paths, list) or not all(isinstance(x, str) for x in paths):
         bad.append("scope.paths must be a list of path strings")
+    elif scope_error(paths):
+        bad.append(scope_error(paths))
     if not isinstance(d.get("base_ref"), str) or not d["base_ref"]:
         bad.append("base_ref is missing")
     return f"{path}: " + "; ".join(bad) if bad else None
@@ -488,6 +497,9 @@ def cmd_task_set(db, a):
             print(err, file=sys.stderr)
             return 3
         set_status(db, t, a.status, a.detail)
+        if a.status in ("cancelled", "running", "review") or (a.status == "queued" and t["status"] == "needs_you"):
+            close_escalations(db, t, {"cancelled": "cancelled", "running": "superseded by a new run",
+                                      "review": "superseded by an approval"}.get(a.status, "queued again"))
     if a.priority is not None and a.priority != t["priority"]:
         db.execute("UPDATE tasks SET priority=?, updated_at=? WHERE id=?", (a.priority, now(), t["id"]))
         add_event(db, t["project"], t["task"], "priority", f"{t['priority']} -> {a.priority}")
@@ -536,9 +548,7 @@ def cmd_task_retry(db, a):
         append_note(db, t, a.text)
     resume = "review" if a.review else None
     db.execute("UPDATE tasks SET status='queued', resume_at=?, updated_at=? WHERE id=?", (resume, now(), t["id"]))
-    if a.review:
-        db.execute("UPDATE escalations SET answer='re-review requested', answered_at=? WHERE project=? AND task=? "
-                   "AND answer IS NULL", (now(), t["project"], t["task"]))
+    close_escalations(db, t, "re-review requested" if a.review else "retried")
     add_event(db, t["project"], t["task"], "retry", f"{t['status']} -> queued" + (", review only" if a.review else ""))
     db.execute("COMMIT")
     print(f"{t['project']}/{t['task']}: queued for " + ("review only" if a.review else "another run"))
@@ -706,13 +716,6 @@ def main():
     s.add_argument("id", type=int)
     s.add_argument("--text", required=True)
     s.set_defaults(fn=cmd_answer)
-
-    s = sub.add_parser("lock")
-    s.add_argument("action", choices=["acquire", "release"])
-    s.add_argument("name")
-    s.add_argument("--project", default="")
-    s.add_argument("--task")
-    s.set_defaults(fn=cmd_lock)
 
     sub.add_parser("reconcile").set_defaults(fn=cmd_reconcile)
     s = sub.add_parser("board")
