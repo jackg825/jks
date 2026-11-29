@@ -6,7 +6,8 @@ kind=${1:?} id=${2:?}
 cd "$(git rev-parse --show-toplevel)" || exit 1
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 if [ "$id" = feature ]; then dir=.jks/feature; else dir=.jks/tasks/$id; fi
-if [ "$id" != feature ]; then JKS_TASK_FILE=$(main_file "$dir/task.json"); export JKS_TASK_FILE; fi
+[ "$layout" = outside ] && dir=$cfg_dir/${dir#.jks/}
+if [ "$id" != feature ]; then JKS_TASK_FILE=$(cfg_file "tasks/$id/task.json"); export JKS_TASK_FILE; fi
 case $kind in
   plan)        role=planner;      input=brief.json; out=plan.json ;;
   investigate) role=investigator; input=task.json;  out=investigate.json ;;

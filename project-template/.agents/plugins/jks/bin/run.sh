@@ -19,9 +19,15 @@ fi
 root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "run.sh: not inside a git worktree" >&2; exit 2; }
 cd "$root" || exit 2
 main=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
-cj="$main/.jks/checks.json"
-[ -f "$cj" ] || cj="$root/.jks/checks.json"
-[ -f "$cj" ] || { echo "run.sh: no .jks/checks.json in $main or $root" >&2; exit 2; }
+outside="${JKS_HOME:-$HOME/.local/share/jks}/projects/$(basename "$main")"
+if [ -d "$outside" ]; then  # this project keeps its jks files outside the repository
+  cj="$outside/checks.json"
+  [ -f "$cj" ] || { echo "run.sh: no $cj" >&2; exit 2; }
+else
+  cj="$main/.jks/checks.json"
+  [ -f "$cj" ] || cj="$root/.jks/checks.json"
+  [ -f "$cj" ] || { echo "run.sh: no .jks/checks.json in $main or $root" >&2; exit 2; }
+fi
 
 names() { jq -r '((.commands // [])[], (.exercise.commands // [])[]) | .name' "$cj"; }
 name=${1:-}

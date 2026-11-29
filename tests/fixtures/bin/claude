@@ -25,10 +25,19 @@ def git(*args):
     subprocess.run(["git", *args], check=True, capture_output=True)
 
 
+def peek(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
     f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt,
                         "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt"),
-                        "mode": opt.get("--permission-mode")}) + "\n")
+                        "mode": opt.get("--permission-mode"), "cwd": os.getcwd(),
+                        "project_md": peek(".jks/project.md")}) + "\n")
     ncall = f.tell()
 
 if reviewer:
@@ -69,6 +78,10 @@ else:
             f.write(tf["content"])
         git("add", tf["path"])
     git("commit", "-q", "-m", f"stub round {rnd}")
+    for p, text in step.get("write", {}).items():
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        with open(p, "w") as f:
+            f.write(text)
     for p in step.get("dirty", []):
         with open(p, "w") as f:
             f.write("dirty\n")

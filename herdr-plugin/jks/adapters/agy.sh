@@ -4,7 +4,7 @@ agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort
   mode=$(role_var "$role" MODE)
   effort=$(role_var "$role" EFFORT)
-  local allowed=""; [ "$mode" = unattended ] || allowed=$(jq -r '[.permissions.allow[]? | select(startswith("command(")) | .[8:-1]] | join("; ")' "$(main_file ".jks/settings/$role.json")" 2>/dev/null)
+  local allowed=""; [ "$mode" = unattended ] || allowed=$(jq -r '[.permissions.allow[]? | select(startswith("command(")) | .[8:-1]] | join("; ")' "$(cfg_file "settings/$role.json")" 2>/dev/null)
   [ -n "$allowed" ] && prompt="$prompt Shell commands are limited to these: $allowed. Any other shell command ends your turn with no output, so read and search with your file tools (view_file, list_dir, grep_search, find_by_name) instead of ls, find or cat pipelines."
   [ -n "$schema" ] && prompt="$prompt Your final message must be only a JSON object that validates against this schema, with no prose around it: $(jq -c . "$schema")"
   local args=(--agent "$role" --model "$model")
@@ -14,7 +14,7 @@ agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
     args+=(--mode "${mode:-accept-edits}")
   fi
   args+=(
-              --settings "$(main_file ".jks/settings/$role.json")" --output-format json
+              --settings "$(cfg_file "settings/$role.json")" --output-format json
               --print-timeout "${JKS_PRINT_TIMEOUT:-60m}")
   [ -n "$effort" ] && args+=(--effort "$effort")
   [ -n "$schema" ] && args+=(--json-schema "$schema")
@@ -30,7 +30,7 @@ agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   fi
   if grep -q 'auto-denied' "$err"; then  # one refused command leaves the whole turn without output
     denied=1
-    echo "last command the agent tried: $(tail -n 1 "$cmds" 2>/dev/null || echo unknown). Allow it in $(main_file ".jks/settings/$role.json") or tell the agent not to use it." >> "$err"
+    echo "last command the agent tried: $(tail -n 1 "$cmds" 2>/dev/null || echo unknown). Allow it in $(cfg_file "settings/$role.json") or tell the agent not to use it." >> "$err"
   fi
   jq --argjson denied "$denied" '{status: (if $denied == 1 then "ERROR" else .status end),
        structured_output: (.structured_output // null), conversation_id: (.conversation_id // null)}' "$raw.native" > "$raw"

@@ -20,6 +20,7 @@ ref() {
 cmd=${1:-help}
 [ $# -gt 0 ] && shift
 case $cmd in
+  setup)    exec bash "$root/lib/setup.sh" "$@" ;;
   start)    exec bash "$root/lib/start.sh" "$@" ;;
   run-task) exec bash "$root/lib/run-task.sh" "$@" ;;
   role)     exec bash "$root/lib/role.sh" "$@" ;;
@@ -47,8 +48,11 @@ case $cmd in
   ui)       exec python3 "$root/lib/ui_json.py" "$@" ;;
   *) cat >&2 <<'EOF'
 usage: jks <command>
+  setup [--repo DIR]                  keep this project's jks files in $JKS_HOME/projects/<project>/ instead of
+                                      the repository (checks.json, project.md, settings/ from the template)
   new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]
-                                      create ticket T-<n> (draft) and .jks/tasks/T-<n>/task.json
+                                      create ticket T-<n> (draft) and tasks/T-<n>/task.json in .jks/ or
+                                      $JKS_HOME/projects/<project>/
   queue <ref>                         mark a ticket ready (task.json needs acceptance and scope.paths)
   tick                                start the highest-priority queued ticket if capacity allows
   start <task-id>                     create the worktree and run the task pipeline now

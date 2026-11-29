@@ -7,9 +7,10 @@ task=${1:?usage: jks run-task <task-id>}
 cd "$(git rev-parse --show-toplevel)" || exit 1
 dir=.jks/tasks/$task
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
-JKS_TASK_FILE=$(main_file "$dir/task.json")
+JKS_TASK_FILE=$(cfg_file "tasks/$task/task.json")
 export JKS_TASK_FILE
 [ -s "$JKS_TASK_FILE" ] || { echo "missing $JKS_TASK_FILE" >&2; exit 2; }
+mkdir -p "$dir"
 exec > >(tee -a "$dir/run.log") 2>&1
 models=$(role_var worker MODELS | tr -d ' ')
 if [ -n "$models" ]; then wmodel=${models%%,*}; else wmodel=$(need_model worker) || exit 2; fi
@@ -129,8 +130,10 @@ while [ "$round" -le "$max" ]; do
     wmodel=$(printf '%s' "$models" | cut -d, -f"$round"); [ -n "$wmodel" ] || wmodel=${models##*,}
   fi
   [ "$JKS_TASK_FILE" -ef "$dir/task.json" ] || cp "$JKS_TASK_FILE" "$dir/task.json"
+  sync_copies "$PWD"
   [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
   msg="Task $task, round $round of $max. Read $dir/task.json."
+  [ "$layout" = outside ] && msg="$msg $(outside_hint "$task")"
   [ -s "$dir/kb.md" ] && msg="$msg $dir/kb.md has notes from earlier work; verify them before relying on them."
   [ -s "$dir/design.md" ] && msg="$msg Follow $dir/design.md."
   [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
@@ -189,6 +192,7 @@ while [ "$round" -le "$max" ]; do
 
   capped "$last"
   stage review "$(harness_of reviewer), $(need_model reviewer)"
+  sync_copies "$PWD"
   rhead=$(git rev-parse HEAD) rdirty=$(git diff HEAD --name-only -- . ':(exclude).jks/tasks')
   rm -f "$dir/review.raw.json"
   verdict=$(bash "$JKS_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?

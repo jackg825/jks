@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# jks new "<title>" [--repo DIR] [--queue] [--priority N]    Writes .jks/tasks/T-<n>/task.json and registers a draft ticket.
+# jks new "<title>" [--repo DIR] [--queue] [--priority N]    Writes tasks/T-<n>/task.json in the project's jks
+# directory (.jks/ in the repo, or $JKS_HOME/projects/<project>/) and registers a draft ticket.
 set -euo pipefail
 usage='usage: jks new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]'
 title="" repo="" queue=0 prio=2
@@ -25,18 +26,19 @@ base=${base#*/}
 [ -n "$base" ] || base=$(git branch --show-current)
 [ -n "$base" ] || { echo "cannot tell the default branch; check out a branch first" >&2; exit 2; }
 
-n=$( { ls -1 .jks/tasks 2>/dev/null; st task list --project "$project" --limit 1000000 --json | jq -r '.[].task'; } \
+tasks=$cfg_dir/tasks
+n=$( { ls -1 "$tasks" 2>/dev/null; st task list --project "$project" --limit 1000000 --json | jq -r '.[].task'; } \
      | sed -n 's/^T-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
 n=$(( 10#${n:-0} + 1 ))
-mkdir -p .jks/tasks
-until mkdir ".jks/tasks/T-$n" 2>/dev/null; do n=$((n + 1)); done
+mkdir -p "$tasks"
+until mkdir "$tasks/T-$n" 2>/dev/null; do n=$((n + 1)); done
 id=T-$n
-file=.jks/tasks/$id/task.json
+file=$tasks/$id/task.json
 jq -n --arg id "$id" --arg title "$title" --arg base "$base" \
   '{id: $id, title: $title, goal: $title, base_ref: $base, scope: {paths: []}, acceptance: [{id: "A1", text: ""}], limits: {max_rounds: 3}}' > "$file"
 st task add --project "$project" --task "$id" --title "$title" --priority "$prio" --repo-dir "$root" >/dev/null
 echo "$project/$id draft"
-echo "$root/$file"
+echo "$file"
 if [ "$queue" = 1 ]; then
   st task set "$project/$id" --status queued || exit $?
   echo "$project/$id queued"

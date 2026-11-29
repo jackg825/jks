@@ -69,7 +69,7 @@ jks close T-1
 
 - 沒有寫實作筆記，或有未提交的變更
 - 改到 `scope.paths` 之外的檔案
-- 改到定義或放行檢查的檔案：`.jks/checks.json`、`.jks/settings/`、`.agents/plugins/jks/` 底下任何檔案
+- 改到定義或放行檢查的檔案：`.jks/checks.json`、`.jks/settings/`、`.agents/plugins/jks/` 底下任何檔案；外部版面的專案則是 `.jks/` 底下任何檔案
 - 新增的內容看起來像金鑰或權杖
 - `checks.json` 的 `commands` 裡任何一個指令失敗
 
@@ -120,7 +120,8 @@ jks close T-1
 |---|---|
 | 票、執行紀錄、事件、提問、花費 | `$JKS_HOME/state.db`（預設 `~/.local/share/jks`） |
 | 每張票的程式碼 | `$JKS_HOME/worktrees/<專案>/<票號>`，分支 `jks/<票號>` |
-| 每張票的檔案（票、筆記、審查結果、`run.log`） | `.jks/tasks/<票號>/` |
+| 票本身（`task.json`） | 專案內版面：主 checkout 的 `.jks/tasks/<票號>/`；外部版面：`$JKS_HOME/projects/<專案>/tasks/<票號>/` |
+| 每輪產生的檔案（筆記、審查結果、`run.log`） | worktree 的 `.jks/tasks/<票號>/` |
 
 ![架構](architecture.svg)
 
@@ -142,17 +143,46 @@ export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=cl
 
 **2. 讓專案可以跑票**
 
+有兩種版面，擇一：
+
+- **專案內版面**：`.jks/` 與 `.agents/plugins/jks/` 放進 repository，跟著程式碼一起版控。
+- **外部版面**：repository 不多任何 jks 檔案（沒有 `.jks/`、沒有 `.agents/plugins/jks/`、`.gitignore` 不變），jks 的檔案都放在 `$JKS_HOME/projects/<專案>/`，角色、規則、hook 與 `run.sh` 直接用 jks 安裝目錄裡的 `project-template/.agents/plugins/jks/`。適合不能或不想加檔案的 repository。
+
+專案內版面：
+
 ```bash
 cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/
 ```
 
-然後改三處：
+外部版面：
+
+```bash
+jks setup --repo /path/to/project
+```
+
+`jks setup` 在 `$JKS_HOME/projects/<專案>/` 建立 `checks.json`、`project.md` 與 `settings/`（內容取自 `project-template/.jks/`），不碰 repository，跑完 `git status --porcelain` 仍是空的。已經設定過就什麼都不改。`<專案>` 是主 checkout 資料夾的名稱，兩個同名的 repository 會共用同一個目錄。jks 安裝目錄搬過或只裝了 `herdr-plugin/jks/` 時，用 `JKS_TEMPLATE` 指向 `project-template/`。
+
+然後改三處（外部版面把 `.jks/` 換成 `$JKS_HOME/projects/<專案>/`）：
 
 | 檔案 | 放什麼 |
 |---|---|
 | `.jks/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
 | `.jks/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
 | `.jks/settings/` | 各角色允許與禁止的指令。寫在 `checks.json` 的指令經由執行腳本跑，不必再加；其他要讓工作者與審查者直接執行的指令才加進允許清單 |
+
+**外部版面的檔案位置**
+
+| 東西 | 位置 |
+|---|---|
+| 檢查、專案筆記、各角色權限 | `$JKS_HOME/projects/<專案>/checks.json`、`project.md`、`settings/` |
+| 票 | `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json` |
+| 選用角色的輸入與輸出（`brief.json`、`design.md`…） | `$JKS_HOME/projects/<專案>/tasks/<票號>/`、`feature/` |
+| 角色、規則、hook、`run.sh` | jks 安裝目錄的 `project-template/.agents/plugins/jks/` |
+| 每輪產生的檔案（筆記、審查結果、`run.log`） | worktree 的 `.jks/tasks/<票號>/` |
+
+角色的提示只寫 worktree 裡找得到的路徑，所以 `jks start` 與每一輪開始前，會把 `checks.json`、`project.md`、票與 `.agents/plugins/jks/` 複製到 worktree 的 `.jks/` 與 `.agents/plugins/jks/`，並在 repository 的 `.git/info/exclude` 加上 `/.jks/` 與 `/.agents/plugins/jks/`，讓它們不會被追蹤或 commit。這些只是工作副本：腳本關卡、權限設定、角色提示、`run.sh` 找指令與票都讀外部那份，工作者改了 worktree 裡的副本不會改變實際執行的內容，副本會在下一輪與送審前被換回；改了票的副本，腳本關卡照樣以 `task-json` 退回。分支上出現 `.jks/` 底下的檔案也會被腳本關卡擋下。
+
+兩種版面同時存在時用外部那份，`jks start` 一開始會印出這次用的是哪個目錄。
 
 **3. 裝控制中心面板（選用）**
 
@@ -178,7 +208,7 @@ herdr-app do layout.switch --name jks
 - **跟協調者說**：`jks orch` 啟動，用中文描述，它會開票並補上驗收條件。
 - **面板上方的輸入框**：打標題按 Enter。面板知道不只一個專案時，輸入框左邊會有「→ <專案> ▾」顯示草稿要開到哪個專案，預設是安裝時 `--repo` 指定的那個；點它選別的專案，再按 Enter 就會在那個專案的 repository 跑 `jks new`，草稿以 `<專案>/T-<n>` 出現在清單。面板認得的專案是狀態資料庫裡有票的專案加上安裝時的 repository，目錄已不存在的不列出。只有一個專案時沒有這個選項，跟以前一樣直接開。
 
-草稿要補兩樣東西才能排入，檔案在 `.jks/tasks/<票號>/task.json`：
+草稿要補兩樣東西才能排入，檔案在 `.jks/tasks/<票號>/task.json`（外部版面在 `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json`；`jks new` 會印出完整路徑）：
 
 ```json
 {
@@ -264,7 +294,7 @@ jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它�
 
 ### task.json
 
-jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`：腳本關卡、審查結果、輪數與花費上限、harness 設定都以它為準。`jks start` 複製到 worktree 的那份只給角色閱讀；worktree 裡那份被改動，腳本關卡會以 `task-json` 失敗退回，下一輪開始前會換回主 checkout 的內容。要改票，改主 checkout 那份，再 `jks review` 或 `jks retry`。
+jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json`）：腳本關卡、審查結果、輪數與花費上限、harness 設定都以它為準。`jks show <票>` 的 `ticket` 一行、終端機介面與面板的票詳情都會列出這個路徑。`jks start` 複製到 worktree 的那份只給角色閱讀；worktree 裡那份被改動，腳本關卡會以 `task-json` 失敗退回，下一輪開始前會換回原本的內容。要改票，改原本那份，再 `jks review` 或 `jks retry`。
 
 | 欄位 | 作用 |
 |---|---|
@@ -296,7 +326,7 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`：腳本關卡、�
 bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 ```
 
-- 依名稱在主 checkout 那份 `.jks/checks.json` 的 `commands`、再到 `exercise.commands` 裡找，所以票的分支改不到實際執行的內容。
+- 依名稱在主 checkout 那份 `.jks/checks.json`（外部版面是 `$JKS_HOME/projects/<專案>/checks.json`）的 `commands`、再到 `exercise.commands` 裡找，所以票的分支改不到實際執行的內容。
 - 不管從 worktree 的哪個子目錄呼叫，都以 worktree 根目錄為工作目錄，用 `bash -c` 執行。
 - 後面的參數以位置參數交給指令：在 `run` 裡需要的地方寫 `"$@"`（或 `$1`、`"${@:-預設值}"`），例如 `"run": "bash tests/try-jks.sh \"$@\""`。參數是分開傳的，裡面就算有 `$(…)` 或 `;` 也不會被腳本執行。
 - 先印出指令的輸出，最後一行是 `exit status: N`，並以 N 結束。加 `--tail N` 只印輸出的最後 N 行，再接同樣的狀態行。
@@ -312,13 +342,15 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `JKS_WORKER_MODEL`、`JKS_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
 | `JKS_WORKER_EFFORT`、`JKS_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
 | `JKS_MAX_COST_USD` | 預設花費上限 | 無 |
-| `JKS_HOME` | 狀態與 worktree 的位置 | `~/.local/share/jks` |
+| `JKS_HOME` | 狀態、worktree 與外部版面專案目錄（`projects/`）的位置 | `~/.local/share/jks` |
+| `JKS_TEMPLATE` | 外部版面用的專案範本（`jks setup` 的來源與角色檔） | jks 安裝目錄的 `project-template/` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 
 ## 指令速查
 
 | 指令 | 用途 |
 |---|---|
+| `jks setup [--repo <目錄>]` | 把專案設成外部版面，jks 檔案放在 `$JKS_HOME/projects/<專案>/` |
 | `jks new "<標題>"` | 開草稿票 |
 | `jks queue <票>` | 排入，會先檢查票的格式 |
 | `jks tick` | 啟動下一張排隊的票 |
@@ -350,6 +382,8 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 ## 目前的限制
 
 - **各 harness 的驗證程度不同**。Claude Code 與 Codex 用真實模型跑完過整張票，含退回重做。agy 的工作者跑通了，審查者的結構化輸出還沒有完整跑通一次。
+- **外部版面只用假模型測過**：Claude Code 與 Codex 的轉接層各用假的 `claude`、`codex` 跑完過整張票（工作者、腳本關卡、審查者、判定），還沒用真實模型跑過。選用角色（`jks role`）與 `jks orch` 在外部版面沒有測過；選用角色的提示會寫到 `$JKS_HOME/projects/` 底下的絕對路徑，Claude Code 可能要你另外允許寫到 repository 以外。
+- **agy 不支援外部版面**：agy 從 workspace 的 `.agents/plugins/jks/` 載入角色與 hook，外部版面下那裡只是工作者改得到的工作副本，hook 的拒絕清單就無法保證；這條路徑也從沒跑過。外部版面請用 Claude Code 或 Codex。
 - **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。 主 checkout 的 `checks.json`、設定與票只擋得住分支上與 worktree 內的修改；工作者查得到主 checkout 的路徑，刻意去改並不會被擋。
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。

@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# jks start <task-id>    Run from the project's main checkout. Needs .jks/tasks/<id>/task.json.
+# jks start <task-id>    Run from the project's main checkout. Needs tasks/<id>/task.json in the project's jks
+# directory: $JKS_HOME/projects/<project>/ when it exists, else .jks/ in the repo.
 set -euo pipefail
 task=${1:?usage: jks start <task-id>}
 [[ $task =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$ ]] || { echo "bad task id" >&2; exit 2; }
 cd "$(git rev-parse --show-toplevel)"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
-src=.jks/tasks/$task
+if [ "$layout" = outside ]; then
+  echo "jks: project files in $cfg_dir (outside the repository), plugin files in $plugin_dir" >&2
+  [ -d "$main_dir/.jks" ] && echo "jks: $main_dir/.jks is not used while $cfg_dir exists" >&2
+  [ -d "$plugin_dir" ] || { echo "missing the jks plugin files ($plugin_dir); set JKS_TEMPLATE to the project-template directory of your jks checkout" >&2; exit 2; }
+else
+  echo "jks: project files in $cfg_dir" >&2
+fi
+src=$cfg_dir/tasks/$task
 [ -s "$src/task.json" ] || { echo "missing $src/task.json" >&2; exit 2; }
 base=$(jq -er '.base_ref' "$src/task.json")
 st task add --project "$project" --task "$task" --title "$(jq -r '.title // ""' "$src/task.json")" \
@@ -30,6 +38,7 @@ mkdir -p "$wt/.jks/tasks/$task"
 cp "$src"/task.json "$wt/.jks/tasks/$task/"
 [ -f "$src/design.md" ] && cp "$src/design.md" "$wt/.jks/tasks/$task/"
 [ -f "$src/investigate.json" ] && cp "$src/investigate.json" "$wt/.jks/tasks/$task/"
+sync_copies "$wt"
 
 run="bash '$JKS_PLUGIN_ROOT/bin/jks' run-task $task"
 if [ "${JKS_UI:-}" = herdr-app ] || { [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; }; then

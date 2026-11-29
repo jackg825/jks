@@ -6,6 +6,8 @@ import time
 import unicodedata
 from datetime import datetime
 
+from jks_paths import ticket_file
+
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 ELLIPSIS = "…"
 
@@ -366,6 +368,7 @@ class Store:
         if not row:
             return None
         row["max_rounds"] = self.max_rounds(row.get("worktree"), task)
+        row["task_file"] = ticket_file(project, task, row.get("repo_dir"))
         row["cost_total"] = None
         if self.has("runs", "cost_usd"):
             row["cost_total"] = self.one("SELECT SUM(cost_usd) AS c FROM main.runs WHERE project = ? AND task = ?",
