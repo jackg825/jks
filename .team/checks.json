@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "syntax",
-      "run": "for f in herdr-plugin/agent-team/bin/team herdr-plugin/agent-team/lib/*.sh herdr-plugin/agent-team/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/agent-team/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
+      "run": "for f in herdr-plugin/agent-team/bin/team herdr-plugin/agent-team/bin/jstack herdr-plugin/agent-team/lib/*.sh herdr-plugin/agent-team/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/agent-team/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
     },
     {
       "name": "json",
@@ -19,9 +19,9 @@
   },
   "exercise": {
     "commands": [
-      {"name": "cli", "run": "bash tests/try-team.sh <team arguments>"},
+      {"name": "cli", "run": "bash tests/try-team.sh <jstack arguments>"},
       {"name": "pipeline", "run": "python3 tests/test_gates.py <TestClass>[.<test_method>]"}
     ],
-    "notes": "The product is the team command. tests/try-team.sh runs this checkout's CLI against a throwaway state directory and prints it as TEAM_HOME=...; set TRY_TEAM_HOME to reuse one across calls. tests/test_gates.py drives the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository."
+    "notes": "The product is the jstack command. tests/try-team.sh runs this checkout's CLI against a throwaway state directory and prints it as TEAM_HOME=...; set TRY_TEAM_HOME to reuse one across calls. tests/test_gates.py drives the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository."
   }
 }
