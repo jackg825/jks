@@ -174,7 +174,8 @@
       padding-block: clamp(1.5rem, 3.5vw, 2.4rem) 1.25rem;
     }
 
-    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-block-end: 0.75rem; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; }
     .pill {
       font-size: 0.78rem;
       font-weight: 600;
@@ -185,6 +186,16 @@
     }
     .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+    .lang-link {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      text-decoration: none;
+      padding: 0.28rem 0.7rem;
+      border: 1px solid var(--accent);
+      border-radius: 0.45rem;
+    }
+    .lang-link:hover { background: var(--accent-soft); }
 
     h1 {
       font-family: var(--serif);
@@ -250,8 +261,8 @@
     pre.code-block {
       color-scheme: dark;
       background: var(--bg-dark);
-      color: var(--ink);
-      accent-color: var(--accent);
+      color: var(--ink-dark);
+      accent-color: var(--accent-dark);
       border: 1px solid var(--line-dark);
       border-radius: 0.7rem;
       padding: 0.85rem 1rem;
@@ -260,6 +271,9 @@
       font-size: 0.81rem;
       line-height: 1.55;
       margin: 0.45rem 0 0.25rem;
+    }
+    @supports (color: light-dark(white, black)) {
+      pre.code-block { color: var(--ink); accent-color: var(--accent); }
     }
     pre.code-block code { background: transparent; border: 0; padding: 0; color: inherit; font-size: inherit; }
 
@@ -444,10 +458,13 @@
 
   <header class="site-header">
     <div class="container">
-      <div class="eyebrow">
-        <span class="pill accent">已實作並驗證</span>
-        <span class="pill blue">保留 jks ＋ 三個增量 ＋ Herdr 整合</span>
-        <span class="pill">2026-11-30</span>
+      <div class="topbar">
+        <div class="eyebrow">
+          <span class="pill accent">已實作並驗證</span>
+          <span class="pill blue">保留 jks ＋ 三個增量 ＋ Herdr 整合</span>
+          <span class="pill">2026-11-30</span>
+        </div>
+        <a class="lang-link" href="./first-principles-harness-design.en.html" lang="en">English Version</a>
       </div>
       <h1 id="main-content" tabindex="-1">第一性原理 Harness 精簡架構總覽</h1>
       <p class="subtitle">
@@ -814,9 +831,10 @@
   <footer class="site-footer">
     <div class="container">
       <p>
-        詳細安裝與日常操作：<a href="./GUIDE.zh-TW.html">jks ＋ Herdr 操作指南（HTML）</a> ·
-        <a href="./GUIDE.zh-TW.md">操作指南（Markdown）</a> ·
+        延伸閱讀：<a href="./design-rationale-and-evidence.zh-TW.html">設計結論推導與證據手冊（HTML）</a> ·
+        <a href="./GUIDE.zh-TW.html">jks ＋ Herdr 操作指南（HTML）</a> ·
         <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
+        <a href="./first-principles-harness-design.en.html" lang="en">English Version</a> ·
         <a href="../README.md">README</a>
       </p>
       <p>2026-11-30｜與 <code>jks</code> 實作同步（170 tests OK, 0 skipped）。</p>
