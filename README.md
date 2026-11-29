@@ -69,10 +69,14 @@ Optional fields; a ticket without them runs as before.
 | `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `TEAM_WORKER_MODEL` |
 | `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.team/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
 | `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
+| `tests.paths` in `.team/checks.json` | pre-existing test files the branch modified, renamed or deleted are listed in `test-changes.json` with removed line counts; the reviewer must mark each `justified` or `weakened` in `test_changes`, a `weakened` file sends the work back and a file the reviewer left out goes to `needs_you`. Never fails the gate by itself |
+| `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.team/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product. Allow them in the reviewer settings |
+| `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
 Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
 listed in `unproven.md` and on the ticket. Two rounds failing the same way ask the worker for a
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
-whatever harness made the commit.
+whatever harness made the commit. It also fails a branch that changes `.team/checks.json`, `.team/settings/`
+or anything under `.agents/plugins/agent-team/`.

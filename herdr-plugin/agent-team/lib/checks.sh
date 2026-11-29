@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# checks.sh <task-id>    Deterministic gate. Writes checks.feedback.md, checks/failed.txt and fail-first.json. Exit 0 pass, 1 fail.
+# checks.sh <task-id>    Deterministic gate. Writes checks.feedback.md, checks/failed.txt, fail-first.json and test-changes.json. Exit 0 pass, 1 fail.
 set -uo pipefail
 task=${1:?}
 dir=.team/tasks/$task
@@ -26,6 +26,13 @@ while IFS= read -r f; do
   done < <(jq -r '.scope.paths[]' "$dir/task.json")
   [ "$ok" = 1 ] || { note "- Out of scope: $f is not under scope.paths. Revert it, or write BLOCKED: need <path> because <reason>."; failed scope; }
 done <<<"$changed"
+
+while IFS= read -r f; do
+  case $f in
+    .team/checks.json|.team/settings/*|.agents/plugins/agent-team/*)
+      note "- Protected: $f defines or permits the checks and must not change on a task branch. Revert it, or write BLOCKED: need $f because <reason>."; failed protected ;;
+  esac
+done < <(git diff --name-only --no-renames "$base"...HEAD)
 
 secret='AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY|xox[boaprs]-[A-Za-z0-9-]{10,}'
 while IFS= read -r f; do
@@ -79,6 +86,20 @@ if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$dir/task.json")" != false
     fi
     rm -rf "$tmp"
   fi
+fi
+rm -f "$dir/test-changes.json"
+if jq -e '.tests.paths | length > 0' .team/checks.json >/dev/null 2>&1; then
+  tc=""
+  while IFS=$(printf '\t') read -r s old new; do
+    while IFS= read -r p; do
+      case $old in "$p"*)
+        n=$(git diff -M --numstat "$base"...HEAD -- "$old" ${new:+"$new"} | awk '{ n += $2 } END { print n + 0 }')
+        tc="$tc$(printf '%s\t%s\t%s' "$old" "${s:0:1}" "$n")"$'\n'; break ;;
+      esac
+    done < <(jq -r '.tests.paths[]' .team/checks.json)
+  done < <(git diff --name-status -M --diff-filter=MRD "$base"...HEAD)
+  [ -z "$tc" ] || printf '%s' "$tc" | jq -R -s '[split("\n")[] | select(length > 0) | split("\t")
+    | {file: .[0], change: {M: "modified", R: "renamed", D: "deleted"}[.[1]], removed_lines: (.[2] | tonumber)}]' > "$dir/test-changes.json"
 fi
 jq -n --arg s "$ff" '{status: $s, files: $ARGS.positional}' --args ${tfiles[@]+"${tfiles[@]}"} > "$dir/fail-first.json"
 exit "$fail"

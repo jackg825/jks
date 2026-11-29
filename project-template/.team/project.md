@@ -12,6 +12,8 @@ Replace every value in this file with this repository's own. The values shown ar
 
 A command listed here must also be allowed in `.team/settings/dev.json`, `qa.json` and `investigator.json`.
 Headless roles do not run a command that is not allowed.
+The `exercise` commands in `.team/checks.json` are not run by the script gate; the reviewer runs them to drive the product,
+so they must be allowed in `.team/settings/reviewer.json` and `claude-reviewer.json`.
 
 ## Conventions
 

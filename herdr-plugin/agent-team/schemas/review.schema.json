@@ -14,7 +14,8 @@
         "required": [
           "acceptance_id",
           "status",
-          "evidence"
+          "evidence",
+          "evidence_level"
         ],
         "properties": {
           "acceptance_id": {
@@ -34,6 +35,14 @@
           },
           "evidence": {
             "type": "string"
+          },
+          "evidence_level": {
+            "type": "string",
+            "enum": [
+              "exercised",
+              "test",
+              "none"
+            ]
           }
         }
       }
@@ -88,6 +97,32 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "test_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "file",
+          "verdict",
+          "reason"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "justified",
+              "weakened"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       }
     }
   }
