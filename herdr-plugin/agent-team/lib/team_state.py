@@ -521,6 +521,9 @@ def cmd_task_note(db, a):
     if a.clear:
         db.execute("UPDATE tasks SET note=NULL, updated_at=? WHERE id=?", (now(), t["id"]))
         add_event(db, t["project"], t["task"], "note", a.text or "note cleared")
+    elif a.text and a.text.strip() and a.replace:
+        db.execute("UPDATE tasks SET note=?, updated_at=? WHERE id=?", (a.text.strip(), now(), t["id"]))
+        add_event(db, t["project"], t["task"], "note", a.text.strip()[:200])
     elif a.text and a.text.strip():
         append_note(db, t, a.text)
     else:
@@ -747,6 +750,7 @@ def main():
     s.add_argument("ref")
     s.add_argument("--text")
     s.add_argument("--clear", action="store_true")
+    s.add_argument("--replace", action="store_true")
     s.set_defaults(fn=cmd_task_note)
     s = task.add_parser("retry")
     s.add_argument("ref")
