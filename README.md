@@ -52,14 +52,20 @@ herdr-plugin/jks/bin/jks setup --repo /path/to/project
 | per-round output (notes, review, `run.log`) | `.jks/tasks/<task>/` in the ticket worktree |
 
 The ticket worktree gets working copies of `checks.json`, `project.md`, the ticket and
-`.agents/plugins/jks/`, so prompts name only paths inside it; `jks start` adds `/.jks/` and
+`.agents/plugins/jks/bin/run.sh`, so prompts name only paths inside it; `jks start` adds `/.jks/` and
 `/.agents/plugins/jks/` to the repository's `.git/info/exclude` so they are never tracked or committed.
 The gate, the settings, the role prompts, `run.sh` and the ticket a run enforces are always read from
 outside the repository; edited copies are restored before the next round and before review, and a
 changed ticket copy still fails the gate. When both layouts exist, the outside one is used and
-`jks start` prints the directory. The outside layout was tested with fake `claude` and `codex`
-binaries only (a whole ticket each); agy is not supported in it, because agy loads roles and hooks
-from the worktree's `.agents/plugins/jks/`, which there is a copy the worker can edit.
+`jks start` prints the directory. The outside layout was tested with fake `claude`, `codex` and `agy`
+binaries (a whole ticket each), plus one real-model `agy` (`gemini-4-neon-medium`) ticket end-to-end
+(including structured review). For `agy` in the outside layout, `agy.sh` injects the role prompt and
+`rules/AGENTS.md` from outside the worktree without `--agent` and omits `plugin.json` from the worktree
+copy; mount `plugins/jks-guard` (and optionally `plugins/first-principles`) via
+`~/.gemini/config/plugins.json` using an absolute path to a stable copy of `<jks>/plugins` (on
+`agy 1.5.20`, `~/` in `plugins.json` is not expanded; copy `plugins/` out of an active dev checkout if
+you switch branches on `jks`). `plugins/jks-guard` enforces default-deny per-role tool allowlists,
+worktree/protected-path bounds, and shell guards when `JKS_ROLE` is set.
 
 Fill in `project.md` and `checks.json` (in `.jks/` or in `$JKS_HOME/projects/<project>/`), then:
 
@@ -108,6 +114,12 @@ listed in `unproven.md` and on the ticket. Two rounds failing the same way ask t
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
+or whose added code lines (including renamed files) introduce inline lint/type/test silencers
+(`eslint-disable`, `@ts-ignore`, `// ignore:`, `# noqa`, `# type: ignore`, `pylint: disable`,
+`@SuppressWarnings`, `pytest.mark.skip`/`xfail`, `@unittest.skip(`, `it.skip(`, `t.Skip(`, `//nolint`,
+`#[allow(` — inline code directives only, not `.json` linter configs; opt out with
+`verify.allow_silencers: true` in `task.json` or `"silencers": false` in `checks.json`; reuse
+standalone in git `pre-commit` via `herdr-plugin/jks/lib/silencers.sh --staged`),
 whatever harness made the commit. It also fails a branch that changes `.jks/checks.json`, `.jks/settings/`
 or anything under `.agents/plugins/jks/`; in the outside layout, any path under `.jks/` as well.
 

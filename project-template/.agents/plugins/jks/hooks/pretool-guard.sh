@@ -9,6 +9,9 @@ mid='([^;&|]*[[:space:]])?'      # anything up to a later word of the same comma
 rules=(
   "${b}git[[:space:]]${mid}push([^[:alnum:]_-]|\$)"
   "${b}git[[:space:]]${mid}reset[[:space:]]${mid}--hard"
+  "${b}git[[:space:]]${mid}--no-ver[[:alpha:]]*([^[:alnum:]_-]|\$)"
+  "${b}git[[:space:]]+commit[[:space:]]${mid}-[[:alnum:]]*n[[:alnum:]]*([^[:alnum:]_-]|\$)"
+  "${b}git[[:space:]]${mid}core\\.hooksPath([^[:alnum:]_-]|\$)"
   "${b}gh[[:space:]]+pr[[:space:]]+(merge|create|close)"
   "${b}rm[[:space:]]+(-[[:alnum:]-]+[[:space:]]+)+\"?(/|~|\\\$HOME)/?\\*?\"?([[:space:]]|\$)"
   "${b}(firebase|wrangler|vercel|netlify)[[:space:]]${mid}deploy"

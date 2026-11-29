@@ -417,6 +417,117 @@ class Codex(OutsideBase):
         self.assertEqual(p.porcelain(), "")
 
 
+class Agy(OutsideBase):
+    def test_agy_worker_and_reviewer_run_in_the_outside_layout_without_worktree_plugin(self):
+        p = self.outside(harness="agy")
+        p.ticket()
+
+        rc, out = p.run("start", "T-1")
+
+        self.assertEqual(rc, 0, out)
+        worker, reviewer = p.calls()
+        self.assertEqual((worker["harness"], worker["role"], reviewer["role"]), ("agy", "worker", "reviewer"))
+        self.assertIsNone(worker["agent"])
+        self.assertIsNone(reviewer["agent"])
+        self.assertTrue(worker["prompt"].startswith("\n# Worker"), worker["prompt"][:40])
+        self.assertTrue(reviewer["prompt"].startswith("\n# Reviewer"), reviewer["prompt"][:40])
+        for call in (worker, reviewer):
+            self.assertIn("Run one plain command per call", call["prompt"], call["role"])
+            self.assertIn("BLOCKED:", call["prompt"], call["role"])
+        self.assertEqual(worker["settings"], os.path.join(p.pdir, "settings", "worker.json"))
+        self.assertEqual(reviewer["settings"], os.path.join(p.pdir, "settings", "reviewer.json"))
+        self.assertFalse(os.path.exists(os.path.join(p.wt(), ".agents", "plugins", "jks", "plugin.json")))
+        self.assertTrue(os.path.isfile(os.path.join(p.wt(), ".agents", "plugins", "jks", "bin", "run.sh")))
+        self.assertEqual(git(p.repo, "diff", "--name-only", "main...jks/T-1").split(), ["src/app.txt"])
+        self.assertEqual(p.porcelain(), "")
+
+
+class ExternalGuardPlugin(OutsideBase):
+    GUARD = os.path.join(ROOT, "plugins", "jks-guard", "hooks", "pretool-guard.sh")
+
+    def invoke(self, payload, role=None, extra_env=None):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+        if role is not None:
+            env["JKS_ROLE"] = role
+        if extra_env:
+            env.update(extra_env)
+        r = subprocess.run(["bash", self.GUARD], input=json.dumps(payload), env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_dormant_when_jks_role_is_unset(self):
+        out = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": "/etc/hosts"}}, "cwd": ROOT}, role=None)
+        self.assertEqual(out, "")
+        out2 = self.invoke({"toolCall": {"name": "invoke_subagent", "args": {}}, "cwd": ROOT}, role=None)
+        self.assertEqual(out2, "")
+
+    def test_reviewer_default_deny_tools_and_mutating_shell(self):
+        p = self.outside()
+        for tool in ("write_file", "edit_file", "create_file", "apply_patch", "invoke_subagent", "swarm", "search_web", "mcp_chrome_click"):
+            out = self.invoke({"toolCall": {"name": tool, "args": {"Path": os.path.join(p.repo, "src/a.txt")}}, "cwd": p.repo}, role="reviewer")
+            self.assertIn('"decision": "deny"', out, tool)
+        for tool in ("read_file", "grep_search", "list_dir"):
+            out = self.invoke({"toolCall": {"name": tool, "args": {}}, "cwd": p.repo}, role="reviewer")
+            self.assertEqual(out, "", tool)
+        for bad_cmd in ("sed -i 's/a/b/' src/a.txt", "cat src/a.txt > src/b.txt", "rm -f src/a.txt", "git commit -m x"):
+            out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": bad_cmd}}, "cwd": p.repo}, role="reviewer")
+            self.assertIn('"decision": "deny"', out, bad_cmd)
+        for ok_cmd in ("git diff main...HEAD", "git log -n 5 --stat", 'grep -n "a > b" src/a.txt'):
+            out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": ok_cmd}}, "cwd": p.repo}, role="reviewer")
+            self.assertEqual(out, "", ok_cmd)
+
+    def test_worker_default_deny_bounds_and_repo_layout_no_double_log(self):
+        p = self.outside()
+        for tool in ("invoke_subagent", "swarm", "create_file", "apply_patch", "mcp_foo"):
+            out = self.invoke({"toolCall": {"name": tool, "args": {}}, "cwd": p.repo}, role="worker")
+            self.assertIn('"decision": "deny"', out, tool)
+
+        outside_write = self.invoke({"toolCall": {"name": "edit_file", "args": {"Path": os.path.join(p.tmp, "escape.txt")}}, "cwd": p.repo}, role="worker")
+        self.assertIn('"decision": "deny"', outside_write)
+
+        protected = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, ".jks/checks.json")}}, "cwd": p.repo}, role="worker")
+        self.assertIn('"decision": "deny"', protected)
+
+        ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, "src/ok.txt")}}, "cwd": p.repo}, role="worker")
+        self.assertEqual(ok, "")
+
+        bypass = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -nm x"}}, "cwd": p.repo}, role="worker")
+        self.assertIn('"decision": "deny"', bypass)
+
+        log = os.path.join(p.tmp, "cmds.log")
+        self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo},
+                    role="worker", extra_env={"JKS_LAYOUT": "repo", "JKS_CMD_LOG": log})
+        self.assertFalse(os.path.exists(log))
+        self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo},
+                    role="worker", extra_env={"JKS_LAYOUT": "outside", "JKS_CMD_LOG": log})
+        with open(log) as f:
+            self.assertEqual(f.read().splitlines(), ["git status"])
+
+    def test_relocated_plugin_works_without_jks_checkout(self):
+        standalone = tempfile.mkdtemp(prefix="jks-guard-relocated-")
+        self.addCleanup(shutil.rmtree, standalone, True)
+        dst = os.path.join(standalone, "jks-guard")
+        shutil.copytree(os.path.join(ROOT, "plugins", "jks-guard"), dst)
+        guard = os.path.join(dst, "hooks", "pretool-guard.sh")
+        log = os.path.join(standalone, "cmds.log")
+
+        def run_guard(payload, role="worker"):
+            env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+            env["JKS_ROLE"] = role
+            env["JKS_CMD_LOG"] = log
+            r = subprocess.run(["bash", guard], input=json.dumps(payload), env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+
+        for bad in ("git push origin main", "git commit -nm x", "jks board", "sudo ls"):
+            out = run_guard({"toolCall": {"name": "run_command", "args": {"CommandLine": bad}}, "cwd": standalone})
+            self.assertIn('"decision": "deny"', out, bad)
+        ok = run_guard({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": standalone})
+        self.assertEqual(ok, "")
+        with open(log) as f:
+            self.assertIn("git status", f.read().splitlines())
+
+
 class Docs(unittest.TestCase):
     def read(self, *rel):
         with open(os.path.join(ROOT, *rel), encoding="utf-8") as f:
@@ -427,7 +538,7 @@ class Docs(unittest.TestCase):
 
         for needle in ("專案內版面", "外部版面", "jks setup", "$JKS_HOME/projects/<專案>/checks.json",
                        "$JKS_HOME/projects/<專案>/tasks/<票號>/task.json", "project-template/.agents/plugins/jks/",
-                       ".git/info/exclude", "Claude Code 與 Codex 的轉接層各用假的", "agy 不支援外部版面"):
+                       ".git/info/exclude", "Claude Code、Codex 與 agy 的轉接層各用假的", "plugins/jks-guard"):
             self.assertIn(needle, guide)
 
     def test_readme_describes_both_layouts_setup_locations_and_harnesses(self):
@@ -435,7 +546,7 @@ class Docs(unittest.TestCase):
 
         for needle in ("in-repository layout", "outside layout", "jks setup", "$JKS_HOME/projects/<project>/checks.json",
                        "$JKS_HOME/projects/<project>/tasks/<task>/task.json", "project-template/.agents/plugins/jks/",
-                       ".git/info/exclude", "fake `claude` and `codex`", "agy is not supported"):
+                       ".git/info/exclude", "fake `claude`, `codex` and `agy`", "plugins/jks-guard"):
             self.assertIn(needle, readme)
 
 

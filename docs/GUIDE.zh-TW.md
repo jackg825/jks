@@ -430,9 +430,9 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 
 ## 目前的限制
 
-- **各 harness 的驗證程度不同**。Claude Code 與 Codex 用真實模型跑完過整張票，含退回重做。agy 的工作者跑通了，審查者的結構化輸出還沒有完整跑通一次。
-- **外部版面只用假模型測過**：Claude Code 與 Codex 的轉接層各用假的 `claude`、`codex` 跑完過整張票（工作者、腳本關卡、審查者、判定），還沒用真實模型跑過。選用角色（`jks role`）與 `jks orch` 在外部版面沒有測過；選用角色的提示會寫到 `$JKS_HOME/projects/` 底下的絕對路徑，Claude Code 可能要你另外允許寫到 repository 以外。
-- **agy 不支援外部版面**：agy 從 workspace 的 `.agents/plugins/jks/` 載入角色與 hook，外部版面下那裡只是工作者改得到的工作副本，hook 的拒絕清單就無法保證；這條路徑也從沒跑過。外部版面請用 Claude Code 或 Codex。
+- **各 harness 的驗證程度不同**。Claude Code、Codex 與 agy 皆有用真實模型跑完過整張票（含退回重做與審查者結構化輸出）；agy 外部版面另以 `gemini-4-neon-medium` 實跑通過一張完整票據。
+- **外部版面實測範圍**：Claude Code、Codex 與 agy 的轉接層各用假的 `claude`、`codex`、`agy` 跑完過整張票（工作者、腳本關卡、審查者、判定）；真實模型目前僅驗證過 `agy` 一張完整票據，Claude Code 與 Codex 尚未在外部版面用真實模型跑過。選用角色（`jks role`）與 `jks orch` 在外部版面沒有測過；選用角色的提示會寫到 `$JKS_HOME/projects/` 底下的絕對路徑，Claude Code 可能要你另外允許寫到 repository 以外。
+- **agy 外部版面需掛載全域保護外掛**：外部版面下工作區只放 `bin/run.sh`（不放 `plugin.json`），`agy.sh` 直接從外部注入角色提示與 `rules/AGENTS.md` 且不帶 `--agent`。請在 `~/.gemini/config/plugins.json` 以**絕對路徑**指向穩定的 `plugins` 目錄（實測 `agy 1.5.20` 不展開 `~/`；若常在 `jks` checkout 切換分支，建議複製到 `~/.local/share/jks/plugins` 等穩定路徑）以載入 `plugins/jks-guard`（僅在 `JKS_ROLE` 有值時啟用，對角色採工具預設拒絕白名單、路徑邊界與 shell 防護，不影響非 jks 對話）。`plugins/first-principles` 可一併載入或在 `plugins.json` 以 `"exclude": ["first-principles"]` 關閉（已實測驗證）。
 - **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。 主 checkout 的 `checks.json`、設定與票只擋得住分支上與 worktree 內的修改；工作者查得到主 checkout 的路徑，刻意去改並不會被擋。
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
