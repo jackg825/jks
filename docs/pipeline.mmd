@@ -1,6 +1,6 @@
 flowchart TD
-  draft([draft 草稿]) -->|jstack queue<br/>檢查票的格式| queued([queued 排隊])
-  queued -->|jstack tick| w[工作者<br/>實作 + 提交 + 筆記]
+  draft([draft 草稿]) -->|jks queue<br/>檢查票的格式| queued([queued 排隊])
+  queued -->|jks tick| w[工作者<br/>實作 + 提交 + 筆記]
   w -->|回報 BLOCKED<br/>或花費到上限| ask
   w --> g[腳本關卡<br/>範圍 / 受保護檔案 / 金鑰 / 專案檢查]
   g -->|未通過| again{還有輪數?}
@@ -12,5 +12,5 @@ flowchart TD
   v -->|其他| review([review 待審<br/>已核准 未合併])
   again -->|有| w
   again -->|沒有| ask
-  ask -->|jstack answer / retry / review| queued
-  review -->|你合併後 jstack close| done([done 完成])
+  ask -->|jks answer / retry / review| queued
+  review -->|你合併後 jks close| done([done 完成])

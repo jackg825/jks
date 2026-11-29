@@ -7,14 +7,14 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KB = os.path.join(ROOT, "herdr-plugin", "jstack", "lib", "jstack_kb.py")
+KB = os.path.join(ROOT, "herdr-plugin", "jks", "lib", "jks_kb.py")
 
 
 class Kb(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="jstack-kb-")
+        self.tmp = tempfile.mkdtemp(prefix="jks-kb-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.env = dict(os.environ, JSTACK_KB_DIR=os.path.join(self.tmp, "kb"), JSTACK_HOME=os.path.join(self.tmp, "home"))
+        self.env = dict(os.environ, JKS_KB_DIR=os.path.join(self.tmp, "kb"), JKS_HOME=os.path.join(self.tmp, "home"))
 
     def kb(self, *args, body=None):
         return subprocess.run([sys.executable, KB, *args], input=body, env=self.env, capture_output=True, text=True)

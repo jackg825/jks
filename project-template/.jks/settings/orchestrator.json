@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "command(jks)",
+      "command(herdr)",
+      "write_file(.jks/)"
+    ],
+    "deny": [
+      "command(git push)",
+      "command(herdr server stop)"
+    ]
+  }
+}

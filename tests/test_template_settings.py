@@ -4,8 +4,8 @@ import os
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATE = os.path.join(ROOT, "project-template", ".jstack", "settings")
-OWN = os.path.join(ROOT, ".jstack", "settings")
+TEMPLATE = os.path.join(ROOT, "project-template", ".jks", "settings")
+OWN = os.path.join(ROOT, ".jks", "settings")
 
 
 def load(path):
@@ -22,7 +22,7 @@ def chmod_entries(path):
 
 
 class TemplateSettings(unittest.TestCase):
-    def test_template_claude_worker_allows_chmod_like_jstack(self):
+    def test_template_claude_worker_allows_chmod_like_jks(self):
         own = chmod_entries(os.path.join(OWN, "claude-worker.json"))
 
         template = chmod_entries(os.path.join(TEMPLATE, "claude-worker.json"))
