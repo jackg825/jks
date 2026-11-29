@@ -33,11 +33,23 @@ def peek(path):
         return None
 
 
+def tree(root):
+    if not os.path.isdir(root):
+        return None
+    out = {}
+    for d, _, files in os.walk(root):
+        for name in files:
+            p = os.path.join(d, name)
+            out[os.path.relpath(p, root)] = peek(p)
+    return out
+
+
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
     f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt,
                         "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt"),
                         "mode": opt.get("--permission-mode"), "cwd": os.getcwd(),
-                        "project_md": peek(".jks/project.md")}) + "\n")
+                        "project_md": peek(".jks/project.md"),
+                        "contract": tree(os.path.join(taskdir, "contract"))}) + "\n")
     ncall = f.tell()
 
 if reviewer:
@@ -80,6 +92,8 @@ else:
     git("commit", "-q", "-m", f"stub round {rnd}")
     for p, text in step.get("write", {}).items():
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        if os.path.exists(p):
+            os.chmod(p, 0o644)
         with open(p, "w") as f:
             f.write(text)
     for p in step.get("dirty", []):
