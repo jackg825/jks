@@ -104,6 +104,9 @@ add_cost() {  # add_cost <raw> <role>
   cost=$(awk -v a="$cost" -v b="$(adapter_cost "$1")" 'BEGIN { printf "%.4f", a + b }')
   tin=$(( tin + $(adapter_tokens "$1" tokens_in) )); tout=$(( tout + $(adapter_tokens "$1" tokens_out) ))
 }
+refusals() {  # refusals <raw> <role>: one event per refused tool call, one run.log line when there were any
+  st refusals --project "$project" --task "$task" --role "$2" --round "$round" --raw "$1" 2>/dev/null || true
+}
 capped() {
   [ -n "$cap" ] && awk -v a="$cost" -v b="$cap" 'BEGIN { exit !(a + 0 >= b + 0) }' || return 0
   human "cost cap reached: \$$(printf '%.2f' "$cost") of \$$cap after $1 in round $round; raise limits.max_cost_usd or tell the worker what to drop"
@@ -156,6 +159,7 @@ while [ "$round" -le "$max" ]; do
   stage worker "$(harness_of worker), $wmodel${JKS_ROUND_EFFORT:+, effort $JKS_ROUND_EFFORT}"
   [ -n "$models" ] && st event --project "$project" --task "$task" --type round-model --detail "round $round: $wmodel"
   adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
+  refusals "$raw" worker
   adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
                          human "worker run failed in round $round; see $dir/worker.r$round.raw.err"; }
   conv=$(adapter_conversation "$raw")
@@ -186,8 +190,10 @@ while [ "$round" -le "$max" ]; do
   capped "$last"
   stage review "$(harness_of reviewer), $(need_model reviewer)"
   rhead=$(git rev-parse HEAD) rdirty=$(git diff HEAD --name-only -- . ':(exclude).jks/tasks')
+  rm -f "$dir/review.raw.json"
   verdict=$(bash "$JKS_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?
   [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json" reviewer
+  refusals "$dir/review.raw.json" reviewer
   if [ "$(git rev-parse HEAD)" != "$rhead" ]; then
     human "the reviewer moved HEAD from ${rhead:0:12} to $(git rev-parse --short=12 HEAD); nothing was restored, inspect the branch before retrying"
   fi
