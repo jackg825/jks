@@ -15,6 +15,8 @@ const ago = (s) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
   return `${Math.floor(s / 86400)}d${Math.floor((s % 86400) / 3600)}h`;
 };
+const target = (projects, chosen) => (projects ?? []).find((p) => p.name === chosen) ?? (projects ?? []).find((p) => p.home) ?? null;
+const newTicket = (title, project) => (project && !project.home ? { args: ["new", title, "--repo", project.repo], cwd: project.repo } : { args: ["new", title], cwd: undefined });
 const money = (x) => (x === null || x === undefined ? "—" : `$${Number(x).toFixed(2)}`);
 const tokens = (n) => (!n ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 const pct = (a, b) => (b ? `${Math.round((100 * (a || 0)) / b)}%` : "—");
@@ -39,6 +41,8 @@ export default class JksCentre extends View {
     this.flash = null;
     this.title = "";
     this.text = "";
+    this.chosen = null;
+    this.picking = false;
     this.newInput = InputState.new({ placeholder: "新工單標題，Enter 建立草稿" });
     this.newInput.on("change", (_e, cx) => { this.title = this.newInput.value(); cx.notify(); });
     this.newInput.on("submit", (_e, cx) => this.create(cx));
@@ -63,7 +67,8 @@ export default class JksCentre extends View {
   refresh(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await this.jks(["ui", "snapshot", String(this.win)]);
+        const home = (props() ?? {}).repo;
+        const r = await this.jks(home ? ["ui", "snapshot", String(this.win), "--repo", home] : ["ui", "snapshot", String(this.win)]);
         if (r.code !== 0 && !r.stdout) throw new Error((r.stderr || "jks ui snapshot failed").trim());
         this.snap = JSON.parse(r.stdout);
         this.error = this.snap.error ?? null;
@@ -109,7 +114,22 @@ export default class JksCentre extends View {
     if (!title) return;
     this.newInput.set_value("");
     this.title = "";
-    this.act(cx, ["new", title], null, "建立工單");
+    this.picking = false;
+    const project = target(this.snap?.projects, this.chosen);
+    const { args, cwd } = newTicket(title, project);
+    this.act(cx, args, cwd ? { repo_dir: cwd } : null, project && !project.home ? `建立工單（${project.name}）` : "建立工單");
+  }
+
+  picker(t) {
+    const projects = this.snap?.projects ?? [];
+    if (projects.length < 2) return [];
+    const cur = target(projects, this.chosen);
+    const chip = this.button(t, "new-project", `→ ${cur?.name ?? "?"} ▾`, (cx) => { this.picking = !this.picking; cx.notify(); });
+    if (!this.picking) return [chip];
+    return [chip, h_flex().px(12).pb(6).gap(6).flex_wrap().items_center()
+      .child(div().text_size(11.5).text_color(t.dim).child("開到哪個專案："))
+      .children(projects.map((p) => this.button(t, `new-project-${p.name}`, p.name,
+        (cx) => { this.chosen = p.name; this.picking = false; cx.notify(); }, p.name === cur?.name ? "primary" : undefined)))];
   }
 
   submit(cx) {
@@ -339,6 +359,7 @@ export default class JksCentre extends View {
     const c = this.snap?.counts ?? { needs: 0, running: 0, today: 0, cost: 0 };
     const chip = (text, color) => div().text_size(11.5).text_color(color).child(text);
     const showNew = this.tab === "overview" || this.tab === "backlog";
+    const [chip, list] = showNew ? this.picker(t) : [];
     return v_flex().size_full().bg(t.chrome).text_color(t.foreground)
       .child(h_flex().px(12).h(40).gap(10).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_semibold().child("控制中心"))
@@ -356,8 +377,10 @@ export default class JksCentre extends View {
         .child(this.button(t, "tidy", "清理分頁", (cx) => this.act(cx, ["tidy"], null, "清理")))
         .child(this.button(t, "tick", this.busy ? "處理中…" : "啟動下一張", (cx) => this.act(cx, ["tick"], null, "排程"))))
       .when(showNew, (el) => el.child(h_flex().px(12).pb(6).gap(6).items_center()
+        .when(Boolean(chip), (row) => row.child(chip))
         .child(Input.new(this.newInput).flex_1().h(30).px(8).rounded(7).border_1().border_color(t.input).bg(t.background).text_size(12.5).text_color(t.foreground))
         .child(this.button(t, "new", "開票", (cx) => this.create(cx)))))
+      .when(Boolean(list), (el) => el.child(list))
       .when(Boolean(this.flash), (el) => el.child(div().px(12).pb(4).text_size(11.5).text_color(this.flash?.ok ? t.muted : t.ansi1).truncate().child(this.flash?.text ?? "")))
       .when(Boolean(this.error && this.snap), (el) => el.child(div().px(12).pb(4).text_size(11.5).text_color(t.ansi1).truncate().child(`更新失敗：${this.error}`)))
       .child(v_flex().id("tc-body").flex_1().min_h(0).overflow_y_scrollbar().children(this.body(t)));
