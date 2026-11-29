@@ -50,7 +50,7 @@ check_readonly_cmd() {
   local cmd unquoted redir_check b mid re
   cmd=$(jq -r '.toolCall.args.CommandLine // ""' <<<"$in")
   unquoted=$(sed -E "s/'[^']*'/__Q__/g; s/\"[^\"]*\"/__Q__/g" <<<"$cmd")
-  redir_check=$(sed -E 's/[0-9&]*>[[:space:]]*\/dev\/null//g; s/[0-9]*>&[0-9-]+//g' <<<"$unquoted")
+  redir_check=$(sed -E 's/[0-9&]*>[[:space:]]*\/dev\/null($|[[:space:];|&)])/\1/g; s/[0-9]*>&[0-9-]+($|[[:space:];|&)])/\1/g' <<<"$unquoted")
   if [[ $redir_check == *'>'* ]]; then
     deny "jks policy: $role is read-only and must not redirect shell output ($cmd)."
   fi
