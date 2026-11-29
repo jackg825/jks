@@ -131,7 +131,7 @@ jks close T-1
 **1. 把 `jks` 放進 PATH，設定預設模型**
 
 ```bash
-export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/jks/bin:$PATH"
+export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
 ```
 
 ```bash
@@ -143,7 +143,7 @@ export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=cl
 **2. 讓專案可以跑票**
 
 ```bash
-cp -R ~/Workspace/GitHub/jstack/project-template/.jks ~/Workspace/GitHub/jstack/project-template/.agents /path/to/project/
+cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/
 ```
 
 然後改三處：
@@ -157,7 +157,7 @@ cp -R ~/Workspace/GitHub/jstack/project-template/.jks ~/Workspace/GitHub/jstack/
 **3. 裝控制中心面板（選用）**
 
 ```bash
-~/Workspace/GitHub/jstack/herdr-app/install.sh --repo /path/to/project
+~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/project
 ```
 
 ```bash
