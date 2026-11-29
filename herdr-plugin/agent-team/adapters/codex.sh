@@ -1,4 +1,5 @@
-# Codex CLI. Not yet run against a real codex: flags are from `codex exec --help` (0.172.0).
+# Codex CLI. Run for real once (0.172.0, gpt-6.2-astra): worker, rework by resume, and reviewer all worked.
+# Its sandbox keeps .git read-only, so the pipeline commits for a codex worker (pipeline_commits in common.sh).
 # There is no --agent flag, so the role file's body is put in front of the prompt.
 codex_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} sandbox effort
@@ -7,9 +8,18 @@ codex_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local full; full="$(role_body "$role")
 
 $prompt"
-  local args=(--json -o "$raw.last" -m "$model" -s "${sandbox:-workspace-write}")
+  local args=(--json -o "$raw.last" -m "$model" -c "sandbox_mode=\"${sandbox:-workspace-write}\"")
   [ -n "$effort" ] && args+=(-c "model_reasoning_effort=\"$effort\"")
-  [ -n "$schema" ] && args+=(--output-schema "$schema")
+  if [ -n "$schema" ]; then  # the API wants strict schemas: every property required, optional ones nullable
+    jq 'def strict: if type != "object" then . else
+          (if .properties then (.required // []) as $req
+             | .properties |= with_entries(.key as $k | .value |= strict
+                 | if ($req | index($k)) then . else .value |= ((if .enum then .enum += [null] else . end)
+                     | .type = ([.type] | flatten | . + ["null"] | unique)) end)
+             | .required = (.properties | keys) | .additionalProperties = false else . end)
+          | if .items then .items |= strict else . end end; strict' "$schema" > "$raw.schema" || return 1
+    args+=(--output-schema "$raw.schema")
+  fi
   if [ -n "$resume" ]; then
     TEAM_ROLE=$role codex exec resume "$resume" "${args[@]}" "$full" > "$raw.native" 2> "${raw%.json}.err" || return 1
   else

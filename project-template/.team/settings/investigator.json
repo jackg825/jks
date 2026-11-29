@@ -1,12 +1,17 @@
 {
   "permissions": {
     "allow": [
-      "command(git status)",
+      "command(cat)",
+      "command(git blame)",
       "command(git diff)",
       "command(git log)",
       "command(git show)",
-      "command(git blame)",
-      "command(regex:flutter (test|analyze).*)"
+      "command(git status)",
+      "command(grep)",
+      "command(head)",
+      "command(ls)",
+      "command(regex:flutter (test|analyze).*)",
+      "command(wc)"
     ],
     "deny": [
       "command(git push)",

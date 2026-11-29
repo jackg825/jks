@@ -137,7 +137,11 @@ while [ "$round" -le "$max" ]; do
     msg="$msg Prior work exists on this branch ($pickup${notes:+; earlier notes: ${notes% }}): continue from it rather than restart."
     pickup=""
   fi
-  msg="$msg Done means: every acceptance criterion is met and has a test, the checks in .team/checks.json pass, your work is committed, and $dir/impl-notes.md says what changed and how you verified it."
+  if pipeline_commits; then
+    msg="$msg Done means: every acceptance criterion is met and has a test, the checks in .team/checks.json pass, and $dir/impl-notes.md says what changed and how you verified it. Do not stage or commit: this harness cannot write the Git index, so the pipeline commits your changes when you stop."
+  else
+    msg="$msg Done means: every acceptance criterion is met and has a test, the checks in .team/checks.json pass, your work is committed, and $dir/impl-notes.md says what changed and how you verified it."
+  fi
 
   if [ "$resume" = review ]; then
     resume=""
@@ -150,7 +154,7 @@ while [ "$round" -le "$max" ]; do
   [ -n "$models" ] && st event --project "$project" --task "$task" --type round-model --detail "round $round: $wmodel"
   adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
   adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
-                         human "worker run failed in round $round; see $dir/worker.r$round.err"; }
+                         human "worker run failed in round $round; see $dir/worker.r$round.raw.err"; }
   conv=$(adapter_conversation "$raw")
   add_cost "$raw" worker
   last=worker
@@ -158,6 +162,9 @@ while [ "$round" -le "$max" ]; do
   fi
   if head -n 1 "$dir/impl-notes.md" 2>/dev/null | grep -q '^BLOCKED:'; then
     human "worker: $(head -n 1 "$dir/impl-notes.md")"
+  fi
+  if pipeline_commits && [ -n "$(git status --porcelain -- . ':(exclude).team/tasks')" ]; then
+    git add -A -- . && { git reset -q -- .team/tasks 2>/dev/null; git commit -q -m "team/$task: round $round"; } && echo "committed the worker's changes: $(git rev-parse --short HEAD)"
   fi
 
   stage checks ".team/checks.json"

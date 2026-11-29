@@ -28,6 +28,10 @@ main_file() {  # main_file <path>: the main checkout's copy, which a task branch
 role_body() {  # the role file without its frontmatter
   awk 'f >= 2 { print } /^---$/ { f++ }' "$(main_file ".agents/plugins/agent-team/agents/$1.md")"
 }
+pipeline_commits() {  # harnesses whose sandbox keeps .git read-only
+  [ "${TEAM_PIPELINE_COMMIT:-}" = 1 ] || [ "$(harness_of worker)" = codex ] ||
+    { [ "$(harness_of worker)" = agy ] && [ "$(role_var worker MODE)" = unattended ]; }
+}
 harness_of() { local h; h=$(role_var "$1" HARNESS); printf '%s' "${h:-${TEAM_HARNESS:-agy}}"; }
 for a in "$here"/../adapters/*.sh; do . "$a"; done
 adapter_run()          { rm -f "$4"; "$(harness_of "$1")_run" "$@"; }
