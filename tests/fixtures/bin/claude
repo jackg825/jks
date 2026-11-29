@@ -76,5 +76,8 @@ else:
     out = None
     cost = step.get("cost", 0.5)
 
-print(json.dumps({"is_error": False, "session_id": "stub-session", "total_cost_usd": cost,
-                  "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}))
+result = {"is_error": False, "session_id": "stub-session", "total_cost_usd": cost,
+          "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}
+if "denials" in step:
+    result["permission_denials"] = step["denials"]
+print(json.dumps(result))
