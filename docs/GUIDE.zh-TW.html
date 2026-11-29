@@ -719,7 +719,7 @@ jks feature show F-1</code></pre>
         <ul class="clean">
           <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）；<code>jks role</code> 在外部版面尚未實測。</li>
           <li><code>silencers.sh</code> 針對程式碼行內消音，不掃描 <code>.json</code> linter 設定檔（如 <code>tsconfig.json</code> / <code>.eslintrc.json</code>）；設定放寬由審查者與人類把關。</li>
-          <li>合併、<code>git push</code>、開 PR 與部署一律為手動，worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。</li>
+          <li><code>jks</code> 背景任務角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）於專案內版面改為 <code>force_ask</code> 逐次徵求你確認後才執行（外部版面由全域規則先徵求確認）。worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。</li>
           <li><code>herdr-app</code> GUI 內點擊「開 worktree」與背景開分頁已通過 <code>herdr-app check</code> 與 Node mock 測試，尚未於視窗內實點驗證。</li>
         </ul>
       </div>
@@ -734,7 +734,7 @@ jks feature show F-1</code></pre>
         <a href="./GUIDE.zh-TW.md">本頁 Markdown 原檔</a> ·
         <a href="../README.md">README</a>
       </p>
-      <p>更新日期：2026-11-30｜對應 <code>jks</code> <code>937262a</code>（166 tests OK, 0 skipped）。</p>
+      <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（167 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>

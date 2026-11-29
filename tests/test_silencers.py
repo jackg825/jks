@@ -176,7 +176,8 @@ class SilencerGate(Base):
 class PretoolBypassGuard(unittest.TestCase):
     def guard(self, cmd, role="worker"):
         env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
-        env["JKS_ROLE"] = role
+        if role is not None:
+            env["JKS_ROLE"] = role
         r = subprocess.run(["bash", GUARD], input=json.dumps({"toolCall": {"args": {"CommandLine": cmd}}}),
                            env=env, capture_output=True, text=True)
         return r.stdout
@@ -202,6 +203,13 @@ class PretoolBypassGuard(unittest.TestCase):
             "git commit -am 'fix bug'",
         ):
             self.assertEqual(self.guard(ok), "", ok)
+
+    def test_interactive_session_without_jks_role_prompts_instead_of_denying(self):
+        for cmd in ("git push origin main", "gh pr create --fill", "git reset --hard HEAD"):
+            self.assertIn('"decision": "force_ask"', self.guard(cmd, role=None), cmd)
+            self.assertIn('"decision": "deny"', self.guard(cmd, role="worker"), cmd)
+        for ok in ("jks board", "git commit -m 'interactive commit'"):
+            self.assertEqual(self.guard(ok, role=None), "", ok)
 
 
 if __name__ == "__main__":

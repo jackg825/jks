@@ -20,12 +20,17 @@ rules=(
 )
 for re in "${rules[@]}"; do
   if [[ $cmd =~ $re ]]; then
-    jq -n --arg c "$cmd" '{decision: "deny",
-      reason: ("jks policy: this command needs a human. Write a BLOCKED note and stop. Command: " + $c)}'
+    if [ -n "$role" ]; then
+      jq -n --arg c "$cmd" '{decision: "deny",
+        reason: ("jks policy: this command needs a human. Write a BLOCKED note and stop. Command: " + $c)}'
+    else
+      jq -n --arg c "$cmd" '{decision: "force_ask",
+        reason: ("Interactive confirmation required for high-impact command: " + $c)}'
+    fi
     exit 0
   fi
 done
-if [ "$role" != "orchestrator" ] && [[ $cmd =~ (^|[;\&|][[:space:]]*)(herdr|jks)([[:space:]]|\$) ]]; then
+if [ -n "$role" ] && [ "$role" != "orchestrator" ] && [[ $cmd =~ (^|[;\&|][[:space:]]*)(herdr|jks)([[:space:]]|\$) ]]; then
   echo '{"decision":"deny","reason":"Only the orchestrator role runs herdr and jks commands."}'
   exit 0
 fi
