@@ -3,10 +3,12 @@
 set -uo pipefail
 task=${1:?}
 dir=.jks/tasks/$task
-export JKS_TASK_FILE="$PWD/$dir/task.json"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
+JKS_TASK_FILE=$(main_file "$dir/task.json")
+export JKS_TASK_FILE
 model=$(need_model reviewer) || exit 1
-base=$(jq -er '.base_ref' "$dir/task.json") || exit 1
+check_mode reviewer || exit 1
+base=$(jq -er '.base_ref' "$JKS_TASK_FILE") || exit 1
 git diff "$base"...HEAD > "$dir/diff.patch"
 [ -e "$dir/review.json" ] && mv "$dir/review.json" "$dir/review.$(date +%H%M%S).json"
 rm -f "$dir/unproven.md" "$dir/test-changes.feedback.md" "$dir/test-changes.missing"
@@ -20,7 +22,7 @@ tlist=$(jq -r 'map(.file) | join(", ")' "$dir/test-changes.json" 2>/dev/null)
 [ -n "$tlist" ] && prompt="$prompt The diff modifies, renames or deletes existing test files ($tlist; removed line counts in $dir/test-changes.json). Return one test_changes entry per file: justified with the acceptance id that requires the change, or weakened with a major finding."
 ex=$(jq -r '.exercise // empty | ([.commands[]? | "\(.name): `\(.run)`"] | join("; ")) + (if .notes then " (\(.notes))" else "" end)' "$(main_file .jks/checks.json)" 2>/dev/null)
 [ -n "$ex" ] && prompt="$prompt To exercise the product you may run: $ex."
-eids=$(jq -r '[.acceptance[] | select(.exercise == true) | .id] | join(", ")' "$dir/task.json")
+eids=$(jq -r '[.acceptance[] | select(.exercise == true) | .id] | join(", ")' "$JKS_TASK_FILE")
 [ -n "$eids" ] && prompt="$prompt Criteria $eids must be exercised: a pass needs evidence_level exercised, from running the product and observing the result."
 adapter_run reviewer "$model" "$prompt" \
   "$dir/review.raw.json" "$JKS_PLUGIN_ROOT/schemas/review.schema.json" || exit 1
@@ -55,7 +57,7 @@ jq -r --argjson tc "$(cat "$dir/test-changes.json" 2>/dev/null || echo '[]')" '
 [ -s "$dir/test-changes.missing" ] || rm -f "$dir/test-changes.missing"
 
 # The verdict is computed here, not taken from the model.
-jq -er --slurpfile t "$dir/task.json" --arg tbad "$([ -s "$dir/test-changes.feedback.md" ] && echo 1)" \
+jq -er --slurpfile t "$JKS_TASK_FILE" --arg tbad "$([ -s "$dir/test-changes.feedback.md" ] && echo 1)" \
    --arg tmiss "$([ -s "$dir/test-changes.missing" ] && echo 1)" "
   ([.acceptance[].acceptance_id] | sort) as \$got | ([\$t[0].acceptance[].id] | sort) as \$want
   | [\$t[0].acceptance[] | select(.exercise == true) | .id] as \$ex
