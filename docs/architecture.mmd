@@ -1,28 +1,33 @@
 flowchart LR
   you([你])
-  subgraph app[Herdr App]
+  subgraph app[Herdr App 選用]
     orch[協調者<br/>對話開票]
     panel[控制中心面板<br/>總覽 / 待辦 / 歷史 / 回顧]
     tabs[工單分頁<br/>每張票一個]
   end
   cli[jstack CLI]
   db[(SQLite 狀態庫<br/>票 / 執行 / 事件 / 提問)]
-  kb[(kb<br/>git + markdown)]
-  subgraph run[每張票的 worktree]
+  subgraph main[主 checkout]
+    cfg[.team/checks.json<br/>.team/settings/<br/>角色定義與 hook]
+  end
+  subgraph run[每張票的 worktree 分支 team/票號]
     worker[工作者]
     gate[腳本關卡]
     reviewer[審查者]
+    verdict[判定腳本]
   end
   harness{{Claude Code / Codex / agy}}
   you --> orch
   you --> panel
+  you -->|直接下指令| cli
   orch -->|jstack new / queue| cli
   panel -->|按鈕 = jstack 指令| cli
   cli <--> db
   cli -->|jstack tick| tabs
-  tabs --> worker --> gate --> reviewer
+  tabs --> worker --> gate --> reviewer --> verdict
+  cfg -->|權限與檢查<br/>票改不到| run
   worker -.-> harness
   reviewer -.-> harness
-  kb -->|相關筆記| worker
-  reviewer -->|判定與花費| db
+  verdict -->|判定 證據等級 花費| db
   db -->|每 3 秒| panel
+  you -->|git merge| main
