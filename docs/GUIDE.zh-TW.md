@@ -348,7 +348,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 ## 目前的限制
 
 - **各 harness 的驗證程度不同**。Claude Code 與 Codex 用真實模型跑完過整張票，含退回重做。agy 的工作者跑通了，審查者的結構化輸出還沒有完整跑通一次。
-- **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。
+- **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。 主 checkout 的 `checks.json`、設定與票只擋得住分支上與 worktree 內的修改；工作者查得到主 checkout 的路徑，刻意去改並不會被擋。
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
 - **agy 的 `unattended` 模式是選用的**：帶上 `--dangerously-skip-permissions --sandbox`，所有工具呼叫自動核准，hook 的拒絕清單照常生效。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。

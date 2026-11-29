@@ -2,7 +2,7 @@
   "commands": [
     {
       "name": "syntax",
-      "run": "for f in herdr-plugin/jks/bin/jks herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
+      "run": "for f in herdr-plugin/jks/bin/jks herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh project-template/.agents/plugins/jks/bin/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
     },
     {
       "name": "json",
@@ -23,13 +23,13 @@
     "commands": [
       {
         "name": "cli",
-        "run": "bash tests/try-jks.sh [--home DIR] <jks arguments>"
+        "run": "bash tests/try-jks.sh \"$@\""
       },
       {
         "name": "pipeline",
-        "run": "python3 -m unittest tests.<module>[.<TestClass>[.<test_method>]]"
+        "run": "python3 -m unittest \"$@\""
       }
     ],
-    "notes": "The product is the jks command. tests/try-jks.sh runs this checkout's CLI against a throwaway state directory and prints it as JKS_HOME=...; pass --home DIR with that directory to reuse the same state across calls. The unittest modules under tests/ drive the CLI and the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository. Run commands from the worktree root, one command per call, without cd, pipes or environment prefixes."
+    "notes": "The product is the jks command. Run everything through bash .agents/plugins/jks/bin/run.sh <name> [arguments]. cli runs this checkout's CLI against a throwaway state directory and prints it as JKS_HOME=...; pass --home DIR first to reuse the same state across calls, for example run.sh cli --home DIR show T-1. pipeline takes unittest targets such as tests.test_gates.Protected; the modules under tests/ drive the CLI and the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository."
   }
 }
