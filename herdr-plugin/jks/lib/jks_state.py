@@ -9,7 +9,7 @@ import time
 
 from jks_paths import ticket_file
 
-HOME =os.environ.get("JKS_HOME") or os.path.expanduser("~/.local/share/jks")
+HOME = os.environ.get("JKS_HOME") or os.path.expanduser("~/.local/share/jks")
 DB = os.path.join(HOME, "state.db")
 MAX_ACTIVE = int(os.environ.get("JKS_MAX_ACTIVE", "3"))
 
