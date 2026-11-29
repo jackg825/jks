@@ -118,7 +118,7 @@ def expire(db):
         t = db.execute("SELECT * FROM tasks WHERE project=? AND task=? AND status='running'",
                        (r["project"], r["task"])).fetchone()
         if t and not has_active_run(db, t):
-            q = (f"run {r['id']} was interrupted (its lease ran out). Run 'team retry {ref_of(t)}' to continue: "
+            q = (f"run {r['id']} was interrupted (its lease ran out). Run 'jstack retry {ref_of(t)}' to continue: "
                  "the worker picks up from the work on the branch.")
             db.execute("INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
                        (now(), t["project"], t["task"], q))
@@ -373,7 +373,7 @@ def not_ready(t):
     if spec.get("acceptance") and paths:
         return None
     return (f"{ref_of(t)} is not ready: {path} needs at least one acceptance entry and one scope.paths "
-            f"entry. Complete it, or ask the orchestrator (team orch), then run 'team queue {ref_of(t)}'.")
+            f"entry. Complete it, or ask the orchestrator (jstack orch), then run 'jstack queue {ref_of(t)}'.")
 
 
 def set_status(db, t, status, detail=None):
@@ -669,7 +669,7 @@ def cmd_task_show(db, a):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="team state")
+    p = argparse.ArgumentParser(prog="jstack state")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     run = sub.add_parser("run").add_subparsers(dest="run_cmd", required=True)

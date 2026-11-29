@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 626" width="1160" height="626" role="img" aria-label="jstack 架構：你在 Herdr App 透過協調者與控制中心面板下指令，team CLI 讀寫 SQLite 狀態庫並為每張票開分頁，票在自己的 worktree 裡依序經過工作者、腳本關卡、審查者。">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 626" width="1160" height="626" role="img" aria-label="jstack 架構：你在 Herdr App 透過協調者與控制中心面板下指令，jstack CLI 讀寫 SQLite 狀態庫並為每張票開分頁，票在自己的 worktree 裡依序經過工作者、腳本關卡、審查者。">
   <style>
     svg {
       --bg: #f7f8fb; --frame: #e3e7ee; --group: #eef1f6; --group-line: #d3d9e3;
@@ -80,7 +80,7 @@
   <text class="s" x="195" y="456">每張票一個，核准後自動關閉</text>
 
   <rect class="card" x="580" y="148" width="170" height="76" rx="10"/>
-  <text class="t m" x="600" y="181" style="font-size:15px">team CLI</text>
+  <text class="t m" x="600" y="181" style="font-size:15px">jstack CLI</text>
   <text class="s" x="600" y="204">唯一的操作入口</text>
 
   <rect class="store" x="880" y="130" width="240" height="112" rx="10"/>
@@ -110,11 +110,11 @@
   <text class="t" x="350" y="565">kb</text>
   <text class="s" x="350" y="584">git + markdown 筆記</text>
 
-  <text class="l" x="428" y="136">按鈕 = <tspan class="m">team</tspan> 指令</text>
-  <text class="l m" x="428" y="266">team new / queue</text>
+  <text class="l" x="428" y="136">按鈕 = <tspan class="m">jstack</tspan> 指令</text>
+  <text class="l m" x="428" y="266">jstack new / queue</text>
   <text class="l" x="815" y="177" text-anchor="middle">讀寫</text>
   <text class="l ts" x="700" y="101" text-anchor="middle">每 3 秒讀取狀態</text>
-  <text class="l m" x="540" y="321" text-anchor="middle">team tick</text>
+  <text class="l m" x="540" y="321" text-anchor="middle">jstack tick</text>
   <text class="l ts" x="1025" y="306">判定與花費</text>
   <text class="l" x="675" y="526">呼叫模型</text>
   <text class="l" x="1025" y="526">呼叫模型</text>

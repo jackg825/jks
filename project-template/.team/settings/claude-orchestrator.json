@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "Bash(jstack:*)",
       "Bash(team:*)",
       "Bash(git status:*)",
       "Bash(git log:*)",

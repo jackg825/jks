@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "command(jstack)",
       "command(team)",
       "command(herdr)",
       "write_file(.team/)"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# team new "<title>" [--repo DIR] [--queue] [--priority N]    Writes .team/tasks/T-<n>/task.json and registers a draft ticket.
+# jstack new "<title>" [--repo DIR] [--queue] [--priority N]    Writes .team/tasks/T-<n>/task.json and registers a draft ticket.
 set -euo pipefail
-usage='usage: team new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]'
+usage='usage: jstack new "<title>" [--repo DIR] [--queue] [--priority 1|2|3]'
 title="" repo="" queue=0 prio=2
 while [ $# -gt 0 ]; do
   case $1 in
