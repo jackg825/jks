@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git blame:*)",
+      "Bash(python3 -m unittest:*)",
+      "Bash(python3 tests/test_gates.py:*)",
+      "Bash(python3 tests/test_kb.py:*)",
+      "Bash(/bin/bash -n:*)",
+      "Bash(bash -n:*)",
+      "Bash(bash tests/try-jstack.sh:*)",
+      "Bash(jq:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(sudo:*)",
+      "Bash(herdr:*)",
+      "Bash(herdr-app:*)",
+      "Bash(jstack:*)",
+      "Bash(gh pr:*)"
+    ]
+  }
+}

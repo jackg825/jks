@@ -4,8 +4,8 @@ import os
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEMPLATE = os.path.join(ROOT, "project-template", ".team", "settings")
-OWN = os.path.join(ROOT, ".team", "settings")
+TEMPLATE = os.path.join(ROOT, "project-template", ".jstack", "settings")
+OWN = os.path.join(ROOT, ".jstack", "settings")
 
 
 def load(path):

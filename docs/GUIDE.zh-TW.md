@@ -17,14 +17,14 @@ jstack tick
 ```
 
 ```bash
-git merge team/T-1
+git merge jstack/T-1
 ```
 
 ```bash
 jstack close T-1
 ```
 
-`jstack new` 之後要先在 `.team/tasks/T-1/task.json` 補上驗收條件與範圍，才能 `queue`。
+`jstack new` 之後要先在 `.jstack/tasks/T-1/task.json` 補上驗收條件與範圍，才能 `queue`。
 
 ## 機制
 
@@ -48,7 +48,7 @@ jstack close T-1
 
 ![流程](pipeline.svg)
 
-1. `jstack start` 為這張票開一個 git worktree 與分支 `team/<票號>`。
+1. `jstack start` 為這張票開一個 git worktree 與分支 `jstack/<票號>`。
 2. 工作者實作並 commit，寫 `impl-notes.md`。
 3. 腳本關卡檢查。任何一項沒過，直接把失敗輸出交回工作者，進入下一輪，不花審查者的錢。
 4. 關卡通過後，審查者拿到票、diff，以及允許用來操作產品的指令。
@@ -59,8 +59,8 @@ jstack close T-1
 
 | 層 | 什麼時候生效 | 擋什麼 | 設定在哪裡 |
 |---|---|---|---|
-| 權限 | 模型每次要執行指令時 | 不在允許清單的指令；`git push`、`git reset --hard`、`gh pr merge`、部署、`sudo`；工作者與審查者執行 `jstack` | `.team/settings/`、`.agents/plugins/agent-team/hooks/` |
-| 腳本關卡 | 每輪工作者做完之後 | 見下一節 | `.team/checks.json`、票的 `scope.paths` |
+| 權限 | 模型每次要執行指令時 | 不在允許清單的指令；`git push`、`git reset --hard`、`gh pr merge`、部署、`sudo`；工作者與審查者執行 `jstack` | `.jstack/settings/`、`.agents/plugins/jstack/hooks/` |
+| 腳本關卡 | 每輪工作者做完之後 | 見下一節 | `.jstack/checks.json`、票的 `scope.paths` |
 | 審查判定 | 關卡通過之後 | 見「判定規則」 | 票的 `acceptance` |
 
 設定檔與角色提示都從主 checkout 讀取，不從票的 worktree 讀，所以工作者改不到正在生效的那一份。
@@ -69,7 +69,7 @@ jstack close T-1
 
 - 沒有寫實作筆記，或有未提交的變更
 - 改到 `scope.paths` 之外的檔案
-- 改到定義或放行檢查的檔案：`.team/checks.json`、`.team/settings/`、`.agents/plugins/agent-team/` 底下任何檔案
+- 改到定義或放行檢查的檔案：`.jstack/checks.json`、`.jstack/settings/`、`.agents/plugins/jstack/` 底下任何檔案
 - 新增的內容看起來像金鑰或權杖
 - `checks.json` 的 `commands` 裡任何一個指令失敗
 
@@ -118,9 +118,9 @@ jstack close T-1
 
 | 東西 | 位置 |
 |---|---|
-| 票、執行紀錄、事件、提問、花費 | `$TEAM_HOME/state.db`（預設 `~/.local/share/agent-team`） |
-| 每張票的程式碼 | `$TEAM_HOME/worktrees/<專案>/<票號>`，分支 `team/<票號>` |
-| 每張票的檔案（票、筆記、審查結果、`run.log`） | `.team/tasks/<票號>/` |
+| 票、執行紀錄、事件、提問、花費 | `$JSTACK_HOME/state.db`（預設 `~/.local/share/jstack`） |
+| 每張票的程式碼 | `$JSTACK_HOME/worktrees/<專案>/<票號>`，分支 `jstack/<票號>` |
+| 每張票的檔案（票、筆記、審查結果、`run.log`） | `.jstack/tasks/<票號>/` |
 
 ![架構](architecture.svg)
 
@@ -131,28 +131,28 @@ jstack close T-1
 **1. 把 `jstack` 放進 PATH，設定預設模型**
 
 ```bash
-export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/agent-team/bin:$PATH"
+export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/jstack/bin:$PATH"
 ```
 
 ```bash
-export TEAM_HARNESS=claude TEAM_WORKER_MODEL=claude-opus-5-5 TEAM_REVIEWER_MODEL=claude-opus-5-5 TEAM_WORKER_EFFORT=medium TEAM_REVIEWER_EFFORT=medium
+export JSTACK_HARNESS=claude JSTACK_WORKER_MODEL=claude-opus-5-5 JSTACK_REVIEWER_MODEL=claude-opus-5-5 JSTACK_WORKER_EFFORT=medium JSTACK_REVIEWER_EFFORT=medium
 ```
 
-沒設 `TEAM_HARNESS` 時預設是 `agy`。舊指令名稱 `team` 仍可使用。
+沒設 `JSTACK_HARNESS` 時預設是 `agy`。
 
 **2. 讓專案可以跑票**
 
 ```bash
-cp -R ~/Workspace/GitHub/jstack/project-template/.team ~/Workspace/GitHub/jstack/project-template/.agents /path/to/project/
+cp -R ~/Workspace/GitHub/jstack/project-template/.jstack ~/Workspace/GitHub/jstack/project-template/.agents /path/to/project/
 ```
 
 然後改三處：
 
 | 檔案 | 放什麼 |
 |---|---|
-| `.team/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
-| `.team/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
-| `.team/settings/` | 各角色允許與禁止的指令。專案的測試、建置指令要加進工作者與審查者的允許清單 |
+| `.jstack/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
+| `.jstack/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
+| `.jstack/settings/` | 各角色允許與禁止的指令。專案的測試、建置指令要加進工作者與審查者的允許清單 |
 
 **3. 裝控制中心面板（選用）**
 
@@ -161,7 +161,7 @@ cp -R ~/Workspace/GitHub/jstack/project-template/.team ~/Workspace/GitHub/jstack
 ```
 
 ```bash
-herdr-app do layout.switch --name team
+herdr-app do layout.switch --name jstack
 ```
 
 `Ctrl-Shift-L` 切回 Herdr 原本的版面。
@@ -176,7 +176,7 @@ herdr-app do layout.switch --name team
 - **跟協調者說**：`jstack orch` 啟動，用中文描述，它會開票並補上驗收條件。
 - **面板上方的輸入框**：打標題按 Enter。
 
-草稿要補兩樣東西才能排入，檔案在 `.team/tasks/<票號>/task.json`：
+草稿要補兩樣東西才能排入，檔案在 `.jstack/tasks/<票號>/task.json`：
 
 ```json
 {
@@ -200,7 +200,7 @@ herdr-app do layout.switch --name team
 - `jstack tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑。
 - `jstack board`：現在在跑的、等你的。
 - `jstack show <票>`：狀態、每輪結果、最近事件。
-- 完整輸出在 `.team/tasks/<票號>/run.log`。
+- 完整輸出在 `.jstack/tasks/<票號>/run.log`。
 
 ### 處理「待你」
 
@@ -213,26 +213,26 @@ herdr-app do layout.switch --name team
 | 審查者漏交代測試變更，或證據等級不足 | `jstack review <票>` |
 | 工作者回報 `BLOCKED`，你已在 worktree 動手解決並 commit | `jstack review <票>`。跳過工作者，直接跑腳本關卡與審查者 |
 | 想給方向後重跑 | `jstack retry <票> "指示"`。工作者會從分支上既有的工作繼續 |
-| 工作者缺某個指令的權限 | 自己在 `.team/settings/` 加上，再 `jstack retry` |
+| 工作者缺某個指令的權限 | 自己在 `.jstack/settings/` 加上，再 `jstack retry` |
 | 不做了 | `jstack cancel <票>` |
 
 ### 核准之後
 
-`review` 表示程式在分支 `team/<票號>` 上，還沒進主線。合併由你手動做：
+`review` 表示程式在分支 `jstack/<票號>` 上，還沒進主線。合併由你手動做：
 
 ```bash
-git diff main...team/T-1
+git diff main...jstack/T-1
 ```
 
 ```bash
-git merge team/T-1
+git merge jstack/T-1
 ```
 
 ```bash
 jstack close T-1
 ```
 
-合併前值得看的三樣東西，都在 `.team/tasks/<票號>/`：
+合併前值得看的三樣東西，都在 `.jstack/tasks/<票號>/`：
 
 - `review.json` 的 `not_checked`：審查者自己說沒檢查的部分。
 - `unproven.md`：沒有實際驗證的重大發現（有才會出現）。
@@ -248,10 +248,10 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 
 | 問題的性質 | 放哪裡 | 效果 |
 |---|---|---|
-| 機器能判斷對錯（格式、禁用的 API、型別、測試） | `.team/checks.json` 的 `commands` | 每輪必過，不過就不送審 |
-| 不該執行的指令 | `.team/settings/` 的 deny，或 hook | 當下就被擋 |
+| 機器能判斷對錯（格式、禁用的 API、型別、測試） | `.jstack/checks.json` 的 `commands` | 每輪必過，不過就不送審 |
+| 不該執行的指令 | `.jstack/settings/` 的 deny，或 hook | 當下就被擋 |
 | 不該碰的檔案 | 票的 `scope.paths` | 關卡擋 |
-| 機器判斷不了，但模型讀程式碼也看不出來（你的意圖、限制、理由） | `.team/project.md` | 每次都會讀到，所以要短 |
+| 機器判斷不了，但模型讀程式碼也看不出來（你的意圖、限制、理由） | `.jstack/project.md` | 每次都會讀到，所以要短 |
 | 只跟這張票有關 | 票的驗收條件或 `jstack note` | 只影響這張票 |
 
 回顧頁的「重複出現的失敗」就是找候選的地方。換了模型之後，值得把 `project.md` 裡針對模型弱點寫的規則拿掉試跑一次，不再需要的就刪。
@@ -286,12 +286,12 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 
 | 變數 | 作用 | 預設 |
 |---|---|---|
-| `TEAM_HARNESS` | 預設的 harness | `agy` |
-| `TEAM_WORKER_MODEL`、`TEAM_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
-| `TEAM_WORKER_EFFORT`、`TEAM_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
-| `TEAM_MAX_COST_USD` | 預設花費上限 | 無 |
-| `TEAM_HOME` | 狀態與 worktree 的位置 | `~/.local/share/agent-team` |
-| `TEAM_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
+| `JSTACK_HARNESS` | 預設的 harness | `agy` |
+| `JSTACK_WORKER_MODEL`、`JSTACK_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
+| `JSTACK_WORKER_EFFORT`、`JSTACK_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
+| `JSTACK_MAX_COST_USD` | 預設花費上限 | 無 |
+| `JSTACK_HOME` | 狀態與 worktree 的位置 | `~/.local/share/jstack` |
+| `JSTACK_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 
 ## 指令速查
 
@@ -318,12 +318,12 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 
 ## 用 jstack 開發 jstack
 
-這個 repo 自己也是一個可以跑票的專案：`.team/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
+這個 repo 自己也是一個可以跑票的專案：`.jstack/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
 
 - 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
-- 工作者與審查者不能直接執行 `jstack`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-team.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
+- 工作者與審查者不能直接執行 `jstack`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jstack.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
-- 票改不到 `.team/checks.json`、`.team/settings/` 與 `project-template/.agents/`，這些要你自己改。
+- 票改不到 `.jstack/checks.json`、`.jstack/settings/` 與 `project-template/.agents/`，這些要你自己改。
 
 ## 目前的限制
 

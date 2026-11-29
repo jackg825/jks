@@ -13,13 +13,13 @@ import overview  # noqa: E402
 from overview_data import Store  # noqa: E402
 
 OLD = "check the parser first"
-MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "team-centre", "main.js")
+MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jstack-centre", "main.js")
 
 
 class NoteEditing(Base):
     def ticket(self):
         p = self.project()
-        sh([sys.executable, os.path.join(PLUGIN, "lib", "team_state.py"), "task", "add", "--project", "proj",
+        sh([sys.executable, os.path.join(PLUGIN, "lib", "jstack_state.py"), "task", "add", "--project", "proj",
             "--task", "T-1", "--repo-dir", p.repo], p.repo, p.env)
         p.jstack("note", "T-1", OLD)
         return p
