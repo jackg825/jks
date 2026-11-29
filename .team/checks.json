@@ -14,14 +14,22 @@
     }
   ],
   "tests": {
-    "paths": ["tests/test_"],
+    "paths": [
+      "tests/test_"
+    ],
     "run": "python3 -m unittest {files}"
   },
   "exercise": {
     "commands": [
-      {"name": "cli", "run": "bash tests/try-team.sh <jstack arguments>"},
-      {"name": "pipeline", "run": "python3 tests/test_gates.py <TestClass>[.<test_method>]"}
+      {
+        "name": "cli",
+        "run": "bash tests/try-team.sh [--home DIR] <jstack arguments>"
+      },
+      {
+        "name": "pipeline",
+        "run": "python3 -m unittest tests.<module>[.<TestClass>[.<test_method>]]"
+      }
     ],
-    "notes": "The product is the jstack command. tests/try-team.sh runs this checkout's CLI against a throwaway state directory and prints it as TEAM_HOME=...; set TRY_TEAM_HOME to reuse one across calls. tests/test_gates.py drives the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository."
+    "notes": "The product is the jstack command. tests/try-team.sh runs this checkout's CLI against a throwaway state directory and prints it as TEAM_HOME=...; pass --home DIR with that directory to reuse the same state across calls. The unittest modules under tests/ drive the CLI and the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository. Run commands from the worktree root, one command per call, without cd, pipes or environment prefixes."
   }
 }
