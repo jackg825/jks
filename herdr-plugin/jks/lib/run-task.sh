@@ -16,6 +16,17 @@ models=$(role_var worker MODELS | tr -d ' ')
 if [ -n "$models" ]; then wmodel=${models%%,*}; else wmodel=$(need_model worker) || exit 2; fi
 need_model reviewer >/dev/null || exit 2
 check_mode worker && check_mode reviewer || exit 2
+cfeat=$(st feature contract "$project/$task" | jq -r '.feature // empty') || exit 2
+chash=""
+put_contract() {  # the feature's contract snapshot, copied read-only into the ticket folder; a changed copy is replaced
+  [ -n "$cfeat" ] || return 0
+  local c
+  c=$(st feature contract "$project/$task") || return 1
+  chash=$(jq -r .hash <<<"$c")
+  chmod -R u+w "$dir/contract" 2>/dev/null; rm -rf "$dir/contract"
+  mkdir -p "$dir/contract" && cp -R "$(jq -r .dir <<<"$c")/." "$dir/contract/" &&
+    find "$dir/contract" -type f -exec chmod a-w {} +
+}
 max=$(jq -r '.limits.max_rounds // 3' "$JKS_TASK_FILE")
 cap=$(jq -r '.limits.max_cost_usd // empty' "$JKS_TASK_FILE")
 cap=${cap:-${JKS_MAX_COST_USD:-}}
@@ -131,11 +142,13 @@ while [ "$round" -le "$max" ]; do
   fi
   [ "$JKS_TASK_FILE" -ef "$dir/task.json" ] || cp "$JKS_TASK_FILE" "$dir/task.json"
   sync_copies "$PWD"
+  put_contract || human "cannot copy the contract of $cfeat into $dir/contract"
   [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
   msg="Task $task, round $round of $max. Read $dir/task.json."
   [ "$layout" = outside ] && msg="$msg $(outside_hint "$task")"
   [ -s "$dir/kb.md" ] && msg="$msg $dir/kb.md has notes from earlier work; verify them before relying on them."
   [ -s "$dir/design.md" ] && msg="$msg Follow $dir/design.md."
+  [ -n "$cfeat" ] && msg="$msg $dir/contract/ holds the contract of feature $cfeat (hash ${chash:0:12}), the interface agreement this ticket shares with tickets in other repositories: your work must conform to it. It is a read-only copy; do not edit, move or delete it."
   [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
   [ -n "$hnote" ] && msg="$msg Read $dir/human-note.md first: it is guidance from the human and overrides earlier assumptions."
   [ "$round" -gt 1 ] && msg="$msg The last round was rejected: $dir/feedback.md says why. Fix every item in it."
@@ -221,6 +234,7 @@ while [ "$round" -le "$max" ]; do
         st event --project "$project" --task "$task" --type lesson --detail "$lesson" --evidence "$PWD/$dir/learned.md"
       done
       ok="approved in round $round"
+      [ -n "$cfeat" ] && { st feature approved "$project/$task" --hash "$chash"; ok="$ok against the $cfeat contract ${chash:0:12}"; }
       nun=$(grep -c '^- \[' "$dir/unproven.md" 2>/dev/null)
       [ "${nun:-0}" -gt 0 ] && ok="$ok with $nun unproven findings, see $dir/unproven.md"
       st event --project "$project" --task "$task" --type done --detail "$ok" \

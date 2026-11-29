@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
+import tempfile
 import time
 
 from jks_paths import ticket_file
@@ -38,6 +41,10 @@ CREATE TABLE IF NOT EXISTS tasks (
   repo_dir TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, seen_at INTEGER,
   UNIQUE(project, task)
 );
+CREATE TABLE IF NOT EXISTS features (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', closed INTEGER NOT NULL DEFAULT 0,
+  hash TEXT, sources TEXT, snapshot_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
 """
 STATUSES = ("draft", "queued", "running", "needs_you", "review", "done", "cancelled")
 TRANSITIONS = {
@@ -55,7 +62,7 @@ MIGRATE = {
     "tasks": (("title", "TEXT NOT NULL DEFAULT ''"), ("status", "TEXT NOT NULL DEFAULT 'draft'"),
               ("priority", "INTEGER NOT NULL DEFAULT 2"), ("repo_dir", "TEXT"), ("note", "TEXT"),
               ("created_at", "INTEGER NOT NULL DEFAULT 0"), ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
-              ("seen_at", "INTEGER"), ("resume_at", "TEXT")),
+              ("seen_at", "INTEGER"), ("resume_at", "TEXT"), ("feature", "TEXT"), ("approved_hash", "TEXT")),
 }
 
 
@@ -483,6 +490,10 @@ def check_transition(db, t, status):
         return f"{ref_of(t)}: cannot go from {cur} to {status}"
     if cur == "running" and has_active_run(db, t):
         return f"{ref_of(t)} is running; wait for it to finish"
+    if status == "queued":
+        err = no_snapshot(db, t)
+        if err:
+            return err
     if status == "queued" and cur == "draft":
         return not_ready(t)
     return None
@@ -752,6 +763,287 @@ def cmd_task_show(db, a):
     return 0
 
 
+FEATURE_ID = re.compile(r"^F-([0-9]+)$")
+
+
+def feature_name(f):
+    return f"F-{f['id']}"
+
+
+def contract_dir(f):
+    return os.path.join(HOME, "features", feature_name(f), "contract")
+
+
+def contract_files(root):
+    out = []
+    for d, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in files:
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                out.append(os.path.relpath(p, root).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def contract_hash(root):
+    """sha256 over each file's relative path and contents, in path order; nothing else counts."""
+    h = hashlib.sha256()
+    for rel in contract_files(root):
+        with open(os.path.join(root, *rel.split("/")), "rb") as f:
+            data = f.read()
+        name = rel.encode()
+        for part in (name, data):
+            h.update(len(part).to_bytes(8, "big"))
+            h.update(part)
+    return h.hexdigest()
+
+
+def find_feature(db, name):
+    m = FEATURE_ID.match(name or "")
+    f = m and db.execute("SELECT * FROM features WHERE id=?", (int(m.group(1)),)).fetchone()
+    if not f:
+        print(f"no feature {name}" + ("" if m else ": feature ids look like F-1"), file=sys.stderr)
+    return f
+
+
+def feature_members(db, f):
+    return db.execute("SELECT * FROM tasks WHERE feature=? ORDER BY project, task", (feature_name(f),)).fetchall()
+
+
+def member_state(f, t):
+    """approved, stale (approved against an older contract) or the ticket status."""
+    if t["status"] in ("review", "done") and t["approved_hash"]:
+        return "approved" if t["approved_hash"] == f["hash"] else "stale"
+    return t["status"]
+
+
+def feature_status(f, members):
+    if f["closed"]:
+        return "done"
+    if not members or not f["hash"]:
+        return "draft"
+    if any(t["status"] == "needs_you" for t in members):
+        return "needs_you"
+    if all(member_state(f, t) == "approved" for t in members):
+        return "ready"
+    return "building"
+
+
+def snapshot_hint(f):
+    return f"jks feature snapshot {feature_name(f)} <file or directory>..."
+
+
+def no_snapshot(db, t):
+    if not t["feature"]:
+        return None
+    f = db.execute("SELECT * FROM features WHERE id=?", (int(t["feature"][2:]),)).fetchone()
+    if f and f["hash"]:
+        return None
+    return (f"{ref_of(t)} belongs to feature {t['feature']}, which has no contract snapshot yet; "
+            f"take one first: {snapshot_hint(f) if f else 'jks feature snapshot ' + t['feature'] + ' <file or directory>...'}")
+
+
+def cmd_feature_new(db, a):
+    if not a.title.strip():
+        print("the title is empty", file=sys.stderr)
+        return 2
+    cur = db.execute("INSERT INTO features(title, created_at, updated_at) VALUES (?,?,?)",
+                     (a.title.strip(), now(), now()))
+    print(f"F-{cur.lastrowid}")
+    return 0
+
+
+def cmd_feature_add(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    f = find_feature(db, a.feature)
+    t = f and find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    name = feature_name(f)
+    err = None
+    if f["closed"]:
+        err = f"{name} is closed; open a new feature with 'jks feature new'"
+    elif t["feature"] and t["feature"] != name:
+        err = f"{ref_of(t)} already belongs to feature {t['feature']}; a ticket belongs to at most one feature"
+    if err:
+        db.execute("ROLLBACK")
+        print(err, file=sys.stderr)
+        return 3
+    if t["feature"] != name:
+        db.execute("UPDATE tasks SET feature=?, approved_hash=NULL, updated_at=? WHERE id=?", (name, now(), t["id"]))
+        db.execute("UPDATE features SET updated_at=? WHERE id=?", (now(), f["id"]))
+        add_event(db, t["project"], t["task"], "feature", f"added to {name}")
+    db.execute("COMMIT")
+    print(f"{ref_of(t)} in {name}")
+    if not f["hash"]:
+        print(f"{name} has no contract snapshot yet; its tickets cannot be queued until you take one: {snapshot_hint(f)}")
+    return 0
+
+
+def cmd_feature_snapshot(db, a):
+    f = find_feature(db, a.feature)
+    if not f:
+        return 2
+    name = feature_name(f)
+    if f["closed"]:
+        print(f"{name} is closed", file=sys.stderr)
+        return 3
+    srcs, seen = [], {}
+    for p in a.paths:
+        src = os.path.abspath(p)
+        if not os.path.exists(src):
+            print(f"{p}: no such file or directory", file=sys.stderr)
+            return 2
+        base = os.path.basename(src.rstrip(os.sep)) or src
+        if base in seen:
+            print(f"{p} and {seen[base]} would both be stored as {base} in the contract", file=sys.stderr)
+            return 2
+        seen[base] = p
+        srcs.append((src, base))
+    dest = contract_dir(f)
+    parent = os.path.dirname(dest)
+    os.makedirs(parent, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="contract.", dir=parent)
+    try:
+        for src, base in srcs:
+            if os.path.isdir(src):
+                shutil.copytree(src, os.path.join(tmp, base))
+            else:
+                shutil.copyfile(src, os.path.join(tmp, base))
+        files = contract_files(tmp)
+        if not files:
+            print("no files to snapshot", file=sys.stderr)
+            return 2
+        digest = contract_hash(tmp)
+        old = dest + ".old"
+        shutil.rmtree(old, ignore_errors=True)
+        if os.path.exists(dest):
+            os.rename(dest, old)
+        os.rename(tmp, dest)
+        shutil.rmtree(old, ignore_errors=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("UPDATE features SET hash=?, sources=?, snapshot_at=?, updated_at=? WHERE id=?",
+               (digest, json.dumps([s for s, _ in srcs]), now(), now(), f["id"]))
+    members = feature_members(db, f)
+    unchanged = digest == f["hash"]
+    if not unchanged:
+        for t in members:
+            add_event(db, t["project"], t["task"], "contract", f"{name} snapshot {digest[:12]}")
+    db.execute("COMMIT")
+    f = db.execute("SELECT * FROM features WHERE id=?", (f["id"],)).fetchone()
+    print(f"{name} contract {digest}" + (" (unchanged)" if unchanged else ""))
+    for rel in files:
+        print(f"  {rel}")
+    stale = [ref_of(t) for t in members if member_state(f, t) == "stale"]
+    if stale:
+        print(f"approved against an older contract, now stale: {', '.join(stale)}; "
+              f"re-review each with 'jks review <ref>'")
+    return 0
+
+
+def feature_json(db, f):
+    members = feature_members(db, f)
+    return {"id": feature_name(f), "title": f["title"], "status": feature_status(f, members), "hash": f["hash"],
+            "snapshot_at": f["snapshot_at"], "sources": json.loads(f["sources"]) if f["sources"] else [],
+            "contract_dir": contract_dir(f) if f["hash"] else None,
+            "files": contract_files(contract_dir(f)) if f["hash"] else [],
+            "members": [{"ref": ref_of(t), "status": t["status"], "state": member_state(f, t),
+                         "approved_hash": t["approved_hash"]} for t in members]}
+
+
+def cmd_feature_show(db, a):
+    f = find_feature(db, a.feature)
+    if not f:
+        return 2
+    d = feature_json(db, f)
+    if a.json:
+        print(json.dumps(d))
+        return 0
+    print(f"{d['id']}  {d['status']}  {d['title']}")
+    if d["hash"]:
+        print(f"  contract {d['hash']}  taken {ts(d['snapshot_at'])}  in {d['contract_dir']}")
+        for rel in d["files"]:
+            print(f"    {rel}")
+    else:
+        print(f"  no contract snapshot: {snapshot_hint(f)}")
+    print(f"MEMBERS ({len(d['members'])})")
+    for m in d["members"]:
+        if m["state"] == "approved":
+            note = f"approved against {m['approved_hash'][:12]}"
+        elif m["state"] == "stale":
+            note = f"STALE: approved against {m['approved_hash'][:12]}, contract is now {d['hash'][:12]}; jks review {m['ref']}"
+        else:
+            note = ""
+        print(f"  {m['ref']:<28} {m['status']:<9} {note}".rstrip())
+    if not d["members"]:
+        print(f"  none: jks feature add {d['id']} <project>/<task>")
+    return 0
+
+
+def cmd_feature_list(db, a):
+    rows = db.execute("SELECT * FROM features ORDER BY id").fetchall()
+    out = [feature_json(db, f) for f in rows]
+    if a.json:
+        print(json.dumps(out))
+        return 0
+    for d in out:
+        print(f"  {d['id']:<6} {d['status']:<9} {(d['hash'] or '-')[:12]:<12} {len(d['members'])} tickets  {d['title']}")
+    if not out:
+        print("  no features")
+    return 0
+
+
+def cmd_feature_close(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    f = find_feature(db, a.feature)
+    if not f:
+        db.execute("ROLLBACK")
+        return 2
+    status = feature_status(f, feature_members(db, f))
+    if status != "ready":
+        db.execute("ROLLBACK")
+        print(f"{feature_name(f)} is {status}, not ready: every member ticket must be approved against the "
+              f"current contract (jks feature show {feature_name(f)})", file=sys.stderr)
+        return 3
+    db.execute("UPDATE features SET closed=1, updated_at=? WHERE id=?", (now(), f["id"]))
+    db.execute("COMMIT")
+    print(f"{feature_name(f)} done")
+    return 0
+
+
+def cmd_feature_contract(db, a):
+    """The contract a ticket's run is held to, as JSON; {} when the ticket is in no feature."""
+    project, _, task = a.ref.partition("/")
+    t = db.execute("SELECT * FROM tasks WHERE project=? AND task=?", (project, task)).fetchone()
+    if not t or not t["feature"]:
+        print("{}")
+        return 0
+    err = no_snapshot(db, t)
+    if err:
+        print(err, file=sys.stderr)
+        return 3
+    f = db.execute("SELECT * FROM features WHERE id=?", (int(t["feature"][2:]),)).fetchone()
+    print(json.dumps({"feature": feature_name(f), "hash": f["hash"], "dir": contract_dir(f)}))
+    return 0
+
+
+def cmd_feature_approved(db, a):
+    project, _, task = a.ref.partition("/")
+    n = db.execute("UPDATE tasks SET approved_hash=? WHERE project=? AND task=? AND feature IS NOT NULL",
+                   (a.hash, project, task)).rowcount
+    if n:
+        add_event(db, project, task, "contract", f"approved against {a.hash[:12]}")
+    return 0
+
+
+def cmd_feature_hash(db, a):
+    print(contract_hash(a.dir))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(prog="jks state")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -868,6 +1160,38 @@ def main():
     s.add_argument("ref")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_task_show)
+
+    feature = sub.add_parser("feature").add_subparsers(dest="feature_cmd", required=True)
+    s = feature.add_parser("new")
+    s.add_argument("title")
+    s.set_defaults(fn=cmd_feature_new)
+    s = feature.add_parser("add")
+    s.add_argument("feature")
+    s.add_argument("ref")
+    s.set_defaults(fn=cmd_feature_add)
+    s = feature.add_parser("snapshot")
+    s.add_argument("feature")
+    s.add_argument("paths", nargs="+")
+    s.set_defaults(fn=cmd_feature_snapshot)
+    for name, fn in (("show", cmd_feature_show), ("close", cmd_feature_close)):
+        s = feature.add_parser(name)
+        s.add_argument("feature")
+        if name == "show":
+            s.add_argument("--json", action="store_true")
+        s.set_defaults(fn=fn)
+    s = feature.add_parser("list")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_feature_list)
+    s = feature.add_parser("contract")
+    s.add_argument("ref")
+    s.set_defaults(fn=cmd_feature_contract)
+    s = feature.add_parser("approved")
+    s.add_argument("ref")
+    s.add_argument("--hash", required=True)
+    s.set_defaults(fn=cmd_feature_approved)
+    s = feature.add_parser("hash")
+    s.add_argument("dir")
+    s.set_defaults(fn=cmd_feature_hash)
 
     a = p.parse_args()
     sys.exit(a.fn(connect(), a))
