@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 560" width="940" height="560" font-family="-apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
+  </defs>
+  <rect width="940" height="560" fill="#ffffff"/>
+  <g fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)">
+    <path d="M250 70H338"/>
+    <path d="M470 110V150H150V198"/>
+    <path d="M470 110V198"/>
+    <path d="M470 110V150H790V198"/>
+    <path d="M150 300V350H400V388"/>
+    <path d="M470 300V388"/>
+    <path d="M790 300V350H540V388"/>
+    <path d="M610 430H698"/>
+  </g>
+  <g fill="none" stroke="#9a6700" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)">
+    <path d="M790 480V520H24V70H78" stroke="#9a6700"/>
+  </g>
+  <g text-anchor="middle" fill="#1f2328">
+    <rect x="80" y="30" width="170" height="80" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+    <text x="165" y="62" font-weight="600">契約來源</text>
+    <text x="165" y="86" font-size="12">某個 repo 裡的檔案</text>
+
+    <rect x="340" y="30" width="260" height="80" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="470" y="62" font-weight="600">契約快照</text>
+    <text x="470" y="86" font-size="12">功能 F-1 · 內容雜湊</text>
+
+    <rect x="40" y="200" width="220" height="100" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+    <text x="150" y="228" font-weight="600">repo A 的票</text>
+    <text x="150" y="252" font-size="12">工作者 → 關卡 → 審查</text>
+    <text x="150" y="278" font-size="12" fill="#1a7f37">關卡：契約副本 = 快照</text>
+
+    <rect x="360" y="200" width="220" height="100" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+    <text x="470" y="228" font-weight="600">repo B 的票</text>
+    <text x="470" y="252" font-size="12">工作者 → 關卡 → 審查</text>
+    <text x="470" y="278" font-size="12" fill="#1a7f37">關卡：契約副本 = 快照</text>
+
+    <rect x="680" y="200" width="220" height="100" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+    <text x="790" y="228" font-weight="600">repo C 的票</text>
+    <text x="790" y="252" font-size="12">工作者 → 關卡 → 審查</text>
+    <text x="790" y="278" font-size="12" fill="#1a7f37">關卡：契約副本 = 快照</text>
+
+    <rect x="330" y="390" width="280" height="90" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="470" y="418" font-weight="600">功能關卡（腳本）</text>
+    <text x="470" y="442" font-size="12">每張票都核准，而且對的是同一個雜湊</text>
+    <text x="470" y="462" font-size="12">選用：跨 repo 的整合檢查通過</text>
+
+    <rect x="700" y="390" width="180" height="90" rx="6" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+    <text x="790" y="424" font-weight="600">ready</text>
+    <text x="790" y="448" font-size="12">你依序合併各 repo</text>
+  </g>
+  <g font-size="12" fill="#57606a">
+    <text x="294" y="62" text-anchor="middle">你確認後</text>
+    <text x="294" y="92" text-anchor="middle">拍快照</text>
+    <text x="480" y="140">每張票拿到一份唯讀副本</text>
+    <text x="34" y="540" fill="#9a6700">契約要改：只能由你重拍快照，對舊雜湊核准的票全部標成過期、需要重審</text>
+  </g>
+</svg>
