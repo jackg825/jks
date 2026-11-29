@@ -19,7 +19,7 @@ esac
 tlist=$(jq -r 'map(.file) | join(", ")' "$dir/test-changes.json" 2>/dev/null)
 [ -n "$tlist" ] && prompt="$prompt The diff modifies, renames or deletes existing test files ($tlist; removed line counts in $dir/test-changes.json). Return one test_changes entry per file: justified with the acceptance id that requires the change, or weakened with a major finding."
 ex=$(jq -r '.exercise // empty | ([.commands[]? | "\(.name): `\(.run)`"] | join("; ")) + (if .notes then " (\(.notes))" else "" end)' "$(main_file .jks/checks.json)" 2>/dev/null)
-[ -n "$ex" ] && prompt="$prompt To exercise the product you may run: $ex."
+[ -n "$ex" ] && prompt="$prompt To exercise the product you may run: $ex. Run each as \`bash .agents/plugins/jks/bin/run.sh <name> [arguments]\`: it runs from the worktree root and passes the arguments to the command as positional parameters."
 eids=$(jq -r '[.acceptance[] | select(.exercise == true) | .id] | join(", ")' "$dir/task.json")
 [ -n "$eids" ] && prompt="$prompt Criteria $eids must be exercised: a pass needs evidence_level exercised, from running the product and observing the result."
 adapter_run reviewer "$model" "$prompt" \

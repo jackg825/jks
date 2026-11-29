@@ -152,7 +152,7 @@ cp -R ~/Workspace/GitHub/jstack/project-template/.jks ~/Workspace/GitHub/jstack/
 |---|---|
 | `.jks/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
 | `.jks/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
-| `.jks/settings/` | 各角色允許與禁止的指令。專案的測試、建置指令要加進工作者與審查者的允許清單 |
+| `.jks/settings/` | 各角色允許與禁止的指令。寫在 `checks.json` 的指令經由執行腳本跑，不必再加；其他要讓工作者與審查者直接執行的指令才加進允許清單 |
 
 **3. 裝控制中心面板（選用）**
 
@@ -280,7 +280,23 @@ jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它�
 | `commands[]`（`name`、`run`） | 腳本關卡依序執行，任何一個失敗就退回 |
 | `tests.paths` | 哪些路徑算測試檔。用於既有測試變更的追蹤 |
 | `tests.run` | 怎麼跑指定的測試檔，`{files}` 會被換成檔名。用於在舊程式上試跑新測試 |
-| `exercise.commands[]`、`exercise.notes` | 關卡不跑。交給審查者，當作允許用來實際操作產品的方式；這些指令也要加進審查者的允許清單 |
+| `exercise.commands[]`、`exercise.notes` | 關卡不跑。交給審查者，當作允許用來實際操作產品的方式，透過下面的執行腳本跑 |
+
+### 用執行腳本跑專案指令
+
+工作者與審查者跑 `checks.json` 裡定義的任何指令，都透過同一支腳本：
+
+```bash
+bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
+```
+
+- 依名稱在主 checkout 那份 `.jks/checks.json` 的 `commands`、再到 `exercise.commands` 裡找，所以票的分支改不到實際執行的內容。
+- 不管從 worktree 的哪個子目錄呼叫，都以 worktree 根目錄為工作目錄，用 `bash -c` 執行。
+- 後面的參數以位置參數交給指令：在 `run` 裡需要的地方寫 `"$@"`（或 `$1`、`"${@:-預設值}"`），例如 `"run": "bash tests/try-jks.sh \"$@\""`。參數是分開傳的，裡面就算有 `$(…)` 或 `;` 也不會被腳本執行。
+- 先印出指令的輸出，最後一行是 `exit status: N`，並以 N 結束。加 `--tail N` 只印輸出的最後 N 行，再接同樣的狀態行。
+- 沒給名稱或名稱不存在時，列出所有定義的名稱，什麼都不跑，以非零結束。
+
+工作者與審查者的設定已經放行這支腳本，所以 `checks.json` 裡定義的指令不必再各自加進允許清單，角色也不用自己組 `cd … &&`、管線或 `echo $?`。
 
 ### 環境變數
 

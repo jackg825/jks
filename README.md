@@ -70,7 +70,7 @@ Optional fields; a ticket without them runs as before.
 | `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.jks/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
 | `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
 | `tests.paths` in `.jks/checks.json` | pre-existing test files the branch modified, renamed or deleted are listed in `test-changes.json` with removed line counts; the reviewer must mark each `justified` or `weakened` in `test_changes`, a `weakened` file sends the work back and a file the reviewer left out goes to `needs_you`. Never fails the gate by itself |
-| `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.jks/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product. Allow them in the reviewer settings |
+| `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.jks/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product, through the run script below |
 | `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
 Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
@@ -81,10 +81,33 @@ ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` key
 whatever harness made the commit. It also fails a branch that changes `.jks/checks.json`, `.jks/settings/`
 or anything under `.agents/plugins/jks/`.
 
+## Running project commands
+
+Workers and reviewers run every command defined in `.jks/checks.json` through one script:
+
+```bash
+bash .agents/plugins/jks/bin/run.sh [--tail N] <name> [arguments]
+```
+
+- It looks `<name>` up in `commands` and then `exercise.commands` of the main checkout's
+  `.jks/checks.json`, so a task branch cannot change what runs.
+- It runs the command with `bash -c` from the worktree root, whatever directory it is called from.
+- Further arguments reach the command as positional parameters: write `"$@"` (or `$1`, `"${@:-default}"`)
+  in `run` where they belong, for example `"run": "bash tests/try-jks.sh \"$@\""`. They are passed as
+  separate arguments, so `$(…)` or `;` inside one is not executed by the script.
+- It prints the command output, then `exit status: N`, and exits with N. `--tail N` keeps only the last
+  N lines of output before that status line.
+- With no name, or a name that is not defined, it lists the defined names, runs nothing and exits 2.
+
+The worker and reviewer settings allow this script, so a command defined in `checks.json`
+no longer needs its own entry in the settings allow lists, and roles never compose `cd … &&`, pipes or
+`echo $?`.
+
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-Runs `tests/test_gates.py` (pipeline with a fake `claude`) and `tests/test_kb.py`.
+Runs `tests/test_gates.py` (pipeline with a fake `claude`), `tests/test_run_script.py` (the run script)
+and the other `tests/test_*.py` modules.

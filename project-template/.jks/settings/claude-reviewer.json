@@ -7,7 +7,9 @@
       "Bash(git show:*)",
       "Bash(git blame:*)",
       "Bash(flutter test:*)",
-      "Bash(flutter analyze:*)"
+      "Bash(flutter analyze:*)",
+      "Bash(bash .agents/plugins/jks/bin/run.sh:*)",
+      "Bash(.agents/plugins/jks/bin/run.sh:*)"
     ],
     "deny": [
       "Bash(git push:*)",
