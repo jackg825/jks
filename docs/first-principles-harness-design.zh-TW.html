@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>第一性原理 Harness 最終架構總覽｜jks 增量實作、流程圖與實戰驗證</title>
+  <title>第一性原理 Harness 精簡架構總覽｜目錄結構、核心流程與實測證據</title>
   <style>
     :root {
       --bg-light: #f6f5f0;
@@ -128,8 +128,7 @@
       background: var(--bg);
       color: var(--ink);
       font-family: var(--sans);
-      line-height: 1.72;
-      font-size: 1rem;
+      line-height: 1.68;
     }
 
     .visually-hidden:where(:not(:focus-within, :active)) {
@@ -170,131 +169,81 @@
     }
 
     header.site-header {
-      border-block-end: 1px solid var(--line);
       background: var(--surface);
-      padding-block: clamp(1.75rem, 4vw, 3rem) 1.5rem;
+      border-block-end: 1px solid var(--line);
+      padding-block: clamp(1.5rem, 3.5vw, 2.4rem) 1.25rem;
     }
 
-    .eyebrow {
-      display: inline-flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-block-end: 0.9rem;
-    }
-
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-block-end: 0.75rem; }
     .pill {
-      display: inline-block;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      letter-spacing: 0.02em;
-      padding: 0.22rem 0.68rem;
+      padding: 0.2rem 0.62rem;
       border-radius: 999px;
       border: 1px solid var(--line);
       background: var(--surface-alt);
-      color: var(--ink);
     }
     .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
-    .pill.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 
     h1 {
       font-family: var(--serif);
-      font-size: clamp(1.75rem, 3.6vw, 2.6rem);
+      font-size: clamp(1.65rem, 3.2vw, 2.35rem);
       line-height: 1.24;
-      margin: 0 0 0.75rem;
-      letter-spacing: -0.015em;
+      margin: 0 0 0.55rem;
     }
-
-    .subtitle {
-      color: var(--muted);
-      max-inline-size: 62ch;
-      margin: 0 0 1.4rem;
-      font-size: 1.04rem;
-    }
+    .subtitle { color: var(--muted); max-inline-size: 62ch; margin: 0 0 1.15rem; }
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
-      gap: 0.85rem;
-      margin-block: 1.25rem 1.5rem;
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      gap: 0.75rem;
+      margin-block: 1rem 1.2rem;
     }
-
     .kpi {
       background: var(--bg);
       border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      padding: 0.9rem 1rem;
+      border-radius: 0.7rem;
+      padding: 0.75rem 0.95rem;
     }
-    .kpi .num {
-      font-family: var(--mono);
-      font-size: 1.45rem;
-      font-weight: 700;
-      color: var(--accent);
-      line-height: 1.2;
-    }
-    .kpi .label {
-      font-size: 0.86rem;
-      color: var(--muted);
-      margin-block-start: 0.25rem;
-    }
+    .kpi .num { font-family: var(--mono); font-size: 1.32rem; font-weight: 700; color: var(--accent); }
+    .kpi .label { font-size: 0.84rem; color: var(--muted); margin-block-start: 0.2rem; }
 
-    nav.toc {
-      border-block-start: 1px solid var(--line);
-      padding-block-start: 1rem;
-    }
-    nav.toc ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
+    nav.toc { border-block-start: 1px solid var(--line); padding-block-start: 0.85rem; }
+    nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
     nav.toc a {
       display: inline-block;
-      padding: 0.42rem 0.8rem;
-      min-block-size: 2.25rem;
-      border-radius: 0.5rem;
+      padding: 0.38rem 0.75rem;
+      min-block-size: 2.2rem;
+      border-radius: 0.45rem;
       background: var(--surface-alt);
       color: var(--ink);
       text-decoration: none;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       font-weight: 500;
       border: 1px solid transparent;
     }
     nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
 
-    main { padding-block: 2.25rem 4rem; }
-
-    section.chapter {
-      margin-block-end: 3.25rem;
-      scroll-margin-top: 1.25rem;
-    }
+    main { padding-block: 2rem 3.5rem; }
+    section.chapter { margin-block-end: 2.6rem; scroll-margin-top: 1.1rem; }
 
     h2 {
       font-family: var(--serif);
-      font-size: clamp(1.35rem, 2.3vw, 1.75rem);
-      line-height: 1.3;
-      margin: 0 0 0.85rem;
-      padding-block-end: 0.45rem;
+      font-size: clamp(1.28rem, 2.1vw, 1.6rem);
+      margin: 0 0 0.75rem;
+      padding-block-end: 0.4rem;
       border-block-end: 2px solid var(--line);
     }
-
-    h3 {
-      font-size: 1.12rem;
-      line-height: 1.35;
-      margin: 1.5rem 0 0.6rem;
-      color: var(--ink);
-    }
-
-    p { margin: 0 0 0.95rem; }
+    h3 { font-size: 1.04rem; margin: 1.15rem 0 0.45rem; }
+    p { margin: 0 0 0.8rem; }
 
     code {
       font-family: var(--mono);
-      font-size: 0.88em;
+      font-size: 0.87em;
       background: var(--surface-alt);
-      padding: 0.12rem 0.38rem;
-      border-radius: 0.3rem;
+      padding: 0.08rem 0.34rem;
+      border-radius: 0.28rem;
       border: 1px solid var(--line);
     }
 
@@ -304,114 +253,145 @@
       color: var(--ink);
       accent-color: var(--accent);
       border: 1px solid var(--line-dark);
-      border-radius: 0.75rem;
-      padding: 1rem 1.2rem;
+      border-radius: 0.7rem;
+      padding: 0.85rem 1rem;
       overflow-x: auto;
       font-family: var(--mono);
-      font-size: 0.85rem;
-      line-height: 1.6;
-      margin: 0.9rem 0 1.25rem;
+      font-size: 0.81rem;
+      line-height: 1.55;
+      margin: 0.45rem 0 0.25rem;
     }
-    pre.code-block code {
-      background: transparent;
-      border: 0;
-      padding: 0;
-      color: inherit;
-      font-size: inherit;
+    pre.code-block code { background: transparent; border: 0; padding: 0; color: inherit; font-size: inherit; }
+
+    .tree-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(18.5rem, 1fr));
+      gap: 0.9rem;
+      margin-block: 0.9rem 1.2rem;
     }
+    .tree-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.75rem;
+      padding: 0.9rem 1rem;
+    }
+    .tree-card.accent-top { border-block-start: 4px solid var(--accent); }
+    .tree-card.blue-top { border-block-start: 4px solid var(--blue); }
+    .tree-card.warn-top { border-block-start: 4px solid var(--warn); }
+    .tree-card h3 { margin: 0 0 0.3rem; font-size: 0.98rem; }
+    .tree-card .meta { font-size: 0.82rem; color: var(--muted); margin-block-end: 0.5rem; }
 
     .card-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-      gap: 1rem;
-      margin-block: 1rem 1.25rem;
+      gap: 0.9rem;
+      margin-block: 0.85rem 1.1rem;
     }
-
     .card {
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 0.8rem;
-      padding: 1.1rem 1.2rem;
+      border-radius: 0.75rem;
+      padding: 0.95rem 1.1rem;
     }
     .card.accent-bar { border-inline-start: 4px solid var(--accent); }
     .card.blue-bar { border-inline-start: 4px solid var(--blue); }
     .card.warn-bar { border-inline-start: 4px solid var(--warn); }
-    .card.danger-bar { border-inline-start: 4px solid var(--danger); }
-
     .card h3 { margin-block-start: 0; }
 
     .callout {
-      background: var(--accent-soft);
-      border: 1px solid var(--accent);
-      border-radius: 0.75rem;
-      padding: 1rem 1.2rem;
-      margin-block: 1rem 1.35rem;
-    }
-    .callout.warn {
       background: var(--warn-soft);
-      border-color: var(--warn);
+      border: 1px solid var(--warn);
+      border-radius: 0.7rem;
+      padding: 0.85rem 1.05rem;
+      margin-block: 0.85rem 1.1rem;
+      font-size: 0.93rem;
     }
-    .callout strong { color: var(--ink); }
 
-    figure.diagram {
-      margin: 1.35rem 0 1.75rem;
+    ol.axioms {
+      counter-reset: ax;
+      list-style: none;
+      padding: 0;
+      margin: 0.85rem 0 0.9rem;
+      display: grid;
+      gap: 0.65rem;
+    }
+    ol.axioms li {
+      counter-increment: ax;
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 0.85rem;
-      padding: 1rem;
+      border-inline-start: 4px solid var(--accent);
+      border-radius: 0.65rem;
+      padding: 0.72rem 1rem;
+      font-size: 0.95rem;
     }
-    figure.diagram svg {
-      display: block;
-      inline-size: 100%;
-      block-size: auto;
+    ol.axioms li::before {
+      content: "公理 " counter(ax);
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.08rem 0.42rem;
+      border-radius: 0.28rem;
+      margin-inline-end: 0.5rem;
     }
+    .style-rule {
+      background: var(--blue-soft);
+      border: 1px solid var(--blue);
+      border-radius: 0.65rem;
+      padding: 0.72rem 1rem;
+      font-size: 0.94rem;
+    }
+
+    figure.diagram {
+      margin: 1.1rem 0 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.8rem;
+      padding: 0.9rem;
+    }
+    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
     figure.diagram figcaption {
-      margin-block-start: 0.8rem;
-      padding-block-start: 0.65rem;
+      margin-block-start: 0.65rem;
+      padding-block-start: 0.55rem;
       border-block-start: 1px solid var(--line);
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       color: var(--muted);
     }
 
-    /* Responsive accessible table */
     .table-wrapper {
       overflow: auto;
       max-inline-size: 100%;
       container-type: inline-size;
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      margin-block: 1rem 1.5rem;
+      border-radius: 0.7rem;
+      margin-block: 0.85rem 1.25rem;
     }
     table {
       inline-size: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
     caption {
       text-align: start;
-      padding: 0.75rem 1rem;
+      padding: 0.68rem 0.95rem;
       font-weight: 700;
-      color: var(--ink);
       background: var(--surface-alt);
       border-block-end: 1px solid var(--line);
     }
-    thead {
-      position: sticky;
-      inset-block-start: 0;
-      z-index: 2;
-    }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
     thead th {
       background: var(--surface-alt);
-      color: var(--ink);
       text-align: start;
-      padding: 0.65rem 0.9rem;
+      padding: 0.6rem 0.85rem;
       border-block-end: 1px solid var(--line);
       font-weight: 700;
     }
     tbody th, tbody td {
-      padding: 0.68rem 0.9rem;
+      padding: 0.62rem 0.85rem;
       border-block-end: 1px solid var(--line);
       vertical-align: top;
       text-align: start;
@@ -428,81 +408,31 @@
     @container (width < 600px) {
       table, thead, tbody, tr, th, td { display: block; }
       thead { display: none; }
-      tbody tr {
-        margin: 0.75rem;
-        border: 1px solid var(--line);
-        border-radius: 0.6rem;
-        overflow: hidden;
-      }
-      tbody th {
-        position: static;
-        background: var(--surface-alt);
-        border-block-end: 1px solid var(--line);
-      }
+      tbody tr { margin: 0.7rem; border: 1px solid var(--line); border-radius: 0.55rem; overflow: hidden; }
+      tbody th { position: static; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
       tbody td { border-block-end: 1px dashed var(--line); }
       tbody td:last-child { border-block-end: 0; }
-      tbody td::before {
-        font-weight: 700;
-        color: var(--muted);
-        display: block;
-        font-size: 0.82rem;
-        margin-block-end: 0.15rem;
-      }
+      tbody td::before { font-weight: 700; color: var(--muted); display: block; font-size: 0.8rem; margin-block-end: 0.12rem; }
       table.t-4 td:nth-child(2)::before { content: var(--label-2) "："; }
       table.t-4 td:nth-child(3)::before { content: var(--label-3) "："; }
       table.t-4 td:nth-child(4)::before { content: var(--label-4) "："; }
-      table.t-5 td:nth-child(2)::before { content: var(--label-2) "："; }
-      table.t-5 td:nth-child(3)::before { content: var(--label-3) "："; }
-      table.t-5 td:nth-child(4)::before { content: var(--label-4) "："; }
-      table.t-5 td:nth-child(5)::before { content: var(--label-5) "："; }
     }
 
     .badge {
       display: inline-block;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 700;
-      padding: 0.14rem 0.5rem;
-      border-radius: 0.35rem;
+      padding: 0.12rem 0.45rem;
+      border-radius: 0.3rem;
       white-space: nowrap;
     }
     .badge.ok { background: var(--accent-soft); color: var(--accent); }
-    .badge.info { background: var(--blue-soft); color: var(--blue); }
     .badge.warn { background: var(--warn-soft); color: var(--warn); }
-    .badge.no { background: var(--danger-soft); color: var(--danger); }
-
-    ol.axioms {
-      counter-reset: ax;
-      list-style: none;
-      padding: 0;
-      margin: 1rem 0 1.5rem;
-      display: grid;
-      gap: 0.85rem;
-    }
-    ol.axioms li {
-      counter-increment: ax;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-inline-start: 4px solid var(--accent);
-      border-radius: 0.7rem;
-      padding: 0.9rem 1.15rem;
-    }
-    ol.axioms li::before {
-      content: "公理 " counter(ax);
-      display: inline-block;
-      font-family: var(--mono);
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--accent);
-      background: var(--accent-soft);
-      padding: 0.1rem 0.45rem;
-      border-radius: 0.3rem;
-      margin-inline-end: 0.55rem;
-    }
 
     footer.site-footer {
       border-block-start: 1px solid var(--line);
       background: var(--surface);
-      padding-block: 1.5rem 2.25rem;
+      padding-block: 1.3rem 2rem;
       color: var(--muted);
       font-size: 0.88rem;
     }
@@ -516,654 +446,366 @@
     <div class="container">
       <div class="eyebrow">
         <span class="pill accent">已實作並驗證</span>
-        <span class="pill blue">保留既有 jks ＋ 增量 1–3</span>
-        <span class="pill warn">穩定掛載 ~/.local/share/jks/plugins</span>
-        <span class="pill">2026-11-29</span>
+        <span class="pill blue">保留 jks ＋ 三個增量 ＋ Herdr 整合</span>
+        <span class="pill">2026-11-30</span>
       </div>
-      <h1 id="main-content" tabindex="-1">第一性原理 Harness 最終架構總覽</h1>
+      <h1 id="main-content" tabindex="-1">第一性原理 Harness 精簡架構總覽</h1>
       <p class="subtitle">
-        歷經兩輪 Fable-5.2 紅隊審查與本機 <code>agy 1.5.20</code> 實測證偽後定案：保留既有 <code>jks</code> 管線，以 3 個可獨立驗證、零目標 repo 汙染、完全自包含的增量組件落地，並附完整 SVG 架構圖、流程圖、實戰範例與驗證數據。
+        不推倒重寫既有 <code>jks</code>，只補三塊經實測驗證的拼圖：<strong>全域自包含保護外掛</strong>、<strong>外部消音關卡</strong>與<strong>5 條常駐公理</strong>。所有步驟見 <a href="./GUIDE.zh-TW.html">操作指南 HTML</a>。
       </p>
 
       <div class="kpi-grid">
-        <div class="kpi">
-          <div class="num">166 / 166</div>
-          <div class="label">自動化單元＋管線測試通過（<code>0 skipped</code>，含 Node 面板測試，新增 19 支）</div>
-        </div>
-        <div class="kpi">
-          <div class="num">5 條</div>
-          <div class="label">不可再減第一性原理公理（<code>O(1)</code> 常駐，可 <code>exclude</code> 隔離）</div>
-        </div>
-        <div class="kpi">
-          <div class="num">0 汙染</div>
-          <div class="label">outside layout 目標 repo 與分支完全不含 <code>.jks/</code> 或 <code>.agents/</code></div>
-        </div>
-        <div class="kpi">
-          <div class="num">APPROVED</div>
-          <div class="label">真實模型 <code>agy</code> 跑完兩輪自癒＋首輪合法 <code>structured_output</code></div>
-        </div>
+        <div class="kpi"><div class="num">166 / 166</div><div class="label">測試全過（<code>0 skipped</code>，含 Node 面板）</div></div>
+        <div class="kpi"><div class="num">5 條＋1 句</div><div class="label">常駐公理＋白話精簡原則（可 <code>exclude</code>）</div></div>
+        <div class="kpi"><div class="num">0 汙染</div><div class="label">outside layout 目標 repo 零 <code>.jks/</code></div></div>
+        <div class="kpi"><div class="num">APPROVED</div><div class="label">真實 <code>agy</code> 跑通兩輪自癒＋結構化審查</div></div>
       </div>
 
       <nav class="toc" aria-label="章節目錄">
         <ul>
-          <li><a href="#sec-axioms">1. 五條不可再減公理</a></li>
-          <li><a href="#sec-arch">2. 系統全貌架構</a></li>
-          <li><a href="#sec-flow">3. 執行流程與四層邊界</a></li>
-          <li><a href="#sec-evidence">4. 實測證據與數據</a></li>
-          <li><a href="#sec-examples">5. 實戰運作範例</a></li>
-          <li><a href="#sec-ops">6. 公私隔離與 A/B 計畫</a></li>
+          <li><a href="#sec-tree">1. 檔案目錄結構</a></li>
+          <li><a href="#sec-arch">2. 系統架構與公私隔離</a></li>
+          <li><a href="#sec-flow">3. 執行流程與四層防線</a></li>
+          <li><a href="#sec-examples">4. 實戰範例</a></li>
+          <li><a href="#sec-axioms">5. 常駐聖經與實測證據</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main class="container">
-    <!-- Chapter 1 -->
-    <section class="chapter" id="sec-axioms">
-      <h2>一、核心聖經：五條不可再減的第一性原理公理</h2>
-      <p>
-        常駐規則以獨立外掛 <code>plugins/first-principles/rules/AGENTS.md</code> 載入（零 custom agent、零 <code>.jks/</code> 流程雜訊）。只保留不隨專案或技術棧過期的思考公理；特定資料庫偏好（如 Firestore 寫入成本）與可機器判定的規則一律下沉至各專案規格與外部 Gate。
-      </p>
+    <!-- 1. File / Folder Structure -->
+    <section class="chapter" id="sec-tree">
+      <h2>一、檔案目錄結構（File / Folder Structure）</h2>
+      <p>整套系統分成三個物理區域：<strong>工具庫（唯讀單向更新）</strong>、<strong>本機資料區（外掛＋設定＋狀態）</strong>、<strong>目標業務 Repo（零汙染）</strong>。</p>
 
-      <ol class="axioms">
-        <li>
-          <strong>Reality &amp; First Principles</strong>：從真實受眾、物理／營運限制與核心資料形狀推導；把既有程式碼、過去決策與現存規則視為可證偽假設，而非真理。
-        </li>
-        <li>
-          <strong>Subtract Before You Add</strong>：優先減少狀態、選項與抽象層；每多加一層都必須能說明「少了它哪個真實需求會壞掉」。
-        </li>
-        <li>
-          <strong>Prove It Works</strong>：編譯或靜態檢查通過不是證據；必須以真實執行輸出、行為測試或具體反例證明有效。
-        </li>
-        <li>
-          <strong>Expose Divergent Choices &amp; Irreversible Risk</strong>：當決策影響商業語意、體驗／成本取捨、舊資料相容與升級順序或不可逆外部副作用時，量化選項交由人類決定。
-        </li>
-        <li>
-          <strong>Optimize for Machine Verifiability (Incremental in Legacy Repos)</strong>：將純邏輯與 I/O 分離以利快速本地測試、偏好單一驗證入口、標記 legacy 反模式防止 agent 仿效；在既有 legacy repo 僅於本次改動範圍內漸進提升可測試性，大型結構債另開獨立 PR 提案。
-        </li>
-      </ol>
+      <div class="tree-grid">
+        <div class="tree-card accent-top">
+          <h3>① <code>jks</code> 通用工具 Repo</h3>
+          <div class="meta">個人 Git 庫；公司機只做單向 <code>git pull</code>，永不回寫公司碼</div>
+          <pre class="code-block"><code>jks/
+├── plugins/                      # 自包含全域 agy 外掛
+│   ├── jks-guard/                #   預設拒絕工具＋路徑＋shell 防護
+│   │   ├── plugin.json
+│   │   ├── hooks.json            #   PreToolUse matcher: "*"
+│   │   └── hooks/pretool-guard.sh
+│   └── first-principles/         #   零 agent，可獨立 exclude
+│       ├── plugin.json
+│       └── rules/AGENTS.md       #   5 條公理＋Plain &amp; Concise
+├── herdr-plugin/jks/             # 完整管線、轉接層與關卡
+│   ├── bin/jks
+│   ├── adapters/{agy,claude,codex}.sh
+│   └── lib/{checks,silencers,review,
+│            orch,setup,ui_json...}
+├── herdr-app/                    # Herdr App 控制中心 mod
+│   ├── install.sh                #   --harness + 寫入 GUI PATH
+│   └── mods/jks-centre/main.js
+└── project-template/             # 角色定義、rules、settings 範本</code></pre>
+        </div>
 
-      <div class="callout">
-        <strong>為何是 5 條而非「無上限累積」？</strong>
-        模型注意力有限，常駐文字必須維持 <code>O(1)</code>。未來隨經驗成長時，把「機器可判定的教訓」寫進 <code>silencers.sh</code> / 專案 linter / <code>checks.json</code>（平常 0 token 隱形），把「專案商業口徑」留在該專案的 <code>docs/specs/</code> 或 <code>project.md</code>，公理本身只在發現真正不可再簡化的元原則時才修訂。
+        <div class="tree-card blue-top">
+          <h3>② 本機 <code>~/.local/share/jks/</code> ＋ 設定</h3>
+          <div class="meta">留在該台電腦；公司機進階可只把 <code>projects/</code> 進公司私有庫</div>
+          <pre class="code-block"><code>~/.gemini/config/
+├── plugins.json                  # 絕對路徑 → ~/.local/share/jks/plugins
+└── hooks.json                    # 既有 herdr-agent-state.sh（共存）
+
+~/.local/share/jks/               # 預設 $JKS_HOME
+├── plugins/                      # 穩定副本（脫鉤 jks 開發分支）
+│   ├── jks-guard/
+│   └── first-principles/
+├── state.db                      # SQLite（本機狀態，不進版控）
+├── features/F-N/contract/        # 跨 repo 契約快照
+├── projects/&lt;project&gt;/           # 外部版面真相區（worker 改不到）
+│   ├── checks.json               #   關卡指令與 exercise 定義
+│   ├── project.md                #   專案慣例（越短越好）
+│   ├── settings/*.json           #   各角色指令權限
+│   ├── repo.path                 #   本機 repo 路徑（供面板自動發現）
+│   └── tasks/T-N/task.json       #   票據原件
+└── worktrees/&lt;project&gt;/T-N/      # 隔離分支 jks/T-N（僅含 bin/run.sh）</code></pre>
+        </div>
+
+        <div class="tree-card warn-top">
+          <h3>③ 目標業務 Repo（個人／公司 Legacy）</h3>
+          <div class="meta">採 outside layout 時零汙染，分支與主目錄都乾淨</div>
+          <pre class="code-block"><code>&lt;target-repo&gt;/
+├── .git/info/exclude             # 自動忽略 /.jks/ 與 /.agents/plugins/jks/
+├── src/                          # 業務程式碼
+├── tests/                        # 單元與整合測試
+└── docs/specs/                   # 商業規則與需求（模型讀碼猜不到的事）
+
+# ★ 目標 repo 與合併分支上：
+#   ✗ 沒有 .jks/
+#   ✗ 沒有 .agents/
+#   ✗ 沒有 plugin.json（防 worktree 覆寫全域 guard）
+#
+# ★ 若非開票開發也要防消音（選用）：
+#   .git/hooks/pre-commit 呼叫 silencers.sh --staged</code></pre>
+        </div>
       </div>
     </section>
 
-    <!-- Chapter 2 -->
+    <!-- 2. Architecture & Isolation -->
     <section class="chapter" id="sec-arch">
-      <h2>二、系統全貌架構：全域穩定外掛 ＋ Outside Layout ＋ 既有 <code>jks</code> 管線</h2>
-      <p>
-        架構將「工具與防線」、「專案設定與票據」與「目標業務程式碼」徹底拆分為三個物理邊界，解決原先 <code>agy</code> 不支援 outside layout 的限制，並確保外掛複製到穩定目錄後完全自包含運作。
-      </p>
+      <h2>二、系統架構與公私隔離拓撲</h2>
+      <p>全域外掛複製到 <code>~/.local/share/jks/plugins</code> 後完全自包含；Herdr App 控制中心負責跨專案開票、背景開分頁與回顧指標，公司資料全程留在本機或公司私有設定庫。</p>
 
       <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 500" xmlns="http://www.w3.org/2000/svg">
-          <title>第一性原理 Harness 系統全貌架構圖：本機穩定外掛、外部專案狀態區、隔離 Worktree、零汙染目標 Repo 與人類決策邊界</title>
+        <svg role="img" viewBox="0 0 980 340" xmlns="http://www.w3.org/2000/svg">
+          <title>系統全貌與公私隔離拓撲圖：單向部署穩定外掛、外部專案真相區、Herdr 控制中心與零汙染目標 Repo</title>
           <defs>
-            <marker id="arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
             </marker>
-            <marker id="arr-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="var(--blue)"/>
             </marker>
-            <marker id="arr-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="var(--warn)"/>
             </marker>
           </defs>
 
-          <!-- Zone 1: Machine Global Config -->
-          <rect x="20" y="20" width="300" height="225" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
-          <text x="36" y="46" font-size="14" font-weight="700" fill="var(--accent)">① 本機全域穩定外掛層（跨專案共用）</text>
-          <rect x="36" y="60" width="268" height="44" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="48" y="79" font-size="12" font-weight="700" fill="var(--ink)">~/.gemini/config/plugins.json</text>
-          <text x="48" y="96" font-size="11" fill="var(--muted)">絕對路徑 → ~/.local/share/jks/plugins</text>
+          <!-- Col 1: Tool repo + Global Plugins -->
+          <rect x="20" y="20" width="250" height="125" rx="10" fill="var(--surface-alt)" stroke="var(--line)" stroke-width="1.8"/>
+          <text x="34" y="44" font-size="13" font-weight="700" fill="var(--ink)">① 個人 jks 工具庫</text>
+          <text x="34" y="65" font-size="11" fill="var(--muted)">• 純通用工具，零公司碼</text>
+          <text x="34" y="83" font-size="11" fill="var(--muted)">• 個人機／公司機單向 pull</text>
+          <text x="34" y="101" font-size="11" fill="var(--muted)">• 複製 plugins/ 至穩定路徑</text>
+          <text x="34" y="123" font-size="11" font-weight="600" fill="var(--accent)">→ 脫鉤開發分支切換</text>
 
-          <rect x="36" y="114" width="268" height="58" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
-          <text x="48" y="133" font-size="12" font-weight="700" fill="var(--accent)">plugins/jks-guard（完全自包含）</text>
-          <text x="48" y="149" font-size="11" fill="var(--ink)">PreToolUse matcher: "*" 預設拒絕白名單</text>
-          <text x="48" y="164" font-size="11" fill="var(--muted)">JKS_ROLE 未設時 exit 0（零干擾一般對話）</text>
+          <rect x="20" y="175" width="250" height="145" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="34" y="199" font-size="13" font-weight="700" fill="var(--accent)">② 穩定全域外掛</text>
+          <text x="34" y="217" font-size="10.5" fill="var(--muted)">~/.local/share/jks/plugins</text>
+          <text x="34" y="239" font-size="11" fill="var(--ink)">• jks-guard（自包含）</text>
+          <text x="34" y="255" font-size="10.5" fill="var(--muted)">  matcher:"*" 預設拒絕；無角色靜默</text>
+          <text x="34" y="276" font-size="11" fill="var(--ink)">• first-principles（零 agent）</text>
+          <text x="34" y="292" font-size="10.5" fill="var(--muted)">  5 條公理＋白話；可 exclude 開關</text>
 
-          <rect x="36" y="182" width="268" height="50" rx="8" fill="var(--surface)" stroke="var(--blue)"/>
-          <text x="48" y="201" font-size="12" font-weight="700" fill="var(--blue)">plugins/first-principles（零 agent）</text>
-          <text x="48" y="218" font-size="11" fill="var(--muted)">5 條常駐公理；可用 exclude 鍵獨立開關</text>
+          <!-- Col 2: Local $JKS_HOME + Herdr -->
+          <rect x="315" y="20" width="320" height="140" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="331" y="44" font-size="13" font-weight="700" fill="var(--blue)">③ Herdr App 控制中心（jks-centre）</text>
+          <text x="331" y="65" font-size="11" fill="var(--ink)">• 自動列出 jks setup 外部專案與既有票專案</text>
+          <text x="331" y="83" font-size="11" fill="var(--ink)">• 注入含 agy/jq 的 GUI PATH，背景開分頁跑票</text>
+          <text x="331" y="101" font-size="11" fill="var(--ink)">• 回顧頁看首輪通過率、token、重工與重複失敗</text>
+          <text x="331" y="119" font-size="11" fill="var(--ink)">• 待審抽屜一鍵「開 worktree」檢視 diff</text>
+          <text x="331" y="141" font-size="10.5" fill="var(--muted)">日常互動走一般 Space 分頁（jks-guard 靜默）</text>
 
-          <!-- Zone 2: Outside Project State -->
-          <rect x="350" y="20" width="295" height="225" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2"/>
-          <text x="366" y="46" font-size="14" font-weight="700" fill="var(--blue)">② 外部專案設定與管線真相層</text>
-          <text x="366" y="64" font-size="11" fill="var(--muted)">$JKS_HOME/projects/&lt;project&gt;/ + jks 安裝檔</text>
+          <rect x="315" y="185" width="320" height="135" rx="10" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="331" y="209" font-size="13" font-weight="700" fill="var(--blue)">④ 外部真相區＋隔離 Worktree</text>
+          <text x="331" y="230" font-size="11" fill="var(--ink)">• $JKS_HOME/projects/&lt;p&gt;/（worker 不可改）</text>
+          <text x="331" y="248" font-size="11" fill="var(--ink)">• worktree 僅放 bin/run.sh，不放 plugin.json</text>
+          <text x="331" y="266" font-size="11" fill="var(--ink)">• agy.sh 外部注入 role + rules/AGENTS.md</text>
+          <text x="331" y="284" font-size="11" fill="var(--muted)">• Day 1 留本機；Day N 可只將 projects/ 進公司私有庫</text>
+          <text x="331" y="302" font-size="10.5" fill="var(--danger)">  （state.db / worktrees / repo.path 不進版控）</text>
 
-          <rect x="366" y="76" width="263" height="72" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="378" y="95" font-size="12" font-weight="700" fill="var(--ink)">專案真相檔（worker 不可改寫）</text>
-          <text x="378" y="112" font-size="11" fill="var(--muted)">• checks.json / project.md / settings/*.json</text>
-          <text x="378" y="128" font-size="11" fill="var(--muted)">• tasks/T-N/task.json（驗收與範圍契約）</text>
-          <text x="378" y="143" font-size="11" fill="var(--muted)">• 外部 agents/*.md ＋ rules/AGENTS.md</text>
+          <!-- Col 3: Clean Repo + Human -->
+          <rect x="680" y="20" width="280" height="140" rx="10" fill="var(--surface-alt)" stroke="var(--line)" stroke-width="1.8"/>
+          <text x="696" y="44" font-size="13" font-weight="700" fill="var(--ink)">⑤ 乾淨目標 Repo（零汙染）</text>
+          <text x="696" y="67" font-size="11" fill="var(--ink)">• 僅含 src/、tests/、docs/specs/</text>
+          <text x="696" y="86" font-size="11" fill="var(--ink)">• .git/info/exclude 擋掉工作副本</text>
+          <text x="696" y="105" font-size="11" fill="var(--accent)">• 合併分支完全不含 .jks/ 或 .agents/</text>
+          <text x="696" y="128" font-size="11" fill="var(--muted)">• 非開票開發可選掛 silencers.sh --staged</text>
 
-          <rect x="366" y="158" width="263" height="74" rx="8" fill="var(--surface)" stroke="var(--blue)"/>
-          <text x="378" y="177" font-size="12" font-weight="700" fill="var(--blue)">外部確定性關卡（agent 外執行）</text>
-          <text x="378" y="194" font-size="11" fill="var(--ink)">checks.sh + silencers.sh (AMR)</text>
-          <text x="378" y="210" font-size="11" fill="var(--muted)">fail-first / secrets / silencers / protected</text>
-          <text x="378" y="224" font-size="11" fill="var(--muted)">test-changes / scope / uncommitted</text>
-
-          <!-- Zone 3: Target Clean Repo -->
-          <rect x="675" y="20" width="285" height="225" rx="12" fill="var(--surface-alt)" stroke="var(--line)" stroke-width="2"/>
-          <text x="691" y="46" font-size="14" font-weight="700" fill="var(--ink)">③ 目標業務 Repo（零汙染）</text>
-          <text x="691" y="64" font-size="11" fill="var(--muted)">個人專案或公司 legacy repo 皆適用</text>
-
-          <rect x="691" y="76" width="253" height="78" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="703" y="96" font-size="12" font-weight="700" fill="var(--ink)">乾淨工作樹與分支</text>
-          <text x="703" y="113" font-size="11" fill="var(--muted)">• 僅含 src/、tests/、docs/specs/</text>
-          <text x="703" y="129" font-size="11" fill="var(--muted)">• .git/info/exclude 忽略工作副本</text>
-          <text x="703" y="145" font-size="11" fill="var(--accent)">• 分支與主目錄零 .jks/、零 .agents/</text>
-
-          <rect x="691" y="164" width="253" height="68" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
-          <text x="703" y="183" font-size="12" font-weight="700" fill="var(--warn)">④ 人類終極決策邊界</text>
-          <text x="703" y="200" font-size="11" fill="var(--ink)">檢視 diff、review.json 與 unproven.md</text>
-          <text x="703" y="216" font-size="11" fill="var(--muted)">僅人類執行 git push / PR / merge / deploy</text>
-
-          <!-- Zone 4: Isolated Worktree -->
-          <rect x="20" y="285" width="940" height="195" rx="12" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
-          <text x="38" y="312" font-size="14" font-weight="700" fill="var(--ink)">⑤ 任務隔離 Worktree（$JKS_HOME/worktrees/&lt;project&gt;/T-N，branch: jks/T-N）</text>
-
-          <rect x="38" y="330" width="275" height="130" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
-          <text x="52" y="352" font-size="12" font-weight="700" fill="var(--accent)">agy Worker（JKS_ROLE=worker）</text>
-          <text x="52" y="370" font-size="11" fill="var(--ink)">• 不帶 --agent，外部注入 worker.md + AGENTS.md</text>
-          <text x="52" y="387" font-size="11" fill="var(--ink)">• 僅允許讀寫工作區＋run_command（無 subagent/MCP）</text>
-          <text x="52" y="404" font-size="11" fill="var(--ink)">• 透過 run.sh 執行外部 checks.json 定義指令</text>
-          <text x="52" y="421" font-size="11" fill="var(--muted)">• 產出：程式碼 commit + impl-notes.md</text>
-          <text x="52" y="438" font-size="11" fill="var(--muted)">• worktree 內無 plugin.json（防覆蓋全域 guard）</text>
-
-          <rect x="348" y="330" width="270" height="130" rx="8" fill="var(--blue-soft)" stroke="var(--blue)"/>
-          <text x="362" y="352" font-size="12" font-weight="700" fill="var(--blue)">工作區唯讀副本（每輪前還原）</text>
-          <text x="362" y="370" font-size="11" fill="var(--ink)">• .agents/plugins/jks/bin/run.sh（唯一副本）</text>
-          <text x="362" y="387" font-size="11" fill="var(--ink)">• .jks/checks.json &amp; .jks/project.md（副本）</text>
-          <text x="362" y="404" font-size="11" fill="var(--ink)">• .jks/tasks/T-N/task.json（改動會失敗）</text>
-          <text x="362" y="421" font-size="11" fill="var(--muted)">• 均列於 .git/info/exclude，永不進版控</text>
-          <text x="362" y="438" font-size="11" fill="var(--muted)">• 實跑時仍讀取外部 $JKS_HOME 真相檔</text>
-
-          <rect x="653" y="330" width="289" height="130" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
-          <text x="667" y="352" font-size="12" font-weight="700" fill="var(--warn)">agy Reviewer（JKS_ROLE=reviewer）</text>
-          <text x="667" y="370" font-size="11" fill="var(--ink)">• 全新空白上下文，禁讀 impl-notes.md</text>
-          <text x="667" y="387" font-size="11" fill="var(--ink)">• 預設拒絕所有寫檔／subagent／MCP／重導向</text>
-          <text x="667" y="404" font-size="11" fill="var(--ink)">• --json-schema 輸出 review.json（首輪通過）</text>
-          <text x="667" y="421" font-size="11" fill="var(--muted)">• 實跑 exercise 指令驗證 evidence_level</text>
-          <text x="667" y="438" font-size="11" fill="var(--muted)">• 結束後由 run-task.sh 複檢 HEAD 與 diff</text>
+          <rect x="680" y="185" width="280" height="135" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
+          <text x="696" y="209" font-size="13" font-weight="700" fill="var(--warn)">⑥ 人類終極邊界</text>
+          <text x="696" y="232" font-size="11" fill="var(--ink)">• 審 diff、review.json 與 unproven.md</text>
+          <text x="696" y="252" font-size="11" fill="var(--ink)">• 唯一能 git push / 開 PR / merge / deploy</text>
+          <text x="696" y="272" font-size="11" fill="var(--ink)">• 審查 .json linter 設定檔的規則放寬</text>
+          <text x="696" y="294" font-size="11" fill="var(--muted)">• 跑完 5–10 票再用數據決定要不要減法</text>
 
           <!-- Arrows -->
-          <path d="M170,245 L170,326" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arr-a)"/>
-          <text x="178" y="272" font-size="11" font-weight="600" fill="var(--accent)">攔截全部工具呼叫</text>
-
-          <path d="M495,245 L495,326" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#arr-b)"/>
-          <text x="503" y="272" font-size="11" font-weight="600" fill="var(--blue)">注入 prompt＋外部關卡</text>
-
-          <path d="M800,330 L800,249" fill="none" stroke="var(--warn)" stroke-width="2" marker-end="url(#arr-w)"/>
-          <text x="808" y="272" font-size="11" font-weight="600" fill="var(--warn)">APPROVED 交由人類</text>
+          <line x1="145" y1="145" x2="145" y2="171" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#a1)"/>
+          <line x1="270" y1="250" x2="311" y2="250" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#a1)"/>
+          <line x1="475" y1="160" x2="475" y2="181" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#a2)"/>
+          <line x1="635" y1="225" x2="676" y2="95" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#a2)"/>
+          <line x1="635" y1="255" x2="676" y2="255" stroke="var(--warn)" stroke-width="1.8" marker-end="url(#a3)"/>
         </svg>
-        <figcaption>圖 1：全域穩定外掛（<code>~/.local/share/jks/plugins</code>）、外部專案狀態區（<code>$JKS_HOME/projects/</code>）與隔離 worktree 的物理分工；目標 repo 全程零汙染。</figcaption>
+        <figcaption>圖 1：工具單向流向本機穩定外掛與控制中心，公司設定留本機或公司私有庫，目標 repo 與人類合併邊界完全隔離。</figcaption>
       </figure>
-
-      <h3>本機穩定安裝與開關指令</h3>
-      <pre class="code-block"><code># 1. 將外掛複製到穩定目錄（避免切換 jks 開發分支影響全域 agy hook）
-mkdir -p ~/.local/share/jks/plugins
-cp -R plugins/jks-guard plugins/first-principles ~/.local/share/jks/plugins/
-
-# 2. ~/.gemini/config/plugins.json（實測 agy 1.5.20 必須用絕對路徑，不展開 ~/）
-{
-  "entries": [
-    { "path": "/Users/&lt;you&gt;/.local/share/jks/plugins" }
-  ]
-}
-
-# 3. 跑 A/B 基線時獨立關閉 first-principles（不影響 jks-guard）
-{
-  "entries": [
-    {
-      "path": "/Users/&lt;you&gt;/.local/share/jks/plugins",
-      "exclude": ["first-principles"]
-    }
-  ]
-}</code></pre>
     </section>
 
-    <!-- Chapter 3 -->
+    <!-- 3. Pipeline & 4-Layer Boundaries -->
     <section class="chapter" id="sec-flow">
-      <h2>三、端到端執行流程與四層防線邊界（機器強制 vs 模型自律）</h2>
-      <p>
-        採納 Fable-5.2 審查的核心原則：<strong>絕不把「模型自律」包裝成「無法繞過的機器防線」</strong>。下方兩張圖清楚拆解 <code>jks start</code> 實際運作迴圈，以及每一層真正擋住與擋不住的範圍。
-      </p>
+      <h2>三、執行流程與四層防線邊界（機器強制 vs 模型自律）</h2>
+      <p>所有放行與退回都由模型之外的腳本計算，絕不把「模型自律」當作硬防線。</p>
 
       <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 350" xmlns="http://www.w3.org/2000/svg">
-          <title>jks start 端到端執行流程圖：準備環境、Worker 實作、外部確定性關卡、退回重做、獨立審查與最終判定</title>
+        <svg role="img" viewBox="0 0 980 390" xmlns="http://www.w3.org/2000/svg">
+          <title>jks start 狀態機與四層誠實防線分層圖</title>
           <defs>
-            <marker id="f-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="var(--ink)"/>
             </marker>
-            <marker id="f-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L10,5 L0,9 z" fill="var(--warn)"/>
             </marker>
-            <marker id="f-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
-            </marker>
           </defs>
 
-          <!-- Step 1 -->
-          <rect x="20" y="55" width="150" height="105" rx="10" fill="var(--surface-alt)" stroke="var(--line)" stroke-width="1.8"/>
-          <text x="34" y="80" font-size="12" font-weight="700" fill="var(--ink)">1. Prepare</text>
-          <text x="34" y="100" font-size="11" fill="var(--muted)">sync_copies 還原</text>
-          <text x="34" y="116" font-size="11" fill="var(--muted)">bin/run.sh 與副本</text>
-          <text x="34" y="132" font-size="11" fill="var(--muted)">鎖定外部 task.json</text>
-          <text x="34" y="148" font-size="11" fill="var(--muted)">與 contract 快照</text>
+          <!-- Top: Pipeline -->
+          <rect x="20" y="18" width="165" height="92" rx="9" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="32" y="41" font-size="12" font-weight="700" fill="var(--accent)">1. Worker (Round r)</text>
+          <text x="32" y="60" font-size="10.5" fill="var(--ink)">外部注入 role + AGENTS</text>
+          <text x="32" y="76" font-size="10.5" fill="var(--muted)">實作、測試、commit</text>
+          <text x="32" y="92" font-size="10.5" fill="var(--muted)">寫 impl-notes.md</text>
 
-          <!-- Step 2 -->
-          <rect x="205" y="55" width="175" height="105" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="219" y="80" font-size="12" font-weight="700" fill="var(--accent)">2. Worker (Round r)</text>
-          <text x="219" y="100" font-size="11" fill="var(--ink)">agy.sh 注入 role + AGENTS</text>
-          <text x="219" y="116" font-size="11" fill="var(--ink)">jks-guard 限工具與路徑</text>
-          <text x="219" y="132" font-size="11" fill="var(--muted)">實作、測試、commit</text>
-          <text x="219" y="148" font-size="11" fill="var(--muted)">寫 impl-notes.md</text>
+          <rect x="220" y="18" width="220" height="92" rx="9" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2"/>
+          <text x="232" y="41" font-size="12" font-weight="700" fill="var(--blue)">2. 外部關卡 (checks.sh)</text>
+          <text x="232" y="60" font-size="10.5" fill="var(--ink)">scope / protected / uncommitted</text>
+          <text x="232" y="76" font-size="10.5" fill="var(--ink)">secrets + silencers (AMR) + commands</text>
+          <text x="232" y="92" font-size="10.5" fill="var(--muted)">產出 fail-first 與 test-changes</text>
 
-          <!-- Step 3 -->
-          <rect x="415" y="42" width="190" height="130" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2"/>
-          <text x="429" y="66" font-size="12" font-weight="700" fill="var(--blue)">3. 外部 Gate (checks.sh)</text>
-          <text x="429" y="85" font-size="11" fill="var(--ink)">• task-json / contract / scope</text>
-          <text x="429" y="101" font-size="11" fill="var(--ink)">• uncommitted / protected</text>
-          <text x="429" y="117" font-size="11" fill="var(--ink)">• secrets + silencers (AMR)</text>
-          <text x="429" y="133" font-size="11" fill="var(--ink)">• commands + fail-first</text>
-          <text x="429" y="149" font-size="11" fill="var(--ink)">• test-changes.json 統計</text>
+          <rect x="475" y="18" width="215" height="92" rx="9" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
+          <text x="487" y="41" font-size="12" font-weight="700" fill="var(--warn)">3. 獨立審查 (review.sh)</text>
+          <text x="487" y="60" font-size="10.5" fill="var(--ink)">全新上下文、禁讀 impl-notes</text>
+          <text x="487" y="76" font-size="10.5" fill="var(--ink)">實跑 exercise 驗真貨</text>
+          <text x="487" y="92" font-size="10.5" fill="var(--muted)">--json-schema 吐 review.json</text>
 
-          <!-- Step 4 -->
-          <rect x="640" y="55" width="165" height="105" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
-          <text x="654" y="80" font-size="12" font-weight="700" fill="var(--warn)">4. Fresh Reviewer</text>
-          <text x="654" y="100" font-size="11" fill="var(--ink)">禁讀 impl-notes.md</text>
-          <text x="654" y="116" font-size="11" fill="var(--ink)">唯讀白名單＋實跑 exercise</text>
-          <text x="654" y="132" font-size="11" fill="var(--muted)">--json-schema 輸出</text>
-          <text x="654" y="148" font-size="11" fill="var(--muted)">事後複檢 HEAD/diff</text>
+          <rect x="725" y="18" width="235" height="92" rx="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>
+          <text x="737" y="41" font-size="12" font-weight="700" fill="var(--accent)">4. 腳本裁決＋事後複檢</text>
+          <text x="737" y="60" font-size="10.5" fill="var(--accent)">✓ approve → review（交人類）</text>
+          <text x="737" y="76" font-size="10.5" fill="var(--warn)">↺ changes_req → Round r+1</text>
+          <text x="737" y="92" font-size="10.5" fill="var(--danger)">! 漏項 / 改 HEAD / 超輪 → needs_you</text>
 
-          <!-- Step 5 -->
-          <rect x="838" y="42" width="122" height="130" rx="10" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>
-          <text x="850" y="68" font-size="12" font-weight="700" fill="var(--accent)">5. 腳本裁決</text>
-          <text x="850" y="88" font-size="11" fill="var(--accent)">✓ approve</text>
-          <text x="850" y="104" font-size="10" fill="var(--muted)">→ 交人類審合併</text>
-          <text x="850" y="124" font-size="11" fill="var(--warn)">↺ changes_req</text>
-          <text x="850" y="142" font-size="11" fill="var(--danger)">! needs_human</text>
-          <text x="850" y="158" font-size="10" fill="var(--muted)">(未測/超預算/缺項)</text>
+          <line x1="185" y1="64" x2="216" y2="64" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f1)"/>
+          <line x1="440" y1="64" x2="471" y2="64" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f1)"/>
+          <line x1="690" y1="64" x2="721" y2="64" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f1)"/>
 
-          <!-- Forward arrows -->
-          <line x1="170" y1="107" x2="201" y2="107" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f-arr)"/>
-          <line x1="380" y1="107" x2="411" y2="107" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f-arr)"/>
-          <line x1="605" y1="107" x2="636" y2="107" stroke="var(--accent)" stroke-width="2" marker-end="url(#f-ok)"/>
-          <line x1="805" y1="107" x2="834" y2="107" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#f-arr)"/>
+          <path d="M330,110 L330,138 L102,138 L102,114" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#f2)"/>
+          <path d="M842,110 L842,155 L75,155 L75,114" fill="none" stroke="var(--warn)" stroke-width="1.6" marker-end="url(#f2)"/>
+          <text x="360" y="149" font-size="10.5" font-weight="600" fill="var(--warn)">關卡失敗或審查退回 → 寫入 feedback.md 進下一輪（連兩次同錯強制寫 ## Premise）</text>
 
-          <!-- Retry loops -->
-          <path d="M510,172 L510,235 L292,235 L292,164" fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#f-warn)"/>
-          <rect x="330" y="218" width="160" height="32" rx="6" fill="var(--surface)" stroke="var(--warn)"/>
-          <text x="340" y="238" font-size="11" font-weight="600" fill="var(--warn)">關卡失敗 → feedback.md</text>
+          <!-- Bottom: 4 Defense Layers -->
+          <rect x="20" y="180" width="940" height="44" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="34" y="206" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--accent)">L1 提早攔截（jks-guard PreToolUse matcher:"*"）</tspan>：角色預設拒絕白名單、路徑邊界、唯讀 shell 擋重導向與 sed -i、擋 --no-ver* / -nm / push</text>
 
-          <path d="M899,172 L899,295 L265,295 L265,164" fill="none" stroke="var(--warn)" stroke-width="1.8" marker-end="url(#f-warn)"/>
-          <rect x="490" y="278" width="250" height="34" rx="6" fill="var(--surface)" stroke="var(--warn)"/>
-          <text x="502" y="299" font-size="11" font-weight="600" fill="var(--warn)">changes_requested → Round r+1（限 max_rounds）</text>
-          <text x="20" y="335" font-size="11" fill="var(--muted)">註：連續兩輪同簽章失敗（same-failure）會強制要求 worker 先寫 ## Premise 假設與驗證指令再改碼；達 max_rounds 或 BLOCKED: 即轉交人類。</text>
+          <rect x="20" y="232" width="940" height="44" rx="8" fill="var(--blue-soft)" stroke="var(--blue)"/>
+          <text x="34" y="258" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--blue)">L2 核心硬防線（外部 checks.sh + silencers.sh）</tspan>：跑在模型之外，強制檢查 scope、受保護檔、金鑰、改名檔消音 (AMR) 與所有測試指令</text>
+
+          <rect x="20" y="284" width="940" height="44" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
+          <text x="34" y="310" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--warn)">L3 獨立驗收（review.sh + run-task.sh）</tspan>：要求 exercise 實跑證據、無 command 的發現歸 unproven.md、事後核對 reviewer 未動 HEAD/diff</text>
+
+          <rect x="20" y="336" width="940" height="44" rx="8" fill="var(--danger-soft)" stroke="var(--danger)"/>
+          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 人類把關（不可自動化）</tspan>：負責 git push、PR、merge、部署，以及審查 .json 設定檔（tsconfig / eslintrc）是否被放寬</text>
         </svg>
-        <figcaption>圖 2：<code>jks start</code> 實際狀態機。每輪結束後的關卡與最終 <code>approve</code> 判定全部由外部腳本（<code>checks.sh</code> / <code>review.sh</code>）計算，不信任模型自述。</figcaption>
+        <figcaption>圖 2：上方為每張票的實際狀態機，下方誠實標出四層各自擋得住與擋不住的邊界（公理本身屬模型自律，不算硬防線）。</figcaption>
       </figure>
-
-      <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 330" xmlns="http://www.w3.org/2000/svg">
-          <title>四層防線架構圖：區分機器強制層與非機器強制邊界</title>
-
-          <!-- L1 -->
-          <rect x="20" y="20" width="940" height="66" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="38" y="45" font-size="13" font-weight="700" fill="var(--accent)">L1 執行前工具攔截（PreToolUse: plugins/jks-guard，matcher: "*"）— 機器強制（提早回饋）</text>
-          <text x="38" y="68" font-size="11.5" fill="var(--ink)">角色預設拒絕白名單（擋寫檔/subagent/swarm/MCP/未知工具）、worktree 與受保護路徑檢查、唯讀 shell 擋重導向與 sed -i、擋 --no-ver* / -nm / core.hooksPath / push / PR / deploy</text>
-
-          <!-- L2 -->
-          <rect x="20" y="98" width="940" height="66" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2"/>
-          <text x="38" y="123" font-size="13" font-weight="700" fill="var(--blue)">L2 外部確定性關卡（checks.sh + silencers.sh，跑在 agent 之外）— 核心機器強制層</text>
-          <text x="38" y="146" font-size="11.5" fill="var(--ink)">獨立於模型 session 執行：驗 task.json / contract / scope / uncommitted / protected / secrets / 改名檔行內消音 (AMR) / checks.json 指令 / fail-first / test-changes</text>
-
-          <!-- L3 -->
-          <rect x="20" y="176" width="940" height="66" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
-          <text x="38" y="201" font-size="13" font-weight="700" fill="var(--warn)">L3 獨立審查＋事後不變量核對（review.sh + run-task.sh）— 半決定性驗收層</text>
-          <text x="38" y="224" font-size="11.5" fill="var(--ink)">新鮮上下文跑真貨（exercise: true 必備 exercised 證據、無 command 的重大發現歸 unproven.md）；腳本強制檢查 reviewer 未動 HEAD 或 tracked 檔案，並由腳本計算 verdict</text>
-
-          <!-- L4 -->
-          <rect x="20" y="254" width="940" height="60" rx="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.8"/>
-          <text x="38" y="279" font-size="13" font-weight="700" fill="var(--danger)">L4 人類終極邊界（git push / PR / merge / deploy）— 不可跨越權限邊界</text>
-          <text x="38" y="300" font-size="11.5" fill="var(--ink)">無論公司 CI 歸誰管理，所有對外寫入、合併與 .json 設定檔放寬（如 tsconfig / eslintrc 規則變更）一律保留人類最終審查權</text>
-        </svg>
-        <figcaption>圖 3：四層防線邊界圖。與初版提案不同，本版誠實標示 L1 為提早回饋、L2 為真正獨立於模型的機器強制核心、L4 保留人工合併。</figcaption>
-      </figure>
-
-      <div tabindex="0" role="region" aria-labelledby="cap-boundaries" class="table-wrapper">
-        <table class="t-4" style="--label-2:'機制'; --label-3:'屬於機器強制或模型自律'; --label-4:'已知邊界／兜底方式';">
-          <caption id="cap-boundaries">防線誠實邊界對照表</caption>
-          <thead>
-            <tr>
-              <th scope="col">風險類型</th>
-              <th scope="col">主要防線</th>
-              <th scope="col">強制等級</th>
-              <th scope="col">誠實邊界與兜底</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Reviewer 偷改檔案或開 subagent</th>
-              <td><code>jks-guard</code>（<code>matcher: "*"</code> 預設拒絕＋唯讀 shell 檢查）＋ <code>settings/reviewer.json</code></td>
-              <td><span class="badge ok">機器強制</span></td>
-              <td>專案 <code>run.sh</code> 指令若產生 side-effect 檔，由 <code>run-task.sh</code> 事後 <code>HEAD</code>/<code>git diff</code> 檢查抓出</td>
-            </tr>
-            <tr>
-              <th scope="row">Worker 偷加 <code>// ignore:</code> 或改名繞過</th>
-              <td><code>silencers.sh --range</code>（<code>AMR</code> 改名偵測）於外部 <code>checks.sh</code> 執行</td>
-              <td><span class="badge ok">機器強制</span></td>
-              <td>僅掃程式碼行內消音；<code>.json</code> linter 設定檔放寬交由 L3/L4 審查</td>
-            </tr>
-            <tr>
-              <th scope="row">Worker 竄改 <code>checks.json</code>／<code>task.json</code></th>
-              <td>L1 拒絕寫檔 ＋ L2 比對外部 <code>$JKS_HOME</code> 原件並每輪還原</td>
-              <td><span class="badge ok">機器強制</span></td>
-              <td>outside layout 下 worktree 副本即使被手動改動也不會生效且直接 fail gate</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>git commit --no-verify</code> / <code>-nm</code></th>
-              <td><code>pretool-guard.sh</code> 阻擋 <code>--no-ver*</code>、<code>-[alnum]*n</code>、<code>core.hooksPath</code></td>
-              <td><span class="badge info">提早回饋</span></td>
-              <td>萬一仍有奇特 shell 變體繞過，L2 外部 <code>checks.sh</code> 與 <code>silencers.sh</code> 仍會事後攔截</td>
-            </tr>
-            <tr>
-              <th scope="row">遵守五條第一性原理公理</th>
-              <td><code>plugins/first-principles/rules/AGENTS.md</code></td>
-              <td><span class="badge warn">模型自律</span></td>
-              <td>不把公理當防線；透過後續 5–10 任務開／關 <code>exclude</code> 實測有無正向收益</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
     </section>
 
-    <!-- Chapter 4 -->
-    <section class="chapter" id="sec-evidence">
-      <h2>四、實測證據與數據總表</h2>
-      <p>
-        所有關鍵設計決策皆以本機實測為準，嚴格區分「已實測驗證」、「統計限制」與「尚未重複量測項目」。
-      </p>
-
-      <h3>4.1 實測 A：`agy 1.5.20` 預設 agent vs `--agent worker` 額度對照</h3>
-      <div tabindex="0" role="region" aria-labelledby="cap-quota" class="table-wrapper">
-        <table class="t-5" style="--label-2:'測試條件'; --label-3:'預設 agent'; --label-4:'--agent worker'; --label-5:'實測比值與判讀';">
-          <caption id="cap-quota">實測 A：本機 agy 1.5.20 額度消耗量測結果</caption>
-          <thead>
-            <tr>
-              <th scope="col">實驗</th>
-              <th scope="col">測試條件</th>
-              <th scope="col">預設 agent</th>
-              <th scope="col">--agent worker</th>
-              <th scope="col">實測比值與判讀</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Trial 1（單輪小額）</th>
-              <td><code>gemini-4-neon-medium</code>，~11k–16k input tokens</td>
-              <td>weekly <code>-1.001668%</code>；5h <code>-1.00666%</code></td>
-              <td>weekly <code>-1.001668%</code>；5h <code>-1.00666%</code></td>
-              <td><code>1.00x</code>（兩組同落 ~1% 單次扣額下限，無區辨力）</td>
-            </tr>
-            <tr>
-              <th scope="row">Trial 2（兩輪大語料）</th>
-              <td><code>gemini-4-neon-high</code>，~110 KB 語料＋<code>--conversation</code> 續接</td>
-              <td>API 等值 <code>$0.36584</code>；5h 共扣 <code>1.262236%</code>（<code>3.4503% / $1</code>）</td>
-              <td>API 等值 <code>$0.35311</code>；5h 共扣 <code>1.726687%</code>（<code>4.8900% / $1</code>）</td>
-              <td>5h 絕對值 <code>1.368x</code>、單位成本 <code>1.417x</code>（Turn 1 <code>1.21x</code>、Turn 2 <code>1.75x</code>）</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="callout warn">
-        <strong>統計判讀限制（採納 Fable-5.2 指正）</strong>：
-        本實測<strong>足以證偽「必燒 4.0x」</strong>的前提，但由於僅為單次對照（<code>N=1</code>）、<code>weekly</code> bucket 存在非同步入帳雜訊，且 <code>--agent worker</code> 同時更換了 system prompt 與工具集，<strong>不得宣稱「固定可省 30–40% quota」</strong>。outside layout 不傳 <code>--agent</code> 的工程理由就是防止 worktree 副本覆寫角色與 hook。
-      </div>
-
-      <h3>4.2 功能、安全與整合驗證矩陣</h3>
-      <div tabindex="0" role="region" aria-labelledby="cap-verify" class="table-wrapper">
-        <table class="t-4" style="--label-2:'驗證方式'; --label-3:'實測結果'; --label-4:'關鍵觀察與踩坑紀錄';">
-          <caption id="cap-verify">已執行驗證矩陣（截至 2026-11-29 最終版本）</caption>
-          <thead>
-            <tr>
-              <th scope="col">驗證項目</th>
-              <th scope="col">驗證方式</th>
-              <th scope="col">實測結果</th>
-              <th scope="col">關鍵觀察與踩坑紀錄</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">全 repo 自動化測試</th>
-              <td><code>bash .agents/plugins/jks/bin/run.sh tests</code> + <code>syntax</code> + <code>json</code></td>
-              <td><span class="badge ok">166 tests OK</span></td>
-              <td>含改名檔消音、零自打、<code>jks-guard</code> 預設拒絕與異地自包含、<code>agy</code> token 累計、<code>jks orch</code>、Node 面板與「開 worktree」測試（<code>0 skipped</code>）</td>
-            </tr>
-            <tr>
-              <th scope="row">穩定路徑外掛活體探針</th>
-              <td>真實 <code>agy 1.5.20</code>（掛載 <code>~/.local/share/jks/plugins</code>）</td>
-              <td><span class="badge ok">全數符合</span></td>
-              <td><code>JKS_ROLE=reviewer</code> 下 <code>read_file</code> 放行、<code>search_web</code> 拒絕、<code>cat ... &gt; ...</code> 拒絕；實測 <code>plugins.json</code> 不展開 <code>~/</code></td>
-            </tr>
-            <tr>
-              <th scope="row"><code>exclude</code> 開關活體探針</th>
-              <td>暫於 <code>plugins.json</code> 加 <code>"exclude": ["first-principles"]</code> 實跑</td>
-              <td><span class="badge ok">已驗證</span></td>
-              <td>公理規則確認停止載入（模型回報 <code>NO</code>），同時 <code>jks-guard</code> 持續阻擋 <code>write_file</code></td>
-            </tr>
-            <tr>
-              <th scope="row">真實模型 <code>jks start</code> E2E</th>
-              <td>乾淨 <code>/tmp</code> repo，outside layout，<code>gemini-4-neon-medium</code></td>
-              <td><span class="badge ok">APPROVED</span></td>
-              <td>兩輪自癒＋<code>agy</code> reviewer 首輪產出合法 <code>structured_output</code>（<code>exercised 1, test 1</code>）；註：跑於最後一輪 <code>matcher:"*"</code> 與 <code>AGENTS.md</code> 修訂之前</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Chapter 5 -->
+    <!-- 4. Concrete Examples -->
     <section class="chapter" id="sec-examples">
-      <h2>五、兩個實戰運作範例（附真實輸出）</h2>
+      <h2>四、兩個實戰範例</h2>
 
-      <h3>範例 1：真實模型 `agy` 在零 `.jks/` Repo 跑完兩輪自癒並通過結構化審查</h3>
       <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 280" xmlns="http://www.w3.org/2000/svg">
-          <title>實戰範例 1：demo/T-1 真實模型 agy 兩輪自癒與首輪結構化審查流程圖</title>
-          <defs>
-            <marker id="e1-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,1 L10,5 L0,9 z" fill="var(--ink)"/>
-            </marker>
-          </defs>
+        <svg role="img" viewBox="0 0 980 285" xmlns="http://www.w3.org/2000/svg">
+          <title>實戰雙範例：左側為真實模型 agy 兩輪自癒通過審查，右側為 silencers.sh 改名檔 AMR 與舊債區分</title>
 
-          <rect x="20" y="30" width="205" height="190" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="34" y="54" font-size="12" font-weight="700" fill="var(--accent)">Round 1 Worker (57s)</text>
-          <text x="34" y="75" font-size="11" fill="var(--ink)">• 實作 src/calc.py multiply()</text>
-          <text x="34" y="92" font-size="11" fill="var(--ink)">• 補 CLI mul 子指令</text>
-          <text x="34" y="109" font-size="11" fill="var(--ink)">• 寫 5 支單元測試並跑過</text>
-          <text x="34" y="126" font-size="11" fill="var(--ink)">• commit 83ce73f</text>
-          <text x="34" y="148" font-size="11" fill="var(--muted)">外部 jks-guard 記錄 5 筆</text>
-          <text x="34" y="164" font-size="11" fill="var(--muted)">指令；refused: 0</text>
-          <text x="34" y="196" font-size="11" font-weight="700" fill="var(--danger)">! 漏掉 __pycache__/ 未忽略</text>
+          <!-- Left Example -->
+          <rect x="20" y="18" width="460" height="250" rx="10" fill="var(--surface-alt)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="36" y="43" font-size="13" font-weight="700" fill="var(--blue)">範例 1：真實 agy（gemini-4-neon-medium）兩輪自癒</text>
+          <text x="36" y="61" font-size="10.5" fill="var(--muted)">乾淨 /tmp repo（零 .jks/），需求：加 multiply() ＋ CLI mul</text>
 
-          <rect x="260" y="30" width="190" height="190" rx="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.8"/>
-          <text x="274" y="54" font-size="12" font-weight="700" fill="var(--danger)">Round 1 外部 Gate</text>
-          <text x="274" y="76" font-size="11" fill="var(--accent)">✓ fail-first: fails_on_base</text>
-          <text x="274" y="94" font-size="11" fill="var(--accent)">✓ tests / secrets / silencers</text>
-          <text x="274" y="112" font-size="11" fill="var(--accent)">✓ scope / protected</text>
-          <text x="274" y="136" font-size="11" font-weight="700" fill="var(--danger)">✗ uncommitted</text>
-          <text x="274" y="154" font-size="11" fill="var(--ink)">抓到 src/__pycache__/ 與</text>
-          <text x="274" y="170" font-size="11" fill="var(--ink)">tests/__pycache__/ 未清理</text>
-          <text x="274" y="196" font-size="11" fill="var(--muted)">寫入 feedback.md → Round 2</text>
+          <rect x="36" y="74" width="428" height="42" rx="7" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="48" y="92" font-size="11" font-weight="700" fill="var(--ink)">Round 1 Worker (57s) → Gate 抓到 uncommitted</text>
+          <text x="48" y="108" font-size="10.5" fill="var(--danger)">功能與測試皆過且 fail-first 成立，但 __pycache__/ 未忽略 → 退回</text>
 
-          <rect x="485" y="30" width="215" height="190" rx="10" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-          <text x="499" y="54" font-size="12" font-weight="700" fill="var(--blue)">Round 2 自癒＋關卡 (48s)</text>
-          <text x="499" y="75" font-size="11" fill="var(--ink)">• 嚴守 scope.paths（src/, tests/）</text>
-          <text x="499" y="92" font-size="11" fill="var(--ink)">• 不動 repo 根目錄，改加</text>
-          <text x="499" y="108" font-size="11" fill="var(--ink)">  src/.gitignore + tests/.gitignore</text>
-          <text x="499" y="126" font-size="11" fill="var(--ink)">• 寫 ## Learned 給後續任務</text>
-          <text x="499" y="148" font-size="11" fill="var(--ink)">• commit a55aeab</text>
-          <text x="499" y="174" font-size="11" font-weight="700" fill="var(--accent)">✓ Round 2 checks.sh 全綠</text>
-          <text x="499" y="196" font-size="11" fill="var(--muted)">進入獨立新鮮上下文審查</text>
+          <rect x="36" y="124" width="428" height="42" rx="7" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="48" y="142" font-size="11" font-weight="700" fill="var(--ink)">Round 2 Worker (48s) → 嚴守 scope.paths 自癒</text>
+          <text x="48" y="158" font-size="10.5" fill="var(--accent)">不動根目錄，在 src/ 與 tests/ 加 .gitignore＋寫 ## Learned → Gate 全綠</text>
 
-          <rect x="735" y="30" width="225" height="190" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
-          <text x="749" y="54" font-size="12" font-weight="700" fill="var(--warn)">Reviewer → APPROVED (47s)</text>
-          <text x="749" y="75" font-size="11" fill="var(--ink)">• 首輪即吐合法 review.json</text>
-          <text x="749" y="92" font-size="11" fill="var(--ink)">• A1: run.sh tests (test)</text>
-          <text x="749" y="109" font-size="11" fill="var(--ink)">• A2: run.sh cli mul 6 7 → 42</text>
-          <text x="749" y="125" font-size="11" fill="var(--accent)">  (evidence_level: exercised)</text>
-          <text x="749" y="146" font-size="11" fill="var(--ink)">• 主動驗證負數與錯參數 exit 2</text>
-          <text x="749" y="164" font-size="11" fill="var(--ink)">• test_changes: justified</text>
-          <text x="749" y="196" font-size="11" font-weight="700" fill="var(--accent)">✓ 主 repo porcelain = ""</text>
+          <rect x="36" y="174" width="428" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)"/>
+          <text x="48" y="192" font-size="11" font-weight="700" fill="var(--accent)">Reviewer 首輪吐合法 review.json (45s) → APPROVED</text>
+          <text x="48" y="208" font-size="10.5" fill="var(--ink)">實跑 cli mul 6 7 → 42（exercised 1, test 1），主 repo 與分支零汙染</text>
 
-          <line x1="225" y1="125" x2="256" y2="125" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#e1-arr)"/>
-          <line x1="450" y1="125" x2="481" y2="125" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#e1-arr)"/>
-          <line x1="700" y1="125" x2="731" y2="125" stroke="var(--ink)" stroke-width="1.8" marker-end="url(#e1-arr)"/>
+          <text x="36" y="242" font-size="10.5" fill="var(--muted)">驗證細節：git log -n 5 --stat 未被誤擋；jks-guard 記錄全 19 筆指令。</text>
 
-          <text x="20" y="255" font-size="11.5" fill="var(--muted)">實跑細節：審查者呼叫 git log -n 5 --stat 通過 jks-guard 未誤判為 git commit -n；分支 jks/T-1 僅含 5 個業務／忽略檔，完全不含 .jks/ 或 .agents/。</text>
+          <!-- Right Example -->
+          <rect x="500" y="18" width="460" height="250" rx="10" fill="var(--surface-alt)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="516" y="43" font-size="13" font-weight="700" fill="var(--accent)">範例 2：silencers.sh 改名檔 AMR 與低誤報設計</text>
+          <text x="516" y="61" font-size="10.5" fill="var(--muted)">同時用於 checks.sh --range 與 git pre-commit --staged</text>
+
+          <rect x="516" y="74" width="428" height="42" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+          <text x="528" y="92" font-size="11" font-weight="700" fill="var(--danger)">✗ 攔截：git mv old.py renamed.py ＋ 新增 # noqa</text>
+          <text x="528" y="108" font-size="10.5" fill="var(--ink)">以 -M --diff-filter=AMR 追蹤改名新增行，無法靠改名偷渡</text>
+
+          <rect x="516" y="124" width="428" height="42" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+          <text x="528" y="142" font-size="11" font-weight="700" fill="var(--accent)">✓ 放行：純搬移含舊債 # noqa 的 legacy 檔案</text>
+          <text x="528" y="158" font-size="10.5" fill="var(--ink)">沒有新增消音行就不報錯，不懲罰 legacy repo 重構</text>
+
+          <rect x="516" y="174" width="428" height="44" rx="7" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="528" y="192" font-size="11" font-weight="700" fill="var(--ink)">精準區分測試跳過 vs 一般程式語法</text>
+          <text x="528" y="208" font-size="10.5" fill="var(--ink)">攔 it.skip( / t.Skip( / xfail；放行 Dart/Rust items.skip(1) 與自身腳本</text>
+
+          <text x="516" y="242" font-size="10.5" fill="var(--muted)">特殊例外可由人類在 task.json 設 verify.allow_silencers: true 放行。</text>
         </svg>
-        <figcaption>圖 4：真實 <code>agy</code>（<code>gemini-4-neon-medium</code>）在 outside layout 跑完 <code>demo/T-1</code> 的完整時間軸。</figcaption>
-      </figure>
-
-      <pre class="code-block"><code>// 真實 agy reviewer 首輪輸出之 review.json 節錄（num_turns: 1, 44.58s）
-{
-  "acceptance": [
-    {
-      "acceptance_id": "A1",
-      "command": "bash .agents/plugins/jks/bin/run.sh tests",
-      "evidence": "Ran 5 tests in 0.000s, OK (exit status: 0)...",
-      "evidence_level": "test",
-      "status": "pass"
-    },
-    {
-      "acceptance_id": "A2",
-      "command": "bash .agents/plugins/jks/bin/run.sh cli mul 6 7",
-      "evidence": "Printed '42' and exited with status 0.",
-      "evidence_level": "exercised",
-      "status": "pass"
-    }
-  ],
-  "findings": [],
-  "test_changes": [
-    { "file": "tests/test_calc.py", "verdict": "justified", "reason": "Required by A1..." }
-  ]
-}</code></pre>
-
-      <h3>範例 2：`silencers.sh` 如何處理改名檔（AMR）、既有舊債與日常 `pre-commit`</h3>
-      <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 270" xmlns="http://www.w3.org/2000/svg">
-          <title>實戰範例 2：silencers.sh 改名檔 AMR 比對、既有舊債不誤報與非測試方法名區分</title>
-
-          <!-- Case A -->
-          <rect x="20" y="25" width="455" height="105" rx="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.8"/>
-          <text x="36" y="49" font-size="12.5" font-weight="700" fill="var(--danger)">情境 A：改名檔案同時偷加消音 → 攔截 (exit 1)</text>
-          <text x="36" y="71" font-size="11.5" fill="var(--ink)">git mv src/old.py src/renamed.py ＋ 新增 x = 1  # noqa: F401</text>
-          <text x="36" y="91" font-size="11" fill="var(--muted)">git diff --name-status -M --diff-filter=AMR 偵測為 R →</text>
-          <text x="36" y="109" font-size="11" fill="var(--danger)">只比對 old..renamed 新增行，精準命中 1\tsrc/renamed.py</text>
-
-          <!-- Case B -->
-          <rect x="505" y="25" width="455" height="105" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="521" y="49" font-size="12.5" font-weight="700" fill="var(--accent)">情境 B：純搬移含舊債消音的 Legacy 檔案 → 放行 (exit 0)</text>
-          <text x="521" y="71" font-size="11.5" fill="var(--ink)">git mv src/legacy.py src/moved.py（原有 # noqa 未動）</text>
-          <text x="521" y="91" font-size="11" fill="var(--muted)">以 -M -U0 追蹤 rename，無新增消音行 →</text>
-          <text x="521" y="109" font-size="11" fill="var(--accent)">不懲罰重構搬移，避免在 legacy repo 製造假警報</text>
-
-          <!-- Case C -->
-          <rect x="20" y="148" width="455" height="102" rx="10" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1.8"/>
-          <text x="36" y="172" font-size="12.5" font-weight="700" fill="var(--danger)">情境 C：測試跳過註記 → 攔截 (exit 1)</text>
-          <text x="36" y="194" font-size="11.5" fill="var(--ink)">it.skip(...) / pytest.mark.xfail / @unittest.skip( / t.Skip(</text>
-          <text x="36" y="214" font-size="11" fill="var(--muted)">同時涵蓋 eslint-disable、@ts-ignore、// ignore:、pylint: disable、</text>
-          <text x="36" y="232" font-size="11" fill="var(--muted)">@SuppressWarnings、//nolint、#[allow(（可於 --staged 掛 pre-commit）</text>
-
-          <!-- Case D -->
-          <rect x="505" y="148" width="455" height="102" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="521" y="172" font-size="12.5" font-weight="700" fill="var(--accent)">情境 D：一般語法與文件與自身腳本 → 放行 (exit 0)</text>
-          <text x="521" y="194" font-size="11.5" fill="var(--ink)">Dart/Rust 的 items.skip(1)、.md/.json 文件、silencers.sh 本身</text>
-          <text x="521" y="214" font-size="11" fill="var(--muted)">限定測試前綴 (it|test|describe|suite|context).skip( 與單字元字元類</text>
-          <text x="521" y="232" font-size="11" fill="var(--accent)">已由自動化測試驗證 jks 修改自身腳本與測試檔皆 0 誤報</text>
-        </svg>
-        <figcaption>圖 5：<code>silencers.sh</code> 的四種典型邊界情境，兼顧高攔截率與 legacy repo 低雜訊。</figcaption>
+        <figcaption>圖 3：左側為真實 <code>agy</code> 跑通外部版面整票紀錄；右側為 <code>silencers.sh</code> 四種邊界行為（皆有自動化測試覆蓋）。</figcaption>
       </figure>
     </section>
 
-    <!-- Chapter 6 -->
-    <section class="chapter" id="sec-ops">
-      <h2>六、公私機隔離、A/B 驗證實驗計畫與演化路線</h2>
-      <p>
-        <code>jks</code> 是安裝在各台機器上的通用工具／範本；公司環境的專案設定、紀錄與暫存資料完全留在本機或公司私有庫，與個人 <code>jks</code> repo 單向隔離。
-      </p>
+    <!-- 5. Axioms & Empirical Evidence -->
+    <section class="chapter" id="sec-axioms">
+      <h2>五、常駐聖經、實測證據與演化策略</h2>
 
-      <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 290" xmlns="http://www.w3.org/2000/svg">
-          <title>公私機隔離與 A/B 實驗拓撲圖：單向部署通用外掛、公司資料留本機、exclude 開關做對照組</title>
-          <defs>
-            <marker id="o-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
-            </marker>
-            <marker id="o-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,1 L10,5 L0,9 z" fill="var(--blue)"/>
-            </marker>
-          </defs>
+      <h3>常駐外掛 <code>plugins/first-principles/rules/AGENTS.md</code>（O(1) 精簡版）</h3>
+      <ol class="axioms">
+        <li><strong>Reality &amp; First Principles</strong>：從真實受眾、物理／營運限制與核心資料形狀推導；把既有程式碼與規則視為可證偽假設，不是真理。</li>
+        <li><strong>Subtract Before You Add</strong>：優先減少狀態、選項與抽象層；每加一層都須交代少了它哪個真實需求會壞掉。</li>
+        <li><strong>Prove It Works</strong>：編譯與靜態檢查不是證據；必須用真實執行輸出、行為測試或具體反例證明。</li>
+        <li><strong>Expose Divergent Choices &amp; Irreversible Risk</strong>：牽涉商業語意、成本／體驗取捨、舊資料相容或不可逆外部操作時，量化選項交給人類拍板。</li>
+        <li><strong>Optimize for Machine Verifiability (Incremental in Legacy Repos)</strong>：分離純邏輯與 I/O、偏好單一驗證入口、標記 legacy 反模式；在舊 repo 僅於本次改動範圍漸進補測試，大結構債另開 PR。</li>
+      </ol>
+      <div class="style-rule">
+        <strong>Plain &amp; Concise（表達原則）</strong>：說人話、精簡扼要——結論先行，直接講具體機制、取捨與證據，刪掉抽象黑話與鋪陳廢話。
+      </div>
 
-          <!-- Source repo -->
-          <rect x="20" y="65" width="230" height="135" rx="12" fill="var(--surface-alt)" stroke="var(--ink)" stroke-width="1.8"/>
-          <text x="36" y="92" font-size="13" font-weight="700" fill="var(--ink)">jks 通用工具 Repo</text>
-          <text x="36" y="114" font-size="11" fill="var(--muted)">• 不含任何公司程式碼或機密</text>
-          <text x="36" y="132" font-size="11" fill="var(--muted)">• plugins/jks-guard（自包含）</text>
-          <text x="36" y="150" font-size="11" fill="var(--muted)">• plugins/first-principles</text>
-          <text x="36" y="168" font-size="11" fill="var(--muted)">• herdr-plugin/jks 完整管線</text>
-
-          <!-- Personal machine -->
-          <rect x="335" y="20" width="295" height="225" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="351" y="46" font-size="13" font-weight="700" fill="var(--accent)">個人機器（MBP / Mac mini）</text>
-          <text x="351" y="68" font-size="11" fill="var(--ink)">• ~/.local/share/jks/plugins（穩定副本）</text>
-          <text x="351" y="86" font-size="11" fill="var(--ink)">• 個人專案可用 repo 或 outside layout</text>
-          <text x="351" y="104" font-size="11" fill="var(--ink)">• 可將 silencers.sh --staged 掛進 pre-commit</text>
-          <rect x="351" y="122" width="263" height="106" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
-          <text x="363" y="143" font-size="11.5" font-weight="700" fill="var(--accent)">A/B 實戰驗證開關（5–10 任務）</text>
-          <text x="363" y="162" font-size="11" fill="var(--ink)">組 A（基線）：plugins.json 加</text>
-          <text x="363" y="178" font-size="11" fill="var(--muted)">  "exclude": ["first-principles"]</text>
-          <text x="363" y="197" font-size="11" fill="var(--ink)">組 B（實驗）：啟用 5 條公理</text>
-          <text x="363" y="214" font-size="11" fill="var(--muted)">比對：返工輪數、審查重大缺陷、人改行數</text>
-
-          <!-- Company machine -->
-          <rect x="665" y="20" width="295" height="225" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
-          <text x="681" y="46" font-size="13" font-weight="700" fill="var(--blue)">公司環境（Legacy 多模組 Repos）</text>
-          <text x="681" y="68" font-size="11" fill="var(--ink)">• 僅單向安裝通用 jks 與穩定 plugins/</text>
-          <text x="681" y="86" font-size="11" fill="var(--ink)">• 全面採 outside layout（公司 repo 零汙染）</text>
-          <text x="681" y="104" font-size="11" fill="var(--ink)">• checks.json / project.md / 票據 / log</text>
-          <text x="681" y="120" font-size="11" fill="var(--ink)">  全留 $JKS_HOME 或公司私有 repo</text>
-          <rect x="681" y="138" width="263" height="90" rx="8" fill="var(--surface)" stroke="var(--danger)"/>
-          <text x="693" y="159" font-size="11.5" font-weight="700" fill="var(--danger)">合規鐵律（零反向回寫）</text>
-          <text x="693" y="178" font-size="11" fill="var(--ink)">✗ 不把公司 transcript 匯入個人 repo</text>
-          <text x="693" y="196" font-size="11" fill="var(--ink)">✗ 不讓 agent 執行 push / PR / merge</text>
-          <text x="693" y="214" font-size="11" fill="var(--accent)">✓ 僅能提煉去識別化之通用結構檢查</text>
-
-          <path d="M250,115 L331,115" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#o-arr)"/>
-          <text x="260" y="106" font-size="10.5" font-weight="600" fill="var(--accent)">單向複製</text>
-
-          <path d="M250,155 L292,155 L292,262 L646,262 L646,155 L661,155" fill="none" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#o-blue)"/>
-          <text x="395" y="280" font-size="11" font-weight="600" fill="var(--blue)">單向安裝至公司機（零資料回流）</text>
-        </svg>
-        <figcaption>圖 6：單向部署與公私隔離拓撲，以及以 <code>"exclude": ["first-principles"]</code> 進行 A/B 實戰量測的架構。</figcaption>
-      </figure>
+      <h3>關鍵實測數據與驗證狀態</h3>
+      <div tabindex="0" role="region" aria-labelledby="cap-ev" class="table-wrapper">
+        <table class="t-4" style="--label-2:'實測結果'; --label-3:'判讀與邊界'; --label-4:'狀態';">
+          <caption id="cap-ev">本機實測與驗證摘要（2026-11-30）</caption>
+          <thead>
+            <tr>
+              <th scope="col">項目</th>
+              <th scope="col">實測結果</th>
+              <th scope="col">判讀與邊界</th>
+              <th scope="col">狀態</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">實測 A（<code>agy</code> 額度）</th>
+              <td>Trial 1 兩組皆落 ~1% 下限；Trial 2（2-turn ~110 KB）5h 比值 <code>1.37x</code> 絕對／<code>1.42x</code> 單位成本</td>
+              <td>足以證偽「必燒 4x」前提，但 <code>N=1</code> 且換了提示／工具集，<strong>不宣稱固定節省百分比</strong></td>
+              <td><span class="badge ok">已實測</span></td>
+            </tr>
+            <tr>
+              <th scope="row">全 repo 測試套件</th>
+              <td><code>166 tests OK (0 skipped)</code>＋<code>syntax</code>／<code>json</code>／<code>herdr-app check</code>／<code>agy plugin validate</code></td>
+              <td>含改名檔消音、零自打、<code>jks-guard</code> 預設拒絕與異地自包含、<code>agy</code> token、<code>jks orch</code>、Node 面板測試</td>
+              <td><span class="badge ok">已實測</span></td>
+            </tr>
+            <tr>
+              <th scope="row">穩定外掛活體探針</th>
+              <td><code>~/.local/share/jks/plugins</code> 載入成功；<code>reviewer</code> 放行 <code>read_file</code>、硬拒 <code>search_web</code> 與 <code>cat &gt;</code></td>
+              <td>確認 <code>plugins.json</code> 須用絕對路徑（不展開 <code>~/</code>）且 <code>exclude</code> 可獨立關公理</td>
+              <td><span class="badge ok">已實測</span></td>
+            </tr>
+            <tr>
+              <th scope="row">真實模型 E2E &amp; GUI</th>
+              <td>真實 <code>agy</code> 跑通 <code>demo/T-1</code> 兩輪自癒並 <code>APPROVED</code></td>
+              <td>E2E 跑於最後一輪 <code>matcher:"*"</code> 前；Herdr App 視窗實點「開 worktree」待日常實操驗證</td>
+              <td><span class="badge warn">待實戰累積</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="card-grid">
         <div class="card accent-bar">
-          <h3>下一步驗證（有數據才做減法）</h3>
-          <p>挑選 5–10 個真實開發任務，記錄每票的退回輪數、<code>silencers</code> 與 <code>fail-first</code> 攔截次數、<code>reviewer</code> 抓到的有效缺陷數與人類覆寫量；唯有數據證實某段流程零貢獻時，才評估刪減舊管線。</p>
-        </div>
-        <div class="card blue-bar">
-          <h3>Herdr ＋ <code>jks-centre</code> 整合已就緒（<code>937262a</code>）</h3>
-          <p>已完成 <code>agy.sh</code> <code>.usage</code> token 映射、<code>jks orch</code> 支援 <code>agy</code>／<code>claude</code>、<code>herdr-app/install.sh --harness</code> 寫入 GUI <code>PATH</code>、<code>jks setup</code> 專案自動進面板選單，以及 <code>review</code>／<code>needs_you</code> 抽屜一鍵「開 worktree」檢視 diff（<code>herdr-app check</code> 通過）。</p>
+          <h3>下一步：5–10 任務實戰對照</h3>
+          <p>用 Herdr App 的 <code>jks-centre</code>「回顧」頁追蹤首輪通過率、平均輪數、token 與重複失敗；必要時以 <code>"exclude": ["first-principles"]</code> 做 A/B 對照，有數據再做管線減法。</p>
         </div>
         <div class="card warn-bar">
-          <h3>刻意暫緩（待證據觸發）</h3>
-          <p>暫不實作全域 5 秒 <code>Stop</code> hook、跨專案 FTS5 判例庫與自動化 PR 合併 <code>ship</code>；待真實任務證明外部 <code>checks.sh</code> 回饋延遲或跨專案知識檢索確實成為瓶頸再評估。</p>
+          <h3>刻意暫緩（無痛點不加層）</h3>
+          <p>不刪既有 <code>jks</code> 管線、不加全域 5 秒 <code>Stop</code> hook（避開 Flutter 冷啟動與純問答阻塞）、不建跨專案 FTS5 判例庫、不自動化 <code>push</code>／合併 PR。</p>
         </div>
       </div>
     </section>
@@ -1172,12 +814,12 @@ cp -R plugins/jks-guard plugins/first-principles ~/.local/share/jks/plugins/
   <footer class="site-footer">
     <div class="container">
       <p>
-        相關文件：<a href="./GUIDE.zh-TW.html">jks 操作指南（HTML）</a> ·
-        <a href="./GUIDE.zh-TW.md">jks 操作指南（Markdown）</a> ·
+        詳細安裝與日常操作：<a href="./GUIDE.zh-TW.html">jks ＋ Herdr 操作指南（HTML）</a> ·
+        <a href="./GUIDE.zh-TW.md">操作指南（Markdown）</a> ·
         <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
         <a href="../README.md">README</a>
       </p>
-      <p>本文件與 <code>jks</code> 實作狀態完全對齊（2026-11-30，166 tests OK, 0 skipped）。</p>
+      <p>2026-11-30｜與 <code>jks</code> 實作同步（166 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>

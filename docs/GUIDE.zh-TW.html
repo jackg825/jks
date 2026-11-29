@@ -457,6 +457,18 @@ jks setup --repo /path/to/project</code></pre>
         這會在 <code>~/.local/share/jks/projects/&lt;專案&gt;/</code> 建立 <code>checks.json</code>、<code>project.md</code>、<code>settings/</code> 與 <code>repo.path</code>，並且<strong>自動出現在 Herdr App 面板的專案切換選單</strong>（不需先開第一張票）。填入該專案的檢查指令與簡短慣例後即可開票。
       </p>
       <p>若為個人專案且希望將檢查規則跟著程式碼進版控，亦可改用<strong>專案內版面</strong>：<code>cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/</code>。</p>
+
+      <h3>公司電腦部署與積累方式（兩階段，免過早多管一個 Repo）</h3>
+      <div class="card-grid">
+        <div class="card accent-bar">
+          <h3>Day 1：先用公司機本機 <code>$JKS_HOME</code></h3>
+          <p>在公司機單向 <code>git clone</code> 個人 <code>jks</code>（只拉更新、不回推公司內容）→ 複製 <code>plugins/</code> 到 <code>~/.local/share/jks/plugins</code> → 對公司 repo 跑 <code>jks setup --repo &lt;路徑&gt;</code>。全部設定與紀錄留在公司機本機，零額外 repo 摩擦。</p>
+        </div>
+        <div class="card blue-bar">
+          <h3>Day N：要備份或團隊共享時再建公司私有設定庫</h3>
+          <p>累積出穩定的公司 <code>checks.json</code>、<code>project.md</code> 與 <code>settings/</code> 後，再開公司私有 repo（如 <code>jks-work-projects</code>）對應 <code>~/.local/share/jks/projects/</code>。<strong>不進版控</strong>：<code>state.db</code>、<code>worktrees/</code>、暫存 log 與各機路徑不同的 <code>repo.path</code>（新機重跑 <code>jks setup --repo</code> 自動補寫）。</p>
+        </div>
+      </div>
     </section>
 
     <!-- Section 2 -->

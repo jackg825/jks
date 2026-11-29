@@ -186,6 +186,11 @@ jks setup --repo /path/to/project
 
 兩種版面同時存在時用外部那份，`jks start` 一開始會印出這次用的是哪個目錄。
 
+**公司電腦安裝與積累（兩階段，不需一開始就多管一個 repo）**
+
+- **Day 1（先跑起來）**：在公司電腦單向 `git clone` 個人 `jks`（只拉工具更新，絕不推公司內容回個人遠端）→ 將 `plugins/` 複製到 `~/.local/share/jks/plugins` 並以絕對路徑掛進 `~/.gemini/config/plugins.json` → 對每個公司 repo 執行 `jks setup --repo <路徑>`。所有公司設定與紀錄都自動留在公司機本機的 `~/.local/share/jks/`，零汙染公司 repo。
+- **Day N（需要換機備份或跟同事共享時）**：在公司私有 Git 開一個設定庫（例如 `jks-work-projects`），**只版控 `projects/` 底下的設定**（`checks.json`、`project.md`、`settings/`、自訂檢查腳本），掛載或 symlink 至 `~/.local/share/jks/projects/`。**不要進版控**：`state.db`、`worktrees/`、`tasks/` 暫存日誌，以及各機路徑不同的 `repo.path`（新機器對各 repo 跑一次 `jks setup --repo <本地路徑>` 會自動補寫 `repo.path` 且保留既有設定）。
+
 **3. 裝控制中心面板（選用）**
 
 ```bash
