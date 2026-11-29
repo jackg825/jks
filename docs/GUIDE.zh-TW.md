@@ -444,7 +444,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
 - **agy 的 `unattended` 模式是選用的**：帶上 `--dangerously-skip-permissions --sandbox`，所有工具呼叫自動核准，hook 的拒絕清單照常生效。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。
-- **合併是手動的**，沒有合併佇列。
+- **合併與推送的人類邊界**：在 `jks` 背景任務角色（`JKS_ROLE` 有值）下，`git push`、開／合 PR、deploy 與 `git reset --hard` 一律硬拒絕（沒有合併佇列）；一般互動對話（未設 `JKS_ROLE`）在專案內版面改回 `force_ask` 強制跳出確認，經你明確核准才執行。
 - **排程是手動觸發**：`jks tick` 一次啟動一張，沒有常駐的排程器。
 - **幾項關卡只用假模型測過**：花費上限、金鑰掃描、同樣失敗兩次的處理。
 - **worktree 與分支不會自動清除**。
