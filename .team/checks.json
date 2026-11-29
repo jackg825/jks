@@ -1,0 +1,27 @@
+{
+  "commands": [
+    {
+      "name": "syntax",
+      "run": "for f in herdr-plugin/agent-team/bin/team herdr-plugin/agent-team/lib/*.sh herdr-plugin/agent-team/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/agent-team/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
+    },
+    {
+      "name": "json",
+      "run": "for f in herdr-plugin/agent-team/schemas/*.json project-template/.team/*.json project-template/.team/settings/*.json project-template/.agents/plugins/agent-team/*.json .team/checks.json .team/settings/*.json; do jq -e . \"$f\" >/dev/null || { echo \"bad JSON: $f\"; exit 1; }; done"
+    },
+    {
+      "name": "tests",
+      "run": "python3 -m unittest discover -s tests"
+    }
+  ],
+  "tests": {
+    "paths": ["tests/test_"],
+    "run": "python3 -m unittest {files}"
+  },
+  "exercise": {
+    "commands": [
+      {"name": "cli", "run": "bash tests/try-team.sh <team arguments>"},
+      {"name": "pipeline", "run": "python3 tests/test_gates.py <TestClass>[.<test_method>]"}
+    ],
+    "notes": "The product is the team command. tests/try-team.sh runs this checkout's CLI against a throwaway state directory and prints it as TEAM_HOME=...; set TRY_TEAM_HOME to reuse one across calls. tests/test_gates.py drives the whole pipeline (worker, gate, reviewer, verdict) with a fake model in a temporary repository."
+  }
+}
