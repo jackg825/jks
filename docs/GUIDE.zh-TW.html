@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>jks ＋ Herdr 操作指南（Guideline）｜安裝、雙軌工作流與指令速查</title>
+  <style>
+    :root {
+      --bg-light: #f6f5f0;
+      --bg-dark: #0f1413;
+      --surface-light: #ffffff;
+      --surface-dark: #161e1c;
+      --surface-alt-light: #eaefe9;
+      --surface-alt-dark: #1e2926;
+      --ink-light: #162421;
+      --ink-dark: #e6efec;
+      --muted-light: #4a5e58;
+      --muted-dark: #9cb2ab;
+      --line-light: #cad4cc;
+      --line-dark: #2c3d38;
+      --accent-light: #145a4b;
+      --accent-dark: #63d4ba;
+      --accent-soft-light: #e1f0ec;
+      --accent-soft-dark: #16332c;
+      --blue-light: #1d4d78;
+      --blue-dark: #7ab8f5;
+      --blue-soft-light: #e4eef9;
+      --blue-soft-dark: #192b3d;
+      --warn-light: #8d4212;
+      --warn-dark: #f2a663;
+      --warn-soft-light: #fbf0e4;
+      --warn-soft-dark: #342317;
+      --danger-light: #9b2829;
+      --danger-dark: #f28484;
+      --danger-soft-light: #fceaea;
+      --danger-soft-dark: #381c1d;
+      --focus-light: #b86c00;
+      --focus-dark: #ffd166;
+      --thumb-light: #637670;
+      --thumb-dark: #809690;
+      --track-light: #e6ebe5;
+      --track-dark: #18211f;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light);
+      --muted: var(--muted-light);
+      --line: var(--line-light);
+      --accent: var(--accent-light);
+      --accent-soft: var(--accent-soft-light);
+      --blue: var(--blue-light);
+      --blue-soft: var(--blue-soft-light);
+      --warn: var(--warn-light);
+      --warn-soft: var(--warn-soft-light);
+      --danger: var(--danger-light);
+      --danger-soft: var(--danger-soft-light);
+      --focus: var(--focus-light);
+      --thumb: var(--thumb-light);
+      --track: var(--track-light);
+
+      --sans: "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --serif: "Noto Serif TC", "Songti TC", Georgia, serif;
+      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--thumb) var(--track);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark);
+        --muted: var(--muted-dark);
+        --line: var(--line-dark);
+        --accent: var(--accent-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --blue: var(--blue-dark);
+        --blue-soft: var(--blue-soft-dark);
+        --warn: var(--warn-dark);
+        --warn-soft: var(--warn-soft-dark);
+        --danger: var(--danger-dark);
+        --danger-soft: var(--danger-soft-dark);
+        --focus: var(--focus-dark);
+        --thumb: var(--thumb-dark);
+        --track: var(--track-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --blue: light-dark(var(--blue-light), var(--blue-dark));
+        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+        --warn: light-dark(var(--warn-light), var(--warn-dark));
+        --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+        --danger: light-dark(var(--danger-light), var(--danger-dark));
+        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+        --focus: light-dark(var(--focus-light), var(--focus-dark));
+        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
+        --track: light-dark(var(--track-light), var(--track-dark));
+      }
+    }
+
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: var(--thumb); }
+      ::-webkit-scrollbar-track { background: var(--track); }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.72;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .skip-link:focus {
+      position: fixed;
+      inset-block-start: 1rem;
+      inset-inline-start: 1rem;
+      z-index: 100;
+      padding: 0.65rem 1rem;
+      background: var(--surface);
+      color: var(--ink);
+      border: 2px solid var(--focus);
+      border-radius: 0.5rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    :where(a:any-link, button, [tabindex="0"]):focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+
+    .container {
+      max-inline-size: 72rem;
+      margin-inline: auto;
+      padding-inline: clamp(1rem, 3vw, 2rem);
+    }
+
+    header.site-header {
+      background: var(--surface);
+      border-block-end: 1px solid var(--line);
+      padding-block: clamp(1.75rem, 4vw, 2.75rem) 1.4rem;
+    }
+
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 0.85rem; }
+    .pill {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.22rem 0.68rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface-alt);
+    }
+    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+    .pill.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(1.7rem, 3.3vw, 2.45rem);
+      line-height: 1.25;
+      margin: 0 0 0.7rem;
+    }
+    .lead { color: var(--muted); max-inline-size: 64ch; margin: 0 0 1.25rem; }
+
+    nav.toc { border-block-start: 1px solid var(--line); padding-block-start: 0.9rem; }
+    nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    nav.toc a {
+      display: inline-block;
+      padding: 0.4rem 0.78rem;
+      min-block-size: 2.25rem;
+      border-radius: 0.5rem;
+      background: var(--surface-alt);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+    nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
+
+    main { padding-block: 2.2rem 4rem; }
+    section.chapter { margin-block-end: 3.1rem; scroll-margin-top: 1.2rem; }
+
+    h2 {
+      font-family: var(--serif);
+      font-size: clamp(1.32rem, 2.2vw, 1.7rem);
+      margin: 0 0 0.85rem;
+      padding-block-end: 0.45rem;
+      border-block-end: 2px solid var(--line);
+    }
+    h3 { font-size: 1.1rem; margin: 1.4rem 0 0.55rem; }
+    p { margin: 0 0 0.92rem; }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 0.1rem 0.36rem;
+      border-radius: 0.3rem;
+      border: 1px solid var(--line);
+    }
+
+    pre.code-block {
+      color-scheme: dark;
+      background: var(--bg-dark);
+      color: var(--ink);
+      accent-color: var(--accent);
+      border: 1px solid var(--line-dark);
+      border-radius: 0.75rem;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      line-height: 1.6;
+      margin: 0.85rem 0 1.25rem;
+    }
+    pre.code-block code {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+      gap: 1rem;
+      margin-block: 1rem 1.35rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.8rem;
+      padding: 1.05rem 1.2rem;
+    }
+    .card.accent-bar { border-inline-start: 4px solid var(--accent); }
+    .card.blue-bar { border-inline-start: 4px solid var(--blue); }
+    .card.warn-bar { border-inline-start: 4px solid var(--warn); }
+    .card h3 { margin-block-start: 0; }
+
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: 0.75rem;
+      padding: 0.95rem 1.15rem;
+      margin-block: 1rem 1.35rem;
+    }
+    .callout.warn {
+      background: var(--warn-soft);
+      border-color: var(--warn);
+    }
+
+    figure.diagram {
+      margin: 1.25rem 0 1.65rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.85rem;
+      padding: 1rem;
+    }
+    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
+    figure.diagram figcaption {
+      margin-block-start: 0.75rem;
+      padding-block-start: 0.6rem;
+      border-block-start: 1px solid var(--line);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 0.75rem;
+      margin-block: 1rem 1.5rem;
+    }
+    table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.92rem;
+    }
+    caption {
+      text-align: start;
+      padding: 0.75rem 1rem;
+      font-weight: 700;
+      background: var(--surface-alt);
+      border-block-end: 1px solid var(--line);
+    }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; }
+    thead th {
+      background: var(--surface-alt);
+      text-align: start;
+      padding: 0.65rem 0.9rem;
+      border-block-end: 1px solid var(--line);
+      font-weight: 700;
+    }
+    tbody th, tbody td {
+      padding: 0.68rem 0.9rem;
+      border-block-end: 1px solid var(--line);
+      vertical-align: top;
+      text-align: start;
+    }
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--surface);
+      font-weight: 600;
+    }
+    tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
+
+    @container (width < 600px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tbody tr {
+        margin: 0.75rem;
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        overflow: hidden;
+      }
+      tbody th {
+        position: static;
+        background: var(--surface-alt);
+        border-block-end: 1px solid var(--line);
+      }
+      tbody td { border-block-end: 1px dashed var(--line); }
+      tbody td:last-child { border-block-end: 0; }
+      tbody td::before {
+        font-weight: 700;
+        color: var(--muted);
+        display: block;
+        font-size: 0.82rem;
+        margin-block-end: 0.15rem;
+      }
+      table.t-2 td:nth-child(2)::before { content: var(--label-2) "："; }
+      table.t-3 td:nth-child(2)::before { content: var(--label-2) "："; }
+      table.t-3 td:nth-child(3)::before { content: var(--label-3) "："; }
+    }
+
+    ul.clean, ol.clean { padding-inline-start: 1.3rem; margin: 0.5rem 0 1.15rem; }
+    ul.clean li, ol.clean li { margin-block-end: 0.45rem; }
+
+    footer.site-footer {
+      border-block-start: 1px solid var(--line);
+      background: var(--surface);
+      padding-block: 1.4rem 2.1rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="eyebrow">
+        <span class="pill accent">操作指南（Guideline）</span>
+        <span class="pill blue">agy · Claude Code · Codex</span>
+        <span class="pill warn">Herdr App 控制中心整合</span>
+        <span class="pill">2026-11-30</span>
+      </div>
+      <h1 id="main-content" tabindex="-1">jks ＋ Herdr 實戰操作指南</h1>
+      <p class="lead">
+        給開發者的日常操作手冊：從首次安裝穩定外掛與 Herdr App 控制中心、選擇「互動深度開發」或「多票非同步管線」，到撰寫驗收條件、跨 repo 契約、處理 <code>needs_you</code> 與指令速查。
+      </p>
+      <nav class="toc" aria-label="章節目錄">
+        <ul>
+          <li><a href="#setup">1. 首次安裝（3 步驟）</a></li>
+          <li><a href="#herdr-tracks">2. 搭配 Herdr 的雙軌工作法</a></li>
+          <li><a href="#gates-verdict">3. 關卡與腳本判定規則</a></li>
+          <li><a href="#daily-ops">4. 開票、處理待你與核准合併</a></li>
+          <li><a href="#cross-repo">5. 跨 Repo 功能契約</a></li>
+          <li><a href="#config-ref">6. 設定檔、run.sh 與環境變數</a></li>
+          <li><a href="#cli-ref">7. 指令速查與目前限制</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Section 1 -->
+    <section class="chapter" id="setup">
+      <h2>一、首次安裝（一次到位 3 步驟）</h2>
+      <p>前置需求：<code>bash</code>、<code>git</code>、<code>jq</code>、<code>python3</code>、至少一個 harness CLI（<code>agy</code>、<code>claude</code> 或 <code>codex</code>），以及選用的 <code>herdr-app</code>。</p>
+
+      <h3>步驟 1：把 <code>jks</code> 加入 PATH，並將自包含外掛複製到穩定路徑</h3>
+      <pre class="code-block"><code># 加入 PATH（建議寫進 ~/.zshrc）
+export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
+
+# 複製自包含外掛到穩定目錄（避免切換 jks 分支影響全域 agy hook）
+mkdir -p ~/.local/share/jks/plugins
+cp -R ~/Workspace/GitHub/jks/plugins/jks-guard \
+      ~/Workspace/GitHub/jks/plugins/first-principles \
+      ~/.local/share/jks/plugins/</code></pre>
+
+      <p>編輯 <code>~/.gemini/config/plugins.json</code>（<strong>實測 <code>agy 1.5.20</code> 必須寫絕對路徑，不會展開 <code>~/</code></strong>）：</p>
+      <pre class="code-block"><code>{
+  "entries": [
+    {
+      "path": "/Users/&lt;你的帳號&gt;/.local/share/jks/plugins"
+    }
+  ]
+}</code></pre>
+      <div class="callout">
+        <strong>A/B 對照開關</strong>：要暫時關閉 5 條第一性原理公理（保留 <code>jks-guard</code> 保護）時，於該 entry 加上 <code>"exclude": ["first-principles"]</code> 即可；<code>jks-guard</code> 在非 <code>jks</code> 對話（未設 <code>JKS_ROLE</code>）時完全靜默。
+      </div>
+
+      <h3>步驟 2：安裝 Herdr App 控制中心面板（選用，推薦）</h3>
+      <pre class="code-block"><code># 預設 harness 為 agy（自動寫入含 agy/jq/herdr-app 的 GUI PATH 與預設模型）
+~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
+
+# 切到控制中心版面（Ctrl-Shift-L 隨時切回 main 版面）
+herdr-app do layout.switch --name jks</code></pre>
+
+      <h3>步驟 3：為目標專案啟用「外部版面」（公司與 legacy repo 零汙染）</h3>
+      <pre class="code-block"><code># 不在目標 repo 留下任何 .jks/ 或 .agents/ 檔案
+jks setup --repo /path/to/project</code></pre>
+      <p>
+        這會在 <code>~/.local/share/jks/projects/&lt;專案&gt;/</code> 建立 <code>checks.json</code>、<code>project.md</code>、<code>settings/</code> 與 <code>repo.path</code>，並且<strong>自動出現在 Herdr App 面板的專案切換選單</strong>（不需先開第一張票）。填入該專案的檢查指令與簡短慣例後即可開票。
+      </p>
+      <p>若為個人專案且希望將檢查規則跟著程式碼進版控，亦可改用<strong>專案內版面</strong>：<code>cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/</code>。</p>
+    </section>
+
+    <!-- Section 2 -->
+    <section class="chapter" id="herdr-tracks">
+      <h2>二、搭配 Herdr 的日常雙軌工作法</h2>
+      <p>不要把所有事都塞進票務管線：探索性與架構深思走「軌跡 A」，明確可驗收的實作與多任務並行交給「軌跡 B」。</p>
+
+      <figure class="diagram">
+        <svg role="img" viewBox="0 0 980 280" xmlns="http://www.w3.org/2000/svg">
+          <title>搭配 Herdr 的日常雙軌工作法：軌跡 A 互動深度開發，軌跡 B 控制中心非同步票據管線</title>
+          <defs>
+            <marker id="g-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
+            </marker>
+            <marker id="g-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,1 L10,5 L0,9 z" fill="var(--blue)"/>
+            </marker>
+          </defs>
+
+          <!-- Track A -->
+          <rect x="20" y="20" width="940" height="108" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="38" y="45" font-size="13.5" font-weight="700" fill="var(--accent)">軌跡 A：互動深度開發（Deep First，不開票）</text>
+
+          <rect x="38" y="58" width="245" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="50" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">1. Herdr Space 一般 agy 分頁</text>
+          <text x="50" y="98" font-size="11" fill="var(--muted)">載入 5 條公理；jks-guard 靜默不干擾</text>
+
+          <rect x="328" y="58" width="275" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="340" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">2. 探索、對齊 Spec、小改直接做完</text>
+          <text x="340" y="98" font-size="11" fill="var(--muted)">herdr-agent-state.sh 回報左側 agents 狀態</text>
+
+          <rect x="648" y="58" width="294" height="56" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
+          <text x="660" y="79" font-size="11.5" font-weight="700" fill="var(--accent)">3. 選配 pre-commit 消音檢查</text>
+          <text x="660" y="98" font-size="11" fill="var(--muted)">silencers.sh --staged 擋行內消音偷渡</text>
+
+          <line x1="283" y1="86" x2="324" y2="86" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#g-a)"/>
+          <line x1="603" y1="86" x2="644" y2="86" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#g-a)"/>
+
+          <!-- Track B -->
+          <rect x="20" y="148" width="940" height="114" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.8"/>
+          <text x="38" y="173" font-size="13.5" font-weight="700" fill="var(--blue)">軌跡 B：多票非同步管線（Herdr App jks-centre 控制中心）</text>
+
+          <rect x="38" y="186" width="205" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="50" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">1. 選專案開票／jks orch</text>
+          <text x="50" y="224" font-size="11" fill="var(--muted)">自動列 jks setup 專案</text>
+          <text x="50" y="239" font-size="11" fill="var(--muted)">補 scope + acceptance</text>
+
+          <rect x="275" y="186" width="210" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="287" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">2. 點「啟動下一張」(tick)</text>
+          <text x="287" y="224" font-size="11" fill="var(--muted)">自動在對應 Space 開背景分頁</text>
+          <text x="287" y="239" font-size="11" fill="var(--muted)">jks-guard 預設拒絕工具護航</text>
+
+          <rect x="517" y="186" width="205" height="62" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="529" y="207" font-size="11.5" font-weight="700" fill="var(--ink)">3. 外部關卡 → 獨立審查</text>
+          <text x="529" y="224" font-size="11" fill="var(--muted)">checks.sh + silencers (AMR)</text>
+          <text x="529" y="239" font-size="11" fill="var(--muted)">review.json 首輪結構化裁決</text>
+
+          <rect x="754" y="186" width="188" height="62" rx="8" fill="var(--surface)" stroke="var(--warn)"/>
+          <text x="766" y="207" font-size="11.5" font-weight="700" fill="var(--warn)">4. 點「開 worktree」驗收</text>
+          <text x="766" y="224" font-size="11" fill="var(--muted)">看 diff / review.json</text>
+          <text x="766" y="239" font-size="11" fill="var(--muted)">人工合併 → 按結案</text>
+
+          <line x1="243" y1="217" x2="271" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#g-b)"/>
+          <line x1="485" y1="217" x2="513" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#g-b)"/>
+          <line x1="722" y1="217" x2="750" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#g-b)"/>
+        </svg>
+        <figcaption>圖 1：兩種工作軌跡共用同一套穩定外掛與 Herdr App 介面；跨機（MBP ↔ Mac mini）透過 Herdr 原生 Tailscale <code>machine add</code> 切換操作。</figcaption>
+      </figure>
+
+      <div class="card-grid">
+        <div class="card accent-bar">
+          <h3>Herdr App 控制中心 4 大分頁</h3>
+          <ul class="clean">
+            <li><strong>總覽</strong>：待你、待審、執行中、剛完成；展開抽屜可見 harness／model、最近 6 筆事件，並提供「回答」「開 worktree」「只重審」「重試」「已合併，結案」。</li>
+            <li><strong>待辦</strong>：草稿與排隊中工單，支援快速切換優先度 P1–P3 與排入佇列。</li>
+            <li><strong>歷史</strong>：已結案與已取消工單。</li>
+            <li><strong>回顧</strong>：24h / 7d / 30d / 全部區間的首輪通過率、平均輪數、花費、輸入／輸出 token（<code>agy</code> 已接入）、重工原因、重複失敗檢查／檔案與心得。</li>
+          </ul>
+        </div>
+        <div class="card blue-bar">
+          <h3><code>jks orch</code> 互動協調者</h3>
+          <p>在專案目錄執行 <code>jks orch</code> 會啟動互動式協調者（依 <code>JKS_ORCHESTRATOR_HARNESS</code> 或 <code>JKS_HARNESS</code> 支援 <code>agy</code> 與 <code>claude</code>，預設 <code>agy</code>）：用中文描述需求，由它幫你 <code>jks new</code>、撰寫驗收條件與範圍並排入佇列。</p>
+          <p>outside layout 下 <code>jks orch</code> 會自動從外部注入 <code>orchestrator.md</code> 與 <code>rules/AGENTS.md</code>，不碰目標 repo。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section class="chapter" id="gates-verdict">
+      <h2>三、機制、腳本關卡與判定規則</h2>
+      <p>三個不變原則：<strong>(1) 判定由腳本算，不由模型說</strong>；<strong>(2) 審查者永遠是全新上下文且禁讀 <code>impl-notes.md</code></strong>；<strong>(3) 能用腳本強制的就不寫進提示詞</strong>。</p>
+
+      <h3>腳本關卡（<code>checks.sh</code>）每一輪固定擋什麼？</h3>
+      <ul class="clean">
+        <li><code>impl-notes</code> / <code>uncommitted</code> / <code>no-changes</code>：缺少實作筆記、工作樹未提交、或相對於 <code>base_ref</code> 無變更。</li>
+        <li><code>task-json</code> / <code>contract</code>：worktree 內的票或跨 repo 契約副本與外部原件不一致（每輪前會自動還原）。</li>
+        <li><code>scope</code>：改到 <code>task.json.scope.paths</code> 以外的檔案。</li>
+        <li><code>protected</code>：改動 <code>.jks/checks.json</code>、<code>.jks/settings/*</code>、<code>.agents/plugins/jks/*</code>（外部版面則擋任何 <code>.jks/*</code>）。</li>
+        <li><code>secrets</code>：新增行含疑似金鑰或私鑰（AWS / GitHub / Slack / <code>sk-</code> / PEM）。</li>
+        <li><code>silencers</code>：新增程式碼行（含改名檔 <code>AMR</code>）引入行內 lint／型別／跳測消音（<code>eslint-disable</code>、<code>@ts-ignore</code>、<code>// ignore:</code>、<code># noqa</code>、<code># type: ignore</code>、<code>pylint: disable</code>、<code>@SuppressWarnings</code>、<code>pytest.mark.skip/xfail</code>、<code>@unittest.skip(</code>、<code>it.skip(</code>、<code>t.Skip(</code>、<code>//nolint</code>、<code>#[allow(</code>；不打既有舊債與 <code>.md</code>/<code>.json</code>；可用 <code>verify.allow_silencers: true</code> 或 <code>"silencers": false</code> 放行）。</li>
+        <li><code>commands</code>：<code>checks.json</code> 內所有具名檢查指令任一失敗。</li>
+      </ul>
+      <p>另產出兩份情報交給審查者（本身不退回）：<code>fail-first.json</code>（新測試在基準版本是否會先失敗）與 <code>test-changes.json</code>（既有測試檔的改動與刪除行數）。</p>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-verdict" class="table-wrapper">
+        <table class="t-2" style="--label-2:'腳本裁決結果';">
+          <caption id="cap-verdict">審查判定規則（依序比對，先符合先算）</caption>
+          <thead>
+            <tr>
+              <th scope="col">審查結果情況</th>
+              <th scope="col">腳本裁決</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">回報的 <code>acceptance_id</code> 與 <code>task.json</code> 不一致</th><td><code>needs_you</code>（找你）</td></tr>
+            <tr><th scope="row">有驗收條件為 <code>blocked</code> 或 <code>not_run</code></th><td><code>needs_you</code>（找你）</td></tr>
+            <tr><th scope="row">標註 <code>exercise: true</code> 的條件通過但 <code>evidence_level != exercised</code></th><td><code>needs_you</code>（找你）</td></tr>
+            <tr><th scope="row">既有測試被改動，審查者漏交代 <code>test_changes</code></th><td><code>needs_you</code>（找你）</td></tr>
+            <tr><th scope="row">有驗收條件 <code>fail</code>、有附 <code>command</code> 的 <code>blocker/major</code> 發現、或測試被判 <code>weakened</code></th><td><code>changes_requested</code>（退回下一輪）</td></tr>
+            <tr><th scope="row">其他情況（未附指令的重大發現記錄於 <code>unproven.md</code> 供人類參考）</th><td><code>approve</code>（轉為 <code>review</code> 等你合併）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4 -->
+    <section class="chapter" id="daily-ops">
+      <h2>四、日常操作：寫票、處理「待你」與核准合併</h2>
+
+      <h3>1. 撰寫 <code>task.json</code> 的要訣</h3>
+      <pre class="code-block"><code>{
+  "scope": { "paths": ["src/", "tests/"] },
+  "acceptance": [
+    { "id": "A1", "text": "不傳 max_length 時，輸出與現在完全相同。" },
+    { "id": "A2", "text": "傳入 max_length 時，結果長度不超過它且結尾不留分隔符。", "exercise": true }
+  ]
+}</code></pre>
+      <ul class="clean">
+        <li>寫<strong>可觀察結果</strong>而非實作手法；不需要寫「測試全過」（關卡已經會跑 <code>checks.json</code>）。</li>
+        <li>必須實際跑真貨才算證實的條目加上 <code>"exercise": true</code>；<code>scope.paths</code> 盡量窄。</li>
+      </ul>
+
+      <h3>2. 處理 <code>needs_you</code>（待你）對照表</h3>
+      <div tabindex="0" role="region" aria-labelledby="cap-needs" class="table-wrapper">
+        <table class="t-2" style="--label-2:'建議處置';">
+          <caption id="cap-needs">工單進入 needs_you 時的標準處置</caption>
+          <thead>
+            <tr>
+              <th scope="col">卡住原因</th>
+              <th scope="col">建議處置</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">有問題等待你回答</th><td>在面板點「回答」或跑 <code>jks answer &lt;編號&gt; --text "..."</code>，工單自動重新排隊</td></tr>
+            <tr><th scope="row">實作沒問題，只是驗收條件寫錯</th><td>修改主原件 <code>task.json</code> 後點「只重審」或 <code>jks review &lt;票&gt;</code>（跳過工作者）</td></tr>
+            <tr><th scope="row">審查者漏寫 <code>test_changes</code> 或證據等級不足</th><td>點「只重審」或 <code>jks review &lt;票&gt;</code></td></tr>
+            <tr><th scope="row">工作者回報 <code>BLOCKED</code>，你已在 worktree 手動修完並 commit</th><td>先點「開 worktree」處理完畢後按「只重審」（<code>jks review &lt;票&gt;</code>）</td></tr>
+            <tr><th scope="row">需要給新方向重跑</th><td>點「重試」或 <code>jks retry &lt;票&gt; "指示"</code>（沿用分支既有進度繼續）</td></tr>
+            <tr><th scope="row">缺指令權限（<code>auto-denied</code>）</th><td>於 <code>settings/</code> 放行該指令後 <code>jks retry &lt;票&gt;</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3. 核准後合併（人類最終把關）</h3>
+      <p>工單進入 <code>review</code> 後，在面板點「開 worktree」或於終端機檢查 <code>review.json</code>（特別看 <code>not_checked</code>）、<code>unproven.md</code> 與證據等級，確認無誤後由你手動合併並結案：</p>
+      <pre class="code-block"><code>git diff main...jks/T-1
+git merge jks/T-1
+jks close T-1</code></pre>
+    </section>
+
+    <!-- Section 5 -->
+    <section class="chapter" id="cross-repo">
+      <h2>五、跨 Repo 功能契約（<code>jks feature</code>）</h2>
+      <p>一個功能橫跨多個 repo（如後端 API 與前端）時，各 repo 照常開票，再用 <code>feature</code> 綁定同一份不可變契約快照（OpenAPI、protobuf、JSON Schema、型別檔等皆可）：</p>
+      <pre class="code-block"><code>jks feature new "登入"                                      # 建立 F-1
+jks feature add F-1 api/T-3
+jks feature add F-1 web/T-7
+jks feature snapshot F-1 ../api/openapi.yaml ../api/schemas/ # 記錄內容雜湊
+jks queue api/T-3 &amp;&amp; jks queue web/T-7
+jks feature show F-1</code></pre>
+      <p>契約更新後重跑 <code>jks feature snapshot</code>，對舊雜湊核准的票會標為 <code>STALE</code>；逐一執行 <code>jks review &lt;票&gt;</code> 對新快照重審（含已結案的票），全部成員票都對最新雜湊通過時功能變為 <code>ready</code>，由你決定各 repo 合併順序後執行 <code>jks feature close F-1</code>。</p>
+    </section>
+
+    <!-- Section 6 -->
+    <section class="chapter" id="config-ref">
+      <h2>六、設定參考：<code>checks.json</code>、<code>run.sh</code> 與環境變數</h2>
+
+      <h3>透過 <code>run.sh</code> 統一執行專案指令</h3>
+      <pre class="code-block"><code>bash .agents/plugins/jks/bin/run.sh [--tail N] &lt;名稱&gt; [參數…]</code></pre>
+      <ul class="clean">
+        <li>一律從主原件（外部版面為 <code>$JKS_HOME/projects/&lt;專案&gt;/checks.json</code>）查詢 <code>commands</code> 與 <code>exercise.commands</code>，從 worktree 根目錄執行並安全傳遞位置參數 <code>"$@"</code>，最後印出 <code>exit status: N</code>。</li>
+        <li>角色設定預設已放行 <code>run.sh</code>，不需逐條把測試或 CLI 指令加入 <code>settings/</code> 允許清單。</li>
+      </ul>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-env" class="table-wrapper">
+        <table class="t-3" style="--label-2:'作用'; --label-3:'預設值';">
+          <caption id="cap-env">常用環境變數對照表</caption>
+          <thead>
+            <tr>
+              <th scope="col">變數名稱</th>
+              <th scope="col">作用</th>
+              <th scope="col">預設值</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>JKS_HARNESS</code></th><td>預設 harness（<code>agy</code> / <code>claude</code> / <code>codex</code>）</td><td><code>agy</code></td></tr>
+            <tr><th scope="row"><code>JKS_ORCHESTRATOR_HARNESS</code></th><td><code>jks orch</code> 專用 harness（<code>agy</code> / <code>claude</code>）</td><td>沿用 <code>JKS_HARNESS</code></td></tr>
+            <tr><th scope="row"><code>JKS_WORKER_MODEL</code> / <code>JKS_REVIEWER_MODEL</code></th><td>預設工作者／審查者模型（亦可寫於 <code>task.json</code>）</td><td>無（<code>install.sh</code> 會寫入預設值）</td></tr>
+            <tr><th scope="row"><code>JKS_WORKER_EFFORT</code> / <code>JKS_REVIEWER_EFFORT</code></th><td>思考深度（<code>low</code> / <code>medium</code> / <code>high</code>）</td><td>harness 預設</td></tr>
+            <tr><th scope="row"><code>JKS_HOME</code></th><td>狀態 DB、worktrees、外部版面專案目錄</td><td><code>~/.local/share/jks</code></td></tr>
+            <tr><th scope="row"><code>JKS_MAX_COST_USD</code></th><td>單次執行花費上限（Claude 生效；agy/Codex 記 <code>cost-unknown</code>）</td><td>無</td></tr>
+            <tr><th scope="row"><code>JKS_AGY_DEFAULT_AGENT</code></th><td>設為 <code>1</code> 時連 repo 版面也改用預設 agent 注入角色</td><td>未設</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 7 -->
+    <section class="chapter" id="cli-ref">
+      <h2>七、指令速查與目前誠實限制</h2>
+
+      <div tabindex="0" role="region" aria-labelledby="cap-cli" class="table-wrapper">
+        <table class="t-2" style="--label-2:'用途';">
+          <caption id="cap-cli">jks 核心指令速查表</caption>
+          <thead>
+            <tr>
+              <th scope="col">指令</th>
+              <th scope="col">用途</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>jks setup [--repo DIR]</code></th><td>將專案初始化為外部版面並註冊於面板專案選單</td></tr>
+            <tr><th scope="row"><code>jks new "&lt;標題&gt;" [--repo DIR]</code></th><td>開草稿票並印出 <code>task.json</code> 路徑</td></tr>
+            <tr><th scope="row"><code>jks queue &lt;票&gt;</code> / <code>jks tick</code> / <code>jks start &lt;票號&gt;</code></th><td>驗證並排入 / 啟動下一張高優先票 / 立即執行指定票</td></tr>
+            <tr><th scope="row"><code>jks board</code> / <code>jks show &lt;票&gt;</code> / <code>jks report</code></th><td>查看現況 / 單票事件與 token / 期間回顧摘要</td></tr>
+            <tr><th scope="row"><code>jks answer &lt;id&gt; --text "..."</code></th><td>回答提問並重新排隊</td></tr>
+            <tr><th scope="row"><code>jks retry &lt;票&gt; ["指示"]</code> / <code>jks review &lt;票&gt;</code></th><td>帶備註重跑 / 僅重跑關卡與審查者</td></tr>
+            <tr><th scope="row"><code>jks note &lt;票&gt; "..." [--replace]</code> / <code>jks prio &lt;票&gt; &lt;1|2|3&gt;</code></th><td>新增或取代備註 / 調整優先度</td></tr>
+            <tr><th scope="row"><code>jks close &lt;票&gt;</code> / <code>jks cancel &lt;票&gt;</code> / <code>jks tidy</code></th><td>合併後結案 / 取消 / 清理已結束工單之 Herdr 分頁</td></tr>
+            <tr><th scope="row"><code>jks orch</code> / <code>jks role &lt;plan|investigate|design&gt; &lt;票&gt;</code></th><td>啟動互動協調者 / 單次執行選用角色</td></tr>
+            <tr><th scope="row"><code>jks feature &lt;new|add|snapshot|show|list|close&gt;</code></th><td>管理跨 repo 功能契約與快照雜湊</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <strong>目前誠實限制</strong>：
+        <ul class="clean">
+          <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）；<code>jks role</code> 在外部版面尚未實測。</li>
+          <li><code>silencers.sh</code> 針對程式碼行內消音，不掃描 <code>.json</code> linter 設定檔（如 <code>tsconfig.json</code> / <code>.eslintrc.json</code>）；設定放寬由審查者與人類把關。</li>
+          <li>合併、<code>git push</code>、開 PR 與部署一律為手動，worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。</li>
+          <li><code>herdr-app</code> GUI 內點擊「開 worktree」與背景開分頁已通過 <code>herdr-app check</code> 與 Node mock 測試，尚未於視窗內實點驗證。</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        架構與驗證總覽：<a href="./first-principles-harness-design.zh-TW.html">第一性原理 Harness 最終架構總覽（HTML）</a> ·
+        <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
+        <a href="./GUIDE.zh-TW.md">本頁 Markdown 原檔</a> ·
+        <a href="../README.md">README</a>
+      </p>
+      <p>更新日期：2026-11-30｜對應 <code>jks</code> <code>937262a</code>（166 tests OK, 0 skipped）。</p>
+    </div>
+  </footer>
+</body>
+</html>
