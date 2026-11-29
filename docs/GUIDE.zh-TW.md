@@ -209,7 +209,7 @@ herdr-app do layout.switch --name jks
 | 情況 | 做法 |
 |---|---|
 | 有問題要你回答 | `jks answer <提問編號> --text "…"`，票重新排隊 |
-| 實作沒問題，是驗收條件寫錯 | 改 `task.json`，再 `jks review <票>`。只花審查者的錢 |
+| 實作沒問題，是驗收條件寫錯 | 改主 checkout 的 `task.json`，再 `jks review <票>`。只花審查者的錢 |
 | 審查者漏交代測試變更，或證據等級不足 | `jks review <票>` |
 | 工作者回報 `BLOCKED`，你已在 worktree 動手解決並 commit | `jks review <票>`。跳過工作者，直接跑腳本關卡與審查者 |
 | 想給方向後重跑 | `jks retry <票> "指示"`。工作者會從分支上既有的工作繼續 |
@@ -260,6 +260,8 @@ jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它�
 
 ### task.json
 
+jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`：腳本關卡、審查結果、輪數與花費上限、harness 設定都以它為準。`jks start` 複製到 worktree 的那份只給角色閱讀；worktree 裡那份被改動，腳本關卡會以 `task-json` 失敗退回，下一輪開始前會換回主 checkout 的內容。要改票，改主 checkout 那份，再 `jks review` 或 `jks retry`。
+
 | 欄位 | 作用 |
 |---|---|
 | `scope.paths` | 允許改動的路徑，必填 |
@@ -270,7 +272,7 @@ jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它�
 | `agents.worker.harness` / `model` / `effort` | 這張票的工作者用誰 |
 | `agents.worker.models` / `efforts` | 每輪用不同模型或思考深度，例如 `"a,a,b"`，最後一個會重複 |
 | `agents.reviewer.*` | 審查者用誰。想讓不同廠商互相檢查時在這裡換 |
-| `agents.<角色>.mode` | 交給 harness 的權限模式。agy 可設 `unattended` |
+| `agents.<角色>.mode` | 交給 harness 的權限模式。agy 可設 `unattended`。所選 harness 不認得的值會在呼叫模型前被拒絕 |
 | `verify.fail_first: false` | 關掉「新測試在舊程式上跑一次」 |
 
 ### checks.json

@@ -33,6 +33,16 @@ pipeline_commits() {  # harnesses whose sandbox keeps .git read-only
     { [ "$(harness_of worker)" = agy ] && [ "$(role_var worker MODE)" = unattended ]; }
 }
 harness_of() { local h; h=$(role_var "$1" HARNESS); printf '%s' "${h:-${JKS_HARNESS:-agy}}"; }
+check_mode() {  # check_mode <role>: refuse a mode the role's adapter does not know
+  local h m known
+  m=$(role_var "$1" MODE); [ -n "$m" ] || return 0
+  h=$(harness_of "$1")
+  declare -F "${h}_modes" >/dev/null || return 0
+  known=$("${h}_modes")
+  case " $known " in *" $m "*) return 0 ;; esac
+  echo "agents.$1.mode '$m' is not a mode the $h harness knows; use one of: $known" >&2
+  return 1
+}
 for a in "$here"/../adapters/*.sh; do . "$a"; done
 adapter_run()          { rm -f "$4"; "$(harness_of "$1")_run" "$@"; }
 adapter_ok()           { jq -e '.status == "SUCCESS"' "$1" >/dev/null 2>&1; }

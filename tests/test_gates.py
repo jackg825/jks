@@ -939,5 +939,181 @@ class CommandName(Base):
             self.assertIn('id = "local.jks"', f.read())
 
 
+class TicketFile(Base):
+    WIDEN = {"scope": {"paths": ["src/", "tests/", "other/"]}, "limits": {"max_rounds": 9},
+             "agents": {"worker": {"model": "evil-model", "mode": "bypassPermissions"}}}
+
+    def main_copy(self, p):
+        with open(os.path.join(p.repo, ".jks", "tasks", "T-1", "task.json")) as f:
+            return f.read()
+
+    def test_worker_edit_does_not_change_scope_rounds_or_harness_settings(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 2}, agents={"worker": {"model": "main-model"}})
+        p.plan(worker={"default": {"commit": ["src/app.txt", "other/x.txt"], "task_json": self.WIDEN}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        calls = p.calls()
+        self.assertEqual([c["role"] for c in calls], ["worker", "worker"])
+        self.assertEqual([c["model"] for c in calls], ["main-model", "main-model"])
+        self.assertEqual([c["mode"] for c in calls], ["acceptEdits", "acceptEdits"])
+        self.assertIn("round 2/2", out)
+        self.assertEqual(p.read("checks/failed.txt").split(), ["scope", "task-json"])
+        self.assertIn("Out of scope: other/x.txt", p.read("feedback.md"))
+        q = p.rows("SELECT question FROM escalations")[-1]["question"]
+        self.assertTrue(q.startswith("not approved after 2 rounds"), q)
+
+    def test_worker_edit_does_not_raise_the_cost_cap(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 3, "max_cost_usd": 0.9})
+        p.plan(worker={"1": {"task_json": {"acceptance": [], "limits": {"max_cost_usd": 100}}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "worker"])
+        self.assertEqual(p.events("checks-failed"), ["round 1: task-json"])
+        self.assertEqual(p.rows("SELECT question FROM escalations")[0]["question"],
+                         "cost cap reached: $1.00 of $0.9 after worker in round 2; "
+                         "raise limits.max_cost_usd or tell the worker what to drop")
+
+    def test_verdict_uses_the_main_checkout_acceptance(self):
+        p = self.project()
+        p.task()
+        rc, out = p.start()
+        self.assertEqual(rc, 0, out)
+        copy = os.path.join(p.tdir(), "task.json")
+        with open(copy) as f:
+            spec = json.load(f)
+        spec["acceptance"] = []
+        with open(copy, "w") as f:
+            json.dump(spec, f)
+
+        verdict = sh(["bash", os.path.join(PLUGIN, "lib", "review.sh"), "T-1"], p.wt(),
+                     dict(p.env, JKS_PLUGIN_ROOT=PLUGIN)).strip()
+
+        self.assertEqual(verdict, "needs_human")
+        self.assertEqual(json.loads(p.read("review.json"))["acceptance"], [])
+
+    def test_changed_worktree_copy_fails_the_gate_and_is_restored(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"1": {"task_json": {"scope": {"paths": ["src/", "tests/", "other/"]}}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.events("checks-failed"), ["round 1: task-json"])
+        fb = p.read("feedback.md")
+        self.assertIn("- .jks/tasks/T-1/task.json differs from the main checkout's copy.", fb)
+        self.assertIn("leave .jks/tasks/T-1/task.json alone", fb)
+        self.assertEqual(p.read("task.json"), self.main_copy(p))
+        self.assertIn("Fix every item in it", p.calls()[1]["prompt"])
+        self.assertEqual(p.events("done"), ["approved in round 2"])
+
+    def test_deleted_worktree_copy_fails_the_gate(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"1": {"task_json": "delete"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.events("checks-failed"), ["round 1: task-json"])
+        self.assertEqual(p.read("task.json"), self.main_copy(p))
+
+    def test_human_edit_to_main_copy_takes_effect_on_review(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}]})
+        rc, out = p.start()
+        self.assertEqual(rc, 4, out)
+        p.task(limits={"max_rounds": 1}, acceptance=[{"id": "A1", "text": "works"}, {"id": "A2", "text": "also"}])
+
+        p.jks("review", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "reviewer"])
+        self.assertEqual([a["acceptance_id"] for a in json.loads(p.read("review.json"))["acceptance"]], ["A1", "A2"])
+        self.assertEqual(p.read("task.json"), self.main_copy(p))
+
+    def test_human_edit_to_main_copy_takes_effect_on_retry(self):
+        p = self.project()
+        p.task()
+        rc, out = p.start()
+        self.assertEqual(rc, 0, out)
+        p.task(agents={"worker": {"model": "new-model", "mode": "plan"}})
+
+        p.jks("retry", "T-1")
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        last = p.calls()[-2]
+        self.assertEqual((last["role"], last["model"], last["mode"]), ("worker", "new-model", "plan"))
+
+
+class UnknownMode(Base):
+    def test_unknown_worker_mode_is_refused_before_any_model_call(self):
+        p = self.project()
+        p.task(agents={"worker": {"mode": "yolo"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 2, out)
+        self.assertIn("agents.worker.mode 'yolo' is not a mode the claude harness knows", out)
+        self.assertEqual(p.calls(), [])
+
+    def test_unknown_reviewer_mode_is_refused_before_the_worker_runs(self):
+        p = self.project()
+        p.task(agents={"worker": {"mode": "bypassPermissions"}, "reviewer": {"mode": "accept-edits"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 2, out)
+        self.assertIn("agents.reviewer.mode 'accept-edits'", out)
+        self.assertEqual(p.calls(), [])
+
+    def test_mode_is_checked_against_the_chosen_adapter(self):
+        p = self.project()
+        p.task(agents={"worker": {"harness": "codex", "model": "m", "mode": "acceptEdits"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 2, out)
+        self.assertIn("agents.worker.mode 'acceptEdits' is not a mode the codex harness knows", out)
+        self.assertEqual(p.calls(), [])
+
+    def test_known_mode_is_passed_through(self):
+        p = self.project()
+        p.task(agents={"worker": {"mode": "bypassPermissions"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.calls()[0]["mode"], "bypassPermissions")
+
+    def test_optional_role_with_unknown_mode_is_refused(self):
+        p = self.project()
+        p.task(agents={"designer": {"model": "m", "mode": "yolo"}})
+
+        r = subprocess.run(JKS + ["role", "design", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("agents.designer.mode 'yolo'", r.stderr)
+        self.assertEqual(p.calls(), [])
+
+
+class GuideTicketFile(unittest.TestCase):
+    def test_guide_says_task_json_comes_from_the_main_checkout(self):
+        with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md")) as f:
+            section = f.read().split("### task.json", 1)[1].split("### checks.json", 1)[0]
+
+        self.assertIn("主 checkout 的 `.jks/tasks/<票號>/task.json`", section)
+        self.assertIn("worktree 裡那份被改動，腳本關卡會以 `task-json` 失敗退回", section)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,17 +6,19 @@ set -uo pipefail
 task=${1:?usage: jks run-task <task-id>}
 cd "$(git rev-parse --show-toplevel)" || exit 1
 dir=.jks/tasks/$task
-export JKS_TASK_FILE="$PWD/$dir/task.json"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
-[ -s "$dir/task.json" ] || { echo "missing $dir/task.json" >&2; exit 2; }
+JKS_TASK_FILE=$(main_file "$dir/task.json")
+export JKS_TASK_FILE
+[ -s "$JKS_TASK_FILE" ] || { echo "missing $JKS_TASK_FILE" >&2; exit 2; }
 exec > >(tee -a "$dir/run.log") 2>&1
 models=$(role_var worker MODELS | tr -d ' ')
 if [ -n "$models" ]; then wmodel=${models%%,*}; else wmodel=$(need_model worker) || exit 2; fi
 need_model reviewer >/dev/null || exit 2
-max=$(jq -r '.limits.max_rounds // 3' "$dir/task.json")
-cap=$(jq -r '.limits.max_cost_usd // empty' "$dir/task.json")
+check_mode worker && check_mode reviewer || exit 2
+max=$(jq -r '.limits.max_rounds // 3' "$JKS_TASK_FILE")
+cap=$(jq -r '.limits.max_cost_usd // empty' "$JKS_TASK_FILE")
 cap=${cap:-${JKS_MAX_COST_USD:-}}
-base=$(jq -r '.base_ref' "$dir/task.json")
+base=$(jq -r '.base_ref' "$JKS_TASK_FILE")
 
 rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
         --worktree "$PWD" --pane "${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}" --harness "$(harness_of worker)" --model "$wmodel" \
@@ -64,7 +66,7 @@ human() {  # human <question>
 }
 
 stage prepare "kb context, $(harness_of worker) $wmodel"
-kb context --project "$project" --task-file "$dir/task.json" > "$dir/kb.md" 2>/dev/null || true
+kb context --project "$project" --task-file "$JKS_TASK_FILE" > "$dir/kb.md" 2>/dev/null || true
 [ -s "$dir/kb.md" ] || mv "$dir/kb.md" "$dir/kb.empty" 2>/dev/null
 hnote=$(st task show "$project/$task" --json 2>/dev/null | jq -r '.task.note // empty')
 if [ -n "$hnote" ]; then
@@ -73,7 +75,7 @@ if [ -n "$hnote" ]; then
 fi
 
 resume=$(st task resume "$project/$task" --clear 2>/dev/null || true)
-if [ "$resume" = review ] && { [ ! -s "$dir/impl-notes.md" ] || [ -z "$(git log --oneline "$(jq -r .base_ref "$dir/task.json")"..HEAD 2>/dev/null)" ]; }; then
+if [ "$resume" = review ] && { [ ! -s "$dir/impl-notes.md" ] || [ -z "$(git log --oneline "$base"..HEAD 2>/dev/null)" ]; }; then
   echo "review-only was requested but there is no finished work on this branch; running the worker"
   resume=""
 fi
@@ -123,6 +125,7 @@ while [ "$round" -le "$max" ]; do
   if [ -n "$models" ]; then
     wmodel=$(printf '%s' "$models" | cut -d, -f"$round"); [ -n "$wmodel" ] || wmodel=${models##*,}
   fi
+  [ "$JKS_TASK_FILE" -ef "$dir/task.json" ] || cp "$JKS_TASK_FILE" "$dir/task.json"
   [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
   msg="Task $task, round $round of $max. Read $dir/task.json."
   [ -s "$dir/kb.md" ] && msg="$msg $dir/kb.md has notes from earlier work; verify them before relying on them."
@@ -237,7 +240,7 @@ while [ "$round" -le "$max" ]; do
                         ([.findings[] | select('"$counted"') | "\(.file):\(.line // "?")"] | sort | .[])' "$dir/review.json"
                  sed 's/\].*//' "$dir/test-changes.feedback.md" 2>/dev/null)"
       round=$((round + 1)) ;;
-    *) why=$(jq -r --slurpfile t "$dir/task.json" '[$t[0].acceptance[] | select(.exercise == true) | .id] as $ex
+    *) why=$(jq -r --slurpfile t "$JKS_TASK_FILE" '[$t[0].acceptance[] | select(.exercise == true) | .id] as $ex
                      | [.acceptance[] | select(.status == "blocked" or .status == "not_run")
                      | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"]
                      + [.acceptance[] | select(.status == "pass" and (.acceptance_id | IN($ex[])) and .evidence_level != "exercised")

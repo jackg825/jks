@@ -27,7 +27,8 @@ def git(*args):
 
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
     f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt,
-                        "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt")}) + "\n")
+                        "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt"),
+                        "mode": opt.get("--permission-mode")}) + "\n")
     ncall = f.tell()
 
 if reviewer:
@@ -71,6 +72,15 @@ else:
     for p in step.get("dirty", []):
         with open(p, "w") as f:
             f.write("dirty\n")
+    tj = step.get("task_json")
+    if tj == "delete":
+        os.remove(os.path.join(taskdir, "task.json"))
+    elif tj:
+        with open(os.path.join(taskdir, "task.json")) as f:
+            task = json.load(f)
+        task.update(tj)
+        with open(os.path.join(taskdir, "task.json"), "w") as f:
+            json.dump(task, f)
     with open(os.path.join(taskdir, "impl-notes.md"), "w") as f:
         f.write(step.get("notes", f"# Notes\n\nround {rnd}\n\n## Learned\n\n- stub fact from round {rnd}\n"))
     out = None

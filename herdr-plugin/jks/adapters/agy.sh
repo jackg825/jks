@@ -1,4 +1,5 @@
 # Antigravity CLI. Role persona comes from the agy plugin's agents/<role>.md via --agent.
+agy_modes() { printf '%s' "accept-edits unattended"; }
 agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort
   mode=$(role_var "$role" MODE)
