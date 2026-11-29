@@ -22,7 +22,7 @@ for re in "${rules[@]}"; do
     exit 0
   fi
 done
-if [ "$role" != "orchestrator" ] && [[ $cmd =~ (^|[;\&|][[:space:]]*)(herdr|team)([[:space:]]|\$) ]]; then
-  echo '{"decision":"deny","reason":"Only the orchestrator role runs herdr and team commands."}'
+if [ "$role" != "orchestrator" ] && [[ $cmd =~ (^|[;\&|][[:space:]]*)(herdr|jstack|team)([[:space:]]|\$) ]]; then
+  echo '{"decision":"deny","reason":"Only the orchestrator role runs herdr and jstack commands."}'
   exit 0
 fi

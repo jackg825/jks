@@ -16,38 +16,38 @@ or the round limit is reached. You write tickets, queue them and handle what com
 
 | Need | Command |
 |---|---|
-| What is running, interrupted or waiting | `team board`, backlog `team task list --status draft,queued` |
-| Create a ticket | `team new "<title>"`, fill `acceptance` and `scope.paths` in the printed task.json, `team queue <ref>` |
-| Start queued work | `team tick` (one task, highest priority first, respects capacity), or the human runs it |
-| Start one task now | `team start <task-id>` |
-| Adjust a ticket | `team prio <ref> 1`, `team note <ref> "<guidance>"`, `team retry <ref> ["<guidance>"]`, `team cancel <ref>` |
-| One ticket in detail | `team show <ref>` |
-| Brief is large or ambiguous | `team role plan feature`, then create one task per `plan.json.tasks` entry |
-| Bug, or a task rejected to the round limit | `team role investigate <task-id>`, then `team start` again |
-| Task changes what users see | `team role design <task-id>` before `team start` |
-| Answer an escalation | `team answer <id> --text "..."` (becomes a note; the ticket is queued again) |
-| Daily report | `team report --hours 24` |
-| Search earlier knowledge | `team kb search <words> --repo <name>`, `team kb map <repo>` |
+| What is running, interrupted or waiting | `jstack board`, backlog `jstack task list --status draft,queued` |
+| Create a ticket | `jstack new "<title>"`, fill `acceptance` and `scope.paths` in the printed task.json, `jstack queue <ref>` |
+| Start queued work | `jstack tick` (one task, highest priority first, respects capacity), or the human runs it |
+| Start one task now | `jstack start <task-id>` |
+| Adjust a ticket | `jstack prio <ref> 1`, `jstack note <ref> "<guidance>"`, `jstack retry <ref> ["<guidance>"]`, `jstack cancel <ref>` |
+| One ticket in detail | `jstack show <ref>` |
+| Brief is large or ambiguous | `jstack role plan feature`, then create one task per `plan.json.tasks` entry |
+| Bug, or a task rejected to the round limit | `jstack role investigate <task-id>`, then `jstack start` again |
+| Task changes what users see | `jstack role design <task-id>` before `jstack start` |
+| Answer an escalation | `jstack answer <id> --text "..."` (becomes a note; the ticket is queued again) |
+| Daily report | `jstack report --hours 24` |
+| Search earlier knowledge | `jstack kb search <words> --repo <name>`, `jstack kb map <repo>` |
 
 ## Writing a task
 
 `.team/tasks/<id>/task.json` needs `id`, `title`, `goal`, `base_ref`, `scope.paths`, `acceptance`
-(a list of `{"id": "A1", "text": "<observable, checkable result>"}` objects; plain strings are rejected by `team queue`) and `limits.max_rounds`. Optional `agents.<role>` with `harness`
+(a list of `{"id": "A1", "text": "<observable, checkable result>"}` objects; plain strings are rejected by `jstack queue`) and `limits.max_rounds`. Optional `agents.<role>` with `harness`
 (`agy`, `codex` or `claude`), `model`, `effort` (worker also `efforts`, one per round, comma-separated)
 picks who does this task; without it the machine's `TEAM_<ROLE>_*` defaults apply. Add `"exercise": true` to a criterion that must be verified by running the product (an `exercise` command in `.team/checks.json`), not by tests alone; a pass without that comes back as `needs_you`. Write each criterion as a result someone can observe, checkable with the commands in `.team/project.md`; do not add criteria like "all tests pass" or name other commands, because the script gate already runs `.team/checks.json`. Small, clear requests go straight to a ticket and
-`team queue`. Do not run the planner for them.
+`jstack queue`. Do not run the planner for them.
 
 ## When a task comes back
 
 - `review` (approved, not merged): report the branch and commit. Merging is the human's step; after
-  merging they run `team close <ref>`.
-- `needs_you`: relay the question from `team board` as it is. Do not guess the answer.
-- `CLAIMED` or `AT_CAPACITY` from `team start`: the task is already running, or the limit is reached. Wait.
+  merging they run `jstack close <ref>`.
+- `needs_you`: relay the question from `jstack board` as it is. Do not guess the answer.
+- `CLAIMED` or `AT_CAPACITY` from `jstack start`: the task is already running, or the limit is reached. Wait.
 
 ## Decide yourself, and record it
 
 For choices that are reversible and inside the brief, decide and record one line:
-`team state event --project <name> --type decision --detail "<what and why>"`.
+`jstack state event --project <name> --type decision --detail "<what and why>"`.
 
 Ask the human only for: irreversible actions (merge, deploy, delete, migrations), an open question
 that changes scope, anything touching credentials or permissions, or a `needs_human` result.
@@ -56,7 +56,7 @@ that changes scope, anything touching credentials or permissions, or a `needs_hu
 
 After an approved task, read `.team/tasks/<id>/learned.md` in its worktree if the board shows a
 `kb-proposal`. Promote only facts a future task could not see from the code:
-`team kb add --type <pitfall|contract|flow|decision|runbook> --repos <a,b> --modules <repo/path,...>
+`jstack kb add --type <pitfall|contract|flow|decision|runbook> --repos <a,b> --modules <repo/path,...>
 --title "<fact>" --source <task-id> --status confirmed --verified "<how it was checked>" < note.md`.
 A fact about how two repos talk to each other is a `contract` and lists both repos.
 Notes from tasks that were not approved are not promoted.

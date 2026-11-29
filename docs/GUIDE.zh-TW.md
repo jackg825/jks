@@ -9,19 +9,19 @@
 - **最短流程**：開票 → 補上驗收條件與範圍 → 排入 → 啟動 → 核准後你自己合併 → 結案。
 
 ```bash
-team new "幫 slugify 加上最大長度參數"
+jstack new "幫 slugify 加上最大長度參數"
 ```
 
 ```bash
-team queue T-1
+jstack queue T-1
 ```
 
 ```bash
-team tick
+jstack tick
 ```
 
 ```bash
-team close T-1
+jstack close T-1
 ```
 
 ## 架構
@@ -30,7 +30,7 @@ team close T-1
 
 | 板塊 | 做什麼 | 位置 |
 |---|---|---|
-| `team` CLI | 唯一的操作入口。面板的每顆按鈕、協調者開票，背後都是它 | `herdr-plugin/agent-team/bin/team` |
+| `jstack` CLI | 唯一的操作入口。面板的每顆按鈕、協調者開票，背後都是它。舊名稱 `team` 仍可使用 | `herdr-plugin/agent-team/bin/jstack` |
 | 狀態庫 | 票、執行、事件、待回答的問題、花費與 token | `$TEAM_HOME/state.db` |
 | 流程腳本 | 啟動 worktree、跑三步、算判定 | `herdr-plugin/agent-team/lib/` |
 | harness 轉接層 | 把同一組參數翻成各家 CLI 的呼叫 | `herdr-plugin/agent-team/adapters/` |
@@ -57,13 +57,13 @@ team close T-1
 | `review` | 已核准，還沒合併 | 看過後自己合併，再結案 |
 | `done` / `cancelled` | 結束 | 無 |
 
-會轉成 `needs_you` 的情況：輪數用完還沒通過、有驗收條件審查者無法驗證（含標了 `exercise: true` 卻只靠測試通過）、花費到上限、工作者自己回報被擋住、模型呼叫失敗、審查者改動了檔案或分支、執行中斷（租約過期，用 `team retry` 從分支上的工作繼續）。
+會轉成 `needs_you` 的情況：輪數用完還沒通過、有驗收條件審查者無法驗證（含標了 `exercise: true` 卻只靠測試通過）、花費到上限、工作者自己回報被擋住、模型呼叫失敗、審查者改動了檔案或分支、執行中斷（租約過期，用 `jstack retry` 從分支上的工作繼續）。
 
 ## 第一次設定
 
 需要 `bash`、`git`、`jq`、`python3`，至少一個 harness 的 CLI，以及 Herdr App。
 
-**1. 把 `team` 放進 PATH，設定預設模型**
+**1. 把 `jstack` 放進 PATH，設定預設模型**
 
 ```bash
 export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/agent-team/bin:$PATH"
@@ -102,9 +102,9 @@ herdr-app do layout.switch --name team
 
 三種方式，結果一樣：
 
-- **跟協調者說**：在 Herdr App 中間的分頁用中文描述，它會開票並補上驗收條件。在專案裡執行 `team orch` 可以啟動它。
+- **跟協調者說**：在 Herdr App 中間的分頁用中文描述，它會開票並補上驗收條件。在專案裡執行 `jstack orch` 可以啟動它。
 - **面板上方的輸入框**：打標題按 Enter，得到一張草稿。
-- **指令**：`team new "<標題>"`。
+- **指令**：`jstack new "<標題>"`。
 
 草稿要補兩樣東西才能排入，檔案在 `.team/tasks/<票號>/task.json`：
 
@@ -125,7 +125,7 @@ herdr-app do layout.switch --name team
 
 ### 啟動與追蹤
 
-- 面板的「啟動下一張」，或 `team tick`：挑優先度最高的排隊票，開一個新分頁執行。
+- 面板的「啟動下一張」，或 `jstack tick`：挑優先度最高的排隊票，開一個新分頁執行。
 - 面板「總覽」只列需要注意的：待你、待審、執行中、剛完成。點任一列會在原地展開細節與可用的按鈕。
 - 核准的票，分頁會自動關閉；卡住的會留著。完整輸出在該票資料夾的 `run.log`。
 
@@ -148,7 +148,7 @@ herdr-app do layout.switch --name team
 git merge team/T-1
 ```
 
-合併後按「已合併，結案」，或執行 `team close T-1`。
+合併後按「已合併，結案」，或執行 `jstack close T-1`。
 
 如果票標示「核准，含 N 項未證實發現」，代表審查者提了重大問題但沒有實際執行驗證。合併前請看一下那張票資料夾裡的 `unproven.md`。
 
@@ -172,7 +172,7 @@ git merge team/T-1
 | `verify.fail_first: false` | 關掉「新測試必須在舊程式上失敗」的提示 |
 | `acceptance[].exercise: true` | 這條驗收條件必須實際跑起產品來驗證。審查者回報的證據等級不是 `exercised`（只有 `test` 或 `none`）時，不算通過，票轉成 `needs_you` |
 
-審查者對每條驗收條件都會回報證據等級：`exercised`（用 `checks.json` 的 `exercise` 指令或同等方式跑過產品並看到結果）、`test`（只有自動測試或靜態檢查）、`none`。各等級的條數記在票的事件 `evidence-levels`，`team show` 看得到，`run.log` 也有一行。
+審查者對每條驗收條件都會回報證據等級：`exercised`（用 `checks.json` 的 `exercise` 指令或同等方式跑過產品並看到結果）、`test`（只有自動測試或靜態檢查）、`none`。各等級的條數記在票的事件 `evidence-levels`，`jstack show` 看得到，`run.log` 也有一行。
 
 ## 腳本關卡會擋什麼
 
@@ -194,21 +194,21 @@ git merge team/T-1
 
 | 指令 | 用途 |
 |---|---|
-| `team new "<標題>"` | 開草稿票 |
-| `team queue <票>` | 排入，會先檢查票的格式 |
-| `team tick` | 啟動下一張排隊的票 |
-| `team start <票號>` | 立刻執行指定的票 |
-| `team show <票>` | 票的狀態、執行紀錄、最近事件 |
-| `team answer <提問編號> --text "…"` | 回答並重新排隊 |
-| `team retry <票> ["指示"]` | 整個重跑 |
-| `team review <票>` | 只重跑審查 |
-| `team note <票> "…"` | 留給下一輪的備註 |
-| `team prio <票> <1\|2\|3>` | 改優先度，1 最高 |
-| `team close <票>` / `team cancel <票>` | 合併後結案 / 取消 |
-| `team tidy` | 關掉已結束的票留下的分頁 |
-| `team board` / `team report` | 終端機版的現況與摘要 |
-| `team orch` | 啟動協調者 |
-| `team kb search <關鍵字>` | 查筆記 |
+| `jstack new "<標題>"` | 開草稿票 |
+| `jstack queue <票>` | 排入，會先檢查票的格式 |
+| `jstack tick` | 啟動下一張排隊的票 |
+| `jstack start <票號>` | 立刻執行指定的票 |
+| `jstack show <票>` | 票的狀態、執行紀錄、最近事件 |
+| `jstack answer <提問編號> --text "…"` | 回答並重新排隊 |
+| `jstack retry <票> ["指示"]` | 整個重跑 |
+| `jstack review <票>` | 只重跑審查 |
+| `jstack note <票> "…"` | 留給下一輪的備註 |
+| `jstack prio <票> <1\|2\|3>` | 改優先度，1 最高 |
+| `jstack close <票>` / `jstack cancel <票>` | 合併後結案 / 取消 |
+| `jstack tidy` | 關掉已結束的票留下的分頁 |
+| `jstack board` / `jstack report` | 終端機版的現況與摘要 |
+| `jstack orch` | 啟動協調者 |
+| `jstack kb search <關鍵字>` | 查筆記 |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處要寫 `<專案>/<票號>`。
 
@@ -216,9 +216,9 @@ git merge team/T-1
 
 這個 repo 自己也是一個可以跑票的專案：`.team/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結，所以角色定義只有一份。
 
-- 在這個 repo 裡 `team new`、補上驗收條件與範圍、`team queue`、`team tick`，跟其他專案一樣。
+- 在這個 repo 裡 `jstack new`、補上驗收條件與範圍、`jstack queue`、`jstack tick`，跟其他專案一樣。
 - 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
-- 工作者與審查者不能直接執行 `team`（會動到你真正的狀態目錄）。要實際操作 CLI 時用 `bash tests/try-team.sh <參數>`，它會用一個暫存的狀態目錄。
+- 工作者與審查者不能直接執行 `jstack`（會動到你真正的狀態目錄）。要實際操作 CLI 時用 `bash tests/try-team.sh <參數>`，它會用一個暫存的狀態目錄。
 - **有票在執行時不要合併到 `main`**。流程腳本是從主 checkout 執行的，執行到一半被改掉可能讓那次執行出錯。票的工作都在各自的 worktree，不會影響正在跑的流程。
 
 ## 目前的限制
@@ -228,7 +228,7 @@ git merge team/T-1
 - **agy 只要有一個指令不在允許清單，那一輪就沒有任何輸出**。轉接層會把這種情況回報成失敗，並在 `.err` 檔寫出是哪個指令。提示裡也會列出允許的指令。
 - **agy 的 `unattended` 模式是選用的**：在票的 `agents.<角色>.mode` 設 `"unattended"`，會帶上 `--dangerously-skip-permissions --sandbox`。所有工具呼叫都自動核准，hook 的拒絕清單照常生效，`.git` 唯讀（工作者改由流程代為 commit）。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。
 - **合併是手動的**，沒有合併佇列。
-- **排程是手動觸發**：`team tick` 一次啟動一張，沒有常駐的排程器。
+- **排程是手動觸發**：`jstack tick` 一次啟動一張，沒有常駐的排程器。
 - **重開機後 agent 的對話不會自動接回**。票的狀態與分支上的工作都在，重跑時工作者會被告知從既有的工作繼續。
 - **幾項新關卡只用假模型測過**：花費上限、金鑰掃描、審查發現須附指令、同樣失敗兩次的處理、檢查定義保護、既有測試變更交代、`exercise` 證據等級。
 - **worktree 與分支不會自動清除**，要自己刪。

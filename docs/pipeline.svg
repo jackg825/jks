@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 556" width="1030" height="556" role="img" aria-label="一張票的流程：draft 經 team queue 變成 queued，team tick 後進入每一輪的工作者、腳本關卡、審查者；全部通過變成 review，合併後 team close 變成 done；未通過且還有輪數就重做，其他情況轉成 needs_you 等你處理後重新排隊。">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 556" width="1030" height="556" role="img" aria-label="一張票的流程：draft 經 jstack queue 變成 queued，jstack tick 後進入每一輪的工作者、腳本關卡、審查者；全部通過變成 review，合併後 jstack close 變成 done；未通過且還有輪數就重做，其他情況轉成 needs_you 等你處理後重新排隊。">
   <style>
     svg {
       --bg: #f7f8fb; --frame: #e3e7ee; --group: #eef1f6; --group-line: #d3d9e3;
@@ -98,8 +98,8 @@
   <text class="p tk" x="955" y="445" text-anchor="middle">done</text>
   <text class="s" x="955" y="463" text-anchor="middle">完成</text>
 
-  <text class="l" x="162" y="28" text-anchor="middle"><tspan class="m">team queue</tspan> · 檢查格式</text>
-  <text class="l m" x="265" y="128">team tick</text>
+  <text class="l" x="162" y="28" text-anchor="middle"><tspan class="m">jstack queue</tspan> · 檢查格式</text>
+  <text class="l m" x="265" y="128">jstack tick</text>
   <text class="l" x="606" y="229" text-anchor="middle">通過</text>
   <text class="l ta" x="308" y="306">還有輪數 → 重做</text>
   <text class="l ta" x="482" y="302" text-anchor="end">未通過</text>
@@ -109,6 +109,6 @@
   <text class="l tw" x="420" y="390">輪數用完</text>
   <text class="l tw" x="600" y="439" text-anchor="middle">有驗收項無法驗證</text>
   <text class="l tk" x="790" y="372">全部通過</text>
-  <text class="l tk" x="875" y="408" text-anchor="middle">合併後 <tspan class="m">team close</tspan></text>
-  <text class="l" x="233" y="532" text-anchor="middle"><tspan class="m">team answer / retry / review</tspan> → 重新排隊</text>
+  <text class="l tk" x="875" y="408" text-anchor="middle">合併後 <tspan class="m">jstack close</tspan></text>
+  <text class="l" x="233" y="532" text-anchor="middle"><tspan class="m">jstack answer / retry / review</tspan> → 重新排隊</text>
 </svg>

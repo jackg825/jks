@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# team orch    Interactive orchestrator agent (claude) in this terminal, for the current repo.
+# jstack orch    Interactive orchestrator agent (claude) in this terminal, for the current repo.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 role=.agents/plugins/agent-team/agents/orchestrator.md

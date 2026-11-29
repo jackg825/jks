@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# team run-task <task-id>    Runs inside the task's worktree: worker -> checks -> reviewer, until approved.
+# jstack run-task <task-id>    Runs inside the task's worktree: worker -> checks -> reviewer, until approved.
 # Exit codes: 0 approved | 4 needs a human | 5 already claimed | 6 at capacity | 1 harness failure
 # limits.max_cost_usd (or TEAM_MAX_COST_USD) caps the cost of this run; cost accumulates within one run only.
 set -uo pipefail
-task=${1:?usage: team run-task <task-id>}
+task=${1:?usage: jstack run-task <task-id>}
 cd "$(git rev-parse --show-toplevel)" || exit 1
 dir=.team/tasks/$task
 export TEAM_TASK_FILE="$PWD/$dir/task.json"
@@ -51,7 +51,7 @@ tell() {
   [ "${HERDR_ENV:-}" = 1 ] || return 0
   herdr notification show "$project/$task: $1" --sound "${2:-done}" >/dev/null 2>&1 || true
   [ -n "${TEAM_ORCH_PANE:-}" ] && herdr agent prompt "$TEAM_ORCH_PANE" \
-    "Task $task finished: $1. Run 'team board' and decide the next step." >/dev/null 2>&1 || true
+    "Task $task finished: $1. Run 'jstack board' and decide the next step." >/dev/null 2>&1 || true
 }
 human() {  # human <question>
   stage needs_human "$1"
@@ -243,7 +243,7 @@ while [ "$round" -le "$max" ]; do
                      + [.acceptance[] | select(.status == "pass" and (.acceptance_id | IN($ex[])) and .evidence_level != "exercised")
                      | "\(.acceptance_id) not exercised: task.json sets exercise: true but the pass rests on evidence_level \(.evidence_level // "none"), not on running the product"]
                      | join(" | ")' "$dir/review.json" 2>/dev/null)
-       [ -s "$dir/test-changes.missing" ] && why="${why:+$why | }no test_changes entry for $(tr '\n' ' ' < "$dir/test-changes.missing")(rerun the review: team review $task)"
+       [ -s "$dir/test-changes.missing" ] && why="${why:+$why | }no test_changes entry for $(tr '\n' ' ' < "$dir/test-changes.missing")(rerun the review: jstack review $task)"
        human "reviewer could not check ${why:-every criterion (ids do not match task.json)}. Fix the criterion or tell the worker what to do; details in $dir/review.json" ;;
   esac
 done
