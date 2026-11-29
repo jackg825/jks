@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# team role <plan|investigate|design> <task-id|feature>    Optional roles, run once, on demand.
+# jstack role <plan|investigate|design> <task-id|feature>    Optional roles, run once, on demand.
 # Prints ready | needs_human. Run from the checkout that holds the input files.
 set -uo pipefail
 kind=${1:?} id=${2:?}

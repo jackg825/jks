@@ -5,7 +5,7 @@ flowchart LR
     panel[控制中心面板<br/>總覽 / 待辦 / 歷史 / 回顧]
     tabs[工單分頁<br/>每張票一個]
   end
-  cli[team CLI]
+  cli[jstack CLI]
   db[(SQLite 狀態庫<br/>票 / 執行 / 事件 / 提問)]
   kb[(kb<br/>git + markdown)]
   subgraph run[每張票的 worktree]
@@ -16,10 +16,10 @@ flowchart LR
   harness{{Claude Code / Codex / agy}}
   you --> orch
   you --> panel
-  orch -->|team new / queue| cli
-  panel -->|按鈕 = team 指令| cli
+  orch -->|jstack new / queue| cli
+  panel -->|按鈕 = jstack 指令| cli
   cli <--> db
-  cli -->|team tick| tabs
+  cli -->|jstack tick| tabs
   tabs --> worker --> gate --> reviewer
   worker -.-> harness
   reviewer -.-> harness

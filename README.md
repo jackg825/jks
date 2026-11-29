@@ -14,7 +14,7 @@ Status: experimental. Claude Code and Codex have each run a whole ticket with a 
 
 | Path | What it is |
 |---|---|
-| `herdr-plugin/agent-team/bin/team` | the CLI: tickets, scheduling, the task pipeline, state and kb |
+| `herdr-plugin/agent-team/bin/jstack` | the CLI: tickets, scheduling, the task pipeline, state and kb (`bin/team` is the old name and still works) |
 | `herdr-plugin/agent-team/lib/` | pipeline scripts, SQLite state (`team_state.py`), kb (`team_kb.py`), terminal overview (`overview.py`) |
 | `herdr-plugin/agent-team/adapters/` | one adapter per harness |
 | `herdr-app/` | control-centre mod for Herdr App and its installer |
@@ -37,9 +37,9 @@ Fill in `.team/project.md` and `.team/checks.json`, then:
 export PATH="$PWD/herdr-plugin/agent-team/bin:$PATH"
 export TEAM_HARNESS=claude TEAM_WORKER_MODEL=claude-opus-5-5 TEAM_REVIEWER_MODEL=claude-opus-5-5
 cd /path/to/project
-team new "Add a max length to slugify"   # writes .team/tasks/T-<n>/task.json as a draft
-team queue T-1                            # after filling acceptance and scope.paths
-team tick                                 # starts the highest-priority queued ticket
+jstack new "Add a max length to slugify"   # writes .team/tasks/T-<n>/task.json as a draft
+jstack queue T-1                            # after filling acceptance and scope.paths
+jstack tick                                 # starts the highest-priority queued ticket
 ```
 
 ## Control centre in Herdr App
@@ -57,7 +57,7 @@ cost, time, tokens and the lessons workers reported.
 `draft → queued → running → needs_you | review → done | cancelled`
 
 `review` means approved but not merged: the work is on branch `team/<task>` in a worktree under
-`$TEAM_HOME/worktrees/`. Merging is manual. `team review <ref>` reruns only the reviewer.
+`$TEAM_HOME/worktrees/`. Merging is manual. `jstack review <ref>` reruns only the reviewer.
 
 ## Gates
 

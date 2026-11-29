@@ -57,14 +57,14 @@ export default class TeamCentre extends View {
   team(args, cwd) {
     const p = props() ?? {};
     const env = Object.entries(p.env ?? {}).map(([k, v]) => `${k}=${v}`);
-    return exec("/usr/bin/env", [...env, "TEAM_UI=herdr-app", p.team ?? "team", ...args], { cwd: cwd ?? p.repo, timeout: 60000 });
+    return exec("/usr/bin/env", [...env, "TEAM_UI=herdr-app", p.jstack ?? p.team ?? "jstack", ...args], { cwd: cwd ?? p.repo, timeout: 60000 });
   }
 
   refresh(cx) {
     cx.spawn(async (cx) => {
       try {
         const r = await this.team(["ui", "snapshot", String(this.win)]);
-        if (r.code !== 0 && !r.stdout) throw new Error((r.stderr || "team ui snapshot failed").trim());
+        if (r.code !== 0 && !r.stdout) throw new Error((r.stderr || "jstack ui snapshot failed").trim());
         this.snap = JSON.parse(r.stdout);
         this.error = this.snap.error ?? null;
         const n = this.snap.counts?.needs ?? 0;

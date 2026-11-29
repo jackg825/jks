@@ -11,6 +11,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "herdr-plugin", "agent-team")
 STUB_BIN = os.path.join(ROOT, "tests", "fixtures", "bin")
+JSTACK = ["bash", os.path.join(PLUGIN, "bin", "jstack")]
 sys.path.insert(0, os.path.join(PLUGIN, "lib"))
 
 
@@ -73,12 +74,12 @@ class Project:
                     json.dump(data, f)
 
     def start(self, task="T-1", env=None):
-        r = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "start", task], cwd=self.repo,
+        r = subprocess.run(JSTACK + ["start", task], cwd=self.repo,
                            env=dict(self.env, **(env or {})), capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
 
-    def team(self, *args):
-        return sh([os.path.join(PLUGIN, "bin", "team"), *args], self.repo, self.env)
+    def jstack(self, *args):
+        return sh(JSTACK + list(args), self.repo, self.env)
 
     def calls(self):
         try:
@@ -267,7 +268,7 @@ class Findings(Base):
         self.assertEqual(p.events("unproven-findings"), ["1 unproven blocker/major findings"])
         status = p.events("status")[-1]
         self.assertIn("approved in round 1 with 1 unproven findings", status)
-        detail = json.loads(p.team("ui", "detail", "proj/T-1"))
+        detail = json.loads(p.jstack("ui", "detail", "proj/T-1"))
         self.assertTrue(any("1 unproven findings" in (e["detail"] or "") for e in detail["events"][:6]))
 
     def test_proven_major_triggers_rework(self):
@@ -431,13 +432,13 @@ class Exercise(Base):
 
     def test_queue_accepts_the_flag_and_rejects_a_non_boolean(self):
         p = self.project()
-        p.team("new", "flagged")
+        p.jstack("new", "flagged")
         p.task(acceptance=[{"id": "A1", "text": "works", "exercise": "yes"}])
-        bad = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "queue", "T-1"], cwd=p.repo, env=p.env,
+        bad = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env,
                              capture_output=True, text=True)
         p.task(acceptance=[{"id": "A1", "text": "works", "exercise": True}])
 
-        p.team("queue", "T-1")
+        p.jstack("queue", "T-1")
 
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("acceptance exercise must be true or false", bad.stdout + bad.stderr)
@@ -449,7 +450,7 @@ class HarnessFailure(Base):
         p = self.project()
         p.task()
         p.start()
-        p.team("retry", "T-1")
+        p.jstack("retry", "T-1")
         p.plan(worker={"default": {"crash": True}})
 
         rc, out = p.start()
@@ -522,14 +523,14 @@ class Pickup(Base):
         self.assertEqual(rc, 4, out)
         self.assertEqual(p.events("pickup"), [])
 
-        p.team("review", "T-1")
+        p.jstack("review", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
         self.assertEqual([c["role"] for c in p.calls()], ["worker", "reviewer", "reviewer"])
         self.assertEqual(p.events("pickup"), [])
 
-        p.team("retry", "T-1")
+        p.jstack("retry", "T-1")
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
@@ -552,22 +553,22 @@ class Escalations(Base):
         p = self.project()
         self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
         self.needs_you(p, "OLD")
-        p.team("retry", "T-1")
+        p.jstack("retry", "T-1")
         self.needs_you(p, "NEW")
 
-        row = json.loads(p.team("ui", "snapshot"))["sections"]["needs"]["rows"][0]
+        row = json.loads(p.jstack("ui", "snapshot"))["sections"]["needs"]["rows"][0]
 
         self.assertEqual((row["question"], row["esc_id"]), ("NEW", 2))
         self.assertEqual(p.rows("SELECT id, answer FROM escalations ORDER BY id"),
                          [{"id": 1, "answer": "retried"}, {"id": 2, "answer": None}])
-        self.assertEqual(json.loads(p.team("show", "T-1", "--json"))["escalation"]["question"], "NEW")
+        self.assertEqual(json.loads(p.jstack("show", "T-1", "--json"))["escalation"]["question"], "NEW")
 
     def test_cancel_closes_open_questions(self):
         p = self.project()
         self.state(p, "task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
         self.needs_you(p, "Q")
 
-        p.team("cancel", "T-1")
+        p.jstack("cancel", "T-1")
 
         self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "cancelled"}])
 
@@ -592,14 +593,14 @@ class Interrupted(Base):
             st(self, p, "run", "start", "--project", "proj", "--task", task, "--role", "worker", "--kind", "pipeline",
                "--lease-sec=-10")
 
-        p.team("board")
+        p.jstack("board")
 
         self.assertEqual((p.status("T-1"), p.status("T-2")), ("needs_you", "review"))
         q = p.rows("SELECT task, question FROM escalations")
         self.assertEqual([r["task"] for r in q], ["T-1"])
         self.assertIn("run 1 was interrupted", q[0]["question"])
-        self.assertIn("team retry proj/T-1", q[0]["question"])
-        p.team("retry", "T-1")
+        self.assertIn("jstack retry proj/T-1", q[0]["question"])
+        p.jstack("retry", "T-1")
         self.assertEqual(p.status("T-1"), "queued")
         self.assertEqual(p.rows("SELECT answer FROM escalations"), [{"answer": "retried"}])
 
@@ -607,17 +608,17 @@ class Interrupted(Base):
 class ScopePaths(Base):
     def test_queue_rejects_paths_that_match_everything(self):
         p = self.project()
-        p.team("new", "scoped")
+        p.jstack("new", "scoped")
         for bad in ("", " ", ".", "./", "/etc", "src/../..", ".."):
             p.task(scope={"paths": ["src/", bad]})
-            r = subprocess.run([os.path.join(PLUGIN, "bin", "team"), "queue", "T-1"], cwd=p.repo, env=p.env,
+            r = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env,
                                capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0, bad)
             self.assertIn("match every file or leave the repo", r.stderr, bad)
             self.assertEqual(p.status(), "draft")
         p.task(scope={"paths": ["src/"]})
 
-        p.team("queue", "T-1")
+        p.jstack("queue", "T-1")
 
         self.assertEqual(p.status(), "queued")
 
@@ -711,6 +712,134 @@ class Repeats(Base):
                                          "files": [{"name": "src/a.py", "tickets": 2}]})
         self.assertIn("重複出現", text)
         self.assertIn("src/a.py", text)
+
+
+class CommandName(Base):
+    SUBCOMMANDS = ("start|run-task|role|new|tick|orch|state|task|kb|board|report|answer|queue|cancel|close|prio|"
+                   "note|retry|review|tidy|show|ui")
+
+    def run_cli(self, argv, home, cwd=None):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TEAM_", "TRY_TEAM_"))}
+        env.update(TEAM_HOME=home, TEAM_KB_DIR=os.path.join(home, "kb"), TRY_TEAM_HOME=home,
+                   TRY_TEAM_KB_DIR=os.path.join(home, "kb"))
+        return subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True, timeout=60)
+
+    def tmpdir(self):
+        d = tempfile.mkdtemp(prefix="jstack-name-")
+        self.addCleanup(shutil.rmtree, d, True)
+        return d
+
+    def usage(self, r):
+        return [ln for ln in r.stderr.splitlines() if not ln.startswith("TEAM_HOME=")]
+
+    def test_try_team_runs_jstack(self):
+        home = self.tmpdir()
+
+        board = self.run_cli(["bash", "tests/try-team.sh", "board"], home)
+        helped = self.run_cli(["bash", "tests/try-team.sh", "help"], home)
+
+        self.assertEqual(board.returncode, 0, board.stderr)
+        self.assertIn("ACTIVE RUNS", board.stdout)
+        lines = self.usage(helped)
+        self.assertEqual(lines[0], "usage: jstack <command>")
+        self.assertNotRegex("\n".join(lines), r"(^|[\s`'\"])team(\s|$)")
+
+    def test_old_name_behaves_like_jstack_directly_and_through_a_symlink(self):
+        home = self.tmpdir()
+        other = self.tmpdir()
+        os.symlink(os.path.join(PLUGIN, "bin", "team"), os.path.join(other, "team"))
+        os.symlink(os.path.join(PLUGIN, "bin", "jstack"), os.path.join(other, "jstack"))
+        expected = [self.run_cli(JSTACK + [a], home) for a in ("board", "help")]
+
+        for argv in ([os.path.join(PLUGIN, "bin", "team")], [os.path.join(other, "team")],
+                     ["bash", os.path.join(other, "jstack")]):
+            got = [self.run_cli(argv + [a], home, cwd=other) for a in ("board", "help")]
+
+            for e, g in zip(expected, got):
+                self.assertEqual((g.returncode, g.stdout, g.stderr), (e.returncode, e.stdout, e.stderr), argv)
+        self.assertIn("ACTIVE RUNS", expected[0].stdout)
+        self.assertEqual(expected[1].stderr.splitlines()[0], "usage: jstack <command>")
+
+    def test_messages_and_documents_name_jstack(self):
+        import glob
+        import re
+        files = (glob.glob(os.path.join(PLUGIN, "lib", "*")) + [os.path.join(PLUGIN, "bin", "jstack")]
+                 + glob.glob(os.path.join(ROOT, "project-template", "**", "*"), recursive=True)
+                 + glob.glob(os.path.join(ROOT, "project-template", ".*", "**", "*"), recursive=True)
+                 + glob.glob(os.path.join(ROOT, "herdr-app", "**", "*"), recursive=True)
+                 + glob.glob(os.path.join(ROOT, "docs", "*")) + [os.path.join(ROOT, "README.md")])
+        old = re.compile(rf"(?<![\w./-])team ({self.SUBCOMMANDS})\b")
+        hits = []
+        for path in files:
+            if not os.path.isfile(path) or path.endswith(".png"):
+                continue
+            with open(path, encoding="utf-8") as f:
+                for n, line in enumerate(f, 1):
+                    if old.search(line):
+                        hits.append(f"{os.path.relpath(path, ROOT)}:{n}: {line.strip()[:120]}")
+
+        self.assertEqual(hits, [])
+
+    def test_interrupted_and_not_ready_messages_name_jstack(self):
+        p = self.project()
+        p.jstack("new", "draft only")
+
+        r = subprocess.run(JSTACK + ["queue", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("(jstack orch), then run 'jstack queue proj/T-1'", r.stderr)
+
+    def guard(self, role, cmd):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("TEAM_")}
+        env["TEAM_ROLE"] = role
+        hook = os.path.join(ROOT, "project-template", ".agents", "plugins", "agent-team", "hooks", "pretool-guard.sh")
+        r = subprocess.run(["bash", hook], input=json.dumps({"toolCall": {"args": {"CommandLine": cmd}}}),
+                           env=env, capture_output=True, text=True)
+        return r.stdout
+
+    def test_guard_refuses_jstack_and_team_to_every_role_but_the_orchestrator(self):
+        cmds = ("jstack board", "team board", "cd src && jstack tick", "git status; jstack show T-1")
+
+        for role in ("worker", "reviewer", "investigator", "planner", "designer"):
+            for cmd in cmds:
+                self.assertIn('"decision":"deny"', self.guard(role, cmd), (role, cmd))
+        for cmd in cmds:
+            self.assertEqual(self.guard("orchestrator", cmd), "", cmd)
+        self.assertEqual(self.guard("worker", "ls jstack-notes.txt"), "")
+
+    def test_settings_deny_jstack_like_team_and_allow_it_for_the_orchestrator(self):
+        settings = os.path.join(ROOT, "project-template", ".team", "settings")
+
+        def perms(name):
+            with open(os.path.join(settings, name)) as f:
+                return json.load(f)["permissions"]
+
+        for role in ("designer", "investigator", "planner", "reviewer", "worker"):
+            c = perms(f"claude-{role}.json")
+            self.assertIn("Bash(jstack:*)", c["deny"], role)
+            self.assertIn("Bash(team:*)", c["deny"], role)
+            self.assertNotIn("Bash(jstack:*)", c.get("allow", []), role)
+            self.assertNotIn("command(jstack)", perms(f"{role}.json").get("allow", []), role)
+        self.assertIn("Bash(jstack:*)", perms("claude-orchestrator.json")["allow"])
+        self.assertIn("command(jstack)", perms("orchestrator.json")["allow"])
+
+    def test_names_that_stay_the_same(self):
+        p = self.project()
+        p.task()
+        fake_home = self.tmpdir()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("TEAM_")}
+        env.update(HOME=fake_home, PYTHONPATH=os.path.join(PLUGIN, "lib"))
+
+        rc, out = p.start()
+        default = sh([sys.executable, "-c", "import team_state; print(team_state.HOME)"], fake_home, env).strip()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], p.wt(), p.env).strip(), "team/T-1")
+        self.assertTrue(p.wt().startswith(os.path.join(p.home, "worktrees")))
+        self.assertTrue(os.path.isfile(os.path.join(p.tdir(), "task.json")))
+        self.assertEqual(default, os.path.join(fake_home, ".local", "share", "agent-team"))
+        with open(os.path.join(PLUGIN, "herdr-plugin.toml")) as f:
+            self.assertIn('id = "local.agent-team"', f.read())
 
 
 if __name__ == "__main__":
