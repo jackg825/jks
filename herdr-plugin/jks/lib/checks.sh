@@ -3,16 +3,23 @@
 set -uo pipefail
 task=${1:?}
 dir=.jks/tasks/$task
-base=$(jq -er '.base_ref' "$dir/task.json") || exit 1
+main=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
+tj="$main/$dir/task.json"
+[ -f "$tj" ] || tj=$dir/task.json
+base=$(jq -er '.base_ref' "$tj") || exit 1
 fb="$dir/checks.feedback.md"
 mkdir -p "$dir/checks"
 printf '# Checks failed\n\n' > "$fb"
 : > "$dir/checks/failed.txt"
 fail=0
-cj="$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")/.jks/checks.json"
+cj="$main/.jks/checks.json"
 [ -f "$cj" ] || cj=.jks/checks.json
 note() { printf '%s\n' "$1" >> "$fb"; fail=1; }
 failed() { printf '%s\n' "$1" >> "$dir/checks/failed.txt"; }
+
+[ "$tj" -ef "$dir/task.json" ] || cmp -s "$tj" "$dir/task.json" || {
+  note "- $dir/task.json differs from the main checkout's copy. The ticket is read from the main checkout; leave $dir/task.json alone and do not edit, move or delete it. It is restored before the next round."
+  failed task-json; }
 
 [ -s "$dir/impl-notes.md" ] || { note "- $dir/impl-notes.md is missing or empty."; failed impl-notes; }
 dirty=$(git status --porcelain | cut -c4- | grep -v '^\.jks/tasks/' || true)
@@ -25,7 +32,7 @@ while IFS= read -r f; do
   ok=0
   while IFS= read -r p; do
     case $f in "$p"*) ok=1; break ;; esac
-  done < <(jq -r '.scope.paths[]' "$dir/task.json")
+  done < <(jq -r '.scope.paths[]' "$tj")
   [ "$ok" = 1 ] || { note "- Out of scope: $f is not under scope.paths. Revert it, or write BLOCKED: need <path> because <reason>."; failed scope; }
 done <<<"$changed"
 
@@ -61,7 +68,7 @@ sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
 ff=not_configured tfiles=()
 trun=$(jq -r '.tests.run // empty' "$cj" 2>/dev/null)
-if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$dir/task.json")" != false ]; then
+if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$tj")" != false ]; then
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     while IFS= read -r p; do

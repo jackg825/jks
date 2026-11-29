@@ -1,6 +1,7 @@
 # Codex CLI. Run for real once (0.172.0, gpt-6.2-astra): worker, rework by resume, and reviewer all worked.
 # Its sandbox keeps .git read-only, so the pipeline commits for a codex worker (pipeline_commits in common.sh).
 # There is no --agent flag, so the role file's body is put in front of the prompt.
+codex_modes() { printf '%s' "read-only workspace-write danger-full-access"; }
 codex_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} sandbox effort
   sandbox=$(role_var "$role" MODE)

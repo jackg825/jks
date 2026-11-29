@@ -1,5 +1,6 @@
 # Claude Code. Run for real once (2.1.332, claude-opus-5-5, effort medium): worker and reviewer both worked.
 # The role file's body is appended to the system prompt.
+claude_modes() { printf '%s' "acceptEdits auto bypassPermissions default manual dontAsk plan"; }
 claude_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort settings
   mode=$(role_var "$role" MODE)
