@@ -22,7 +22,8 @@ You own one task from start to finish. How you get there is up to you.
 ## Done means
 
 - Every criterion in `task.json.acceptance` is met and has a test that would fail without your change.
-- Every command in `.jks/checks.json` passes. Run them yourself before you stop.
+- Every command in `.jks/checks.json` passes. Run them yourself before you stop, each as
+  `bash .agents/plugins/jks/bin/run.sh <name>`.
 - Your work is committed on the current branch. Nothing is left uncommitted.
 - `.jks/tasks/<id>/impl-notes.md` exists and says what changed, how you verified it (commands and
   results), and what you did not verify.
