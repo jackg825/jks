@@ -24,7 +24,7 @@ rid=$(st run start --project "$project" --task "$task" --role worker --kind pipe
 ticket() { st task set "$project/$task" --force --status "$@" 2>/dev/null || true; }
 ticket running --detail "run $rid"
 
-round=1 conv="" cost=0 tin=0 tout=0
+round=1 conv="" cost=0 tin=0 tout=0 nocost=0
 stage() {  # stage <name> <detail>
   local r=$(( round > max ? max : round )) state=working where
   where="$task round $r/$max"
@@ -92,7 +92,13 @@ app_tab() {
     '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t)) | .id' | head -n 1
 }
 efforts=$(role_var worker EFFORTS)
-add_cost() {
+add_cost() {  # add_cost <raw> <role>
+  if [ -n "$cap" ] && [ "$nocost" = 0 ] && ! adapter_has_cost "$1"; then
+    nocost=1
+    local why="cost cap \$$cap cannot be enforced: the $(harness_of "$2") harness reports no cost for the $2"
+    echo "$why"
+    st event --project "$project" --task "$task" --type cost-unknown --detail "$why"
+  fi
   cost=$(awk -v a="$cost" -v b="$(adapter_cost "$1")" 'BEGIN { printf "%.4f", a + b }')
   tin=$(( tin + $(adapter_tokens "$1" tokens_in) )); tout=$(( tout + $(adapter_tokens "$1" tokens_out) ))
 }
@@ -146,7 +152,7 @@ while [ "$round" -le "$max" ]; do
   adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
                          human "worker run failed in round $round; see $dir/worker.r$round.err"; }
   conv=$(adapter_conversation "$raw")
-  add_cost "$raw"
+  add_cost "$raw" worker
   last=worker
   capped worker
   fi
@@ -169,8 +175,16 @@ while [ "$round" -le "$max" ]; do
 
   capped "$last"
   stage review "$(harness_of reviewer), $(need_model reviewer)"
+  rhead=$(git rev-parse HEAD) rdirty=$(git diff HEAD --name-only -- . ':(exclude).team/tasks')
   verdict=$(bash "$TEAM_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?
-  [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json"
+  [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json" reviewer
+  if [ "$(git rev-parse HEAD)" != "$rhead" ]; then
+    human "the reviewer moved HEAD from ${rhead:0:12} to $(git rev-parse --short=12 HEAD); nothing was restored, inspect the branch before retrying"
+  fi
+  changed=$(git diff HEAD --name-only -- . ':(exclude).team/tasks')
+  if [ "$changed" != "$rdirty" ]; then
+    human "the reviewer changed tracked files: $(printf '%s' "$changed" | tr '\n' ' '); nothing was restored, inspect the worktree before retrying"
+  fi
   [ "$rrc" -eq 0 ] || human "review run failed; see $dir/review.raw.err"
   last=review
   [ "$verdict" = approve ] || capped review

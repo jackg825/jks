@@ -65,7 +65,7 @@ Optional fields; a ticket without them runs as before.
 
 | Field | Effect |
 |---|---|
-| `limits.max_cost_usd` in task.json (default `TEAM_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only |
+| `limits.max_cost_usd` in task.json (default `TEAM_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only. Codex and agy report no cost: with a cap set, a run on them records one `cost-unknown` event and continues |
 | `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `TEAM_WORKER_MODEL` |
 | `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.team/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
 | `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
@@ -80,3 +80,11 @@ review page lists checks and files that failed in two or more tickets. The gate 
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
 whatever harness made the commit. It also fails a branch that changes `.team/checks.json`, `.team/settings/`
 or anything under `.agents/plugins/agent-team/`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Runs `tests/test_gates.py` (pipeline with a fake `claude`) and `tests/test_kb.py`.

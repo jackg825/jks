@@ -4,7 +4,7 @@ agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   mode=$(role_var "$role" MODE)
   effort=$(role_var "$role" EFFORT)
   local args=(-p "$prompt" --agent "$role" --model "$model" --mode "${mode:-accept-edits}"
-              --settings ".team/settings/$role.json" --output-format json
+              --settings "$(main_file ".team/settings/$role.json")" --output-format json
               --print-timeout "${TEAM_PRINT_TIMEOUT:-60m}")
   [ -n "$effort" ] && args+=(--effort "$effort")
   [ -n "$schema" ] && args+=(--json-schema "$schema")
