@@ -17,9 +17,18 @@ git rev-parse --git-common-dir >/dev/null 2>&1 || { echo "jks setup: not inside 
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 tpl=$(jks_template) || { echo "jks setup: no project template; set JKS_TEMPLATE to the project-template directory of your jks checkout" >&2; exit 2; }
 [ -d "$tpl/.jks" ] && [ -d "$tpl/.agents/plugins/jks" ] || { echo "jks setup: $tpl is not a jks project template" >&2; exit 2; }
+sync_plugins() {
+  local src
+  src=$(cd "$tpl/.." && pwd)/plugins
+  if [ -d "$jks_home/plugins" ] && [ -d "$src/jks-guard" ] && [ -d "$src/first-principles" ]; then
+    cp -R "$src/jks-guard" "$src/first-principles" "$jks_home/plugins/"
+    echo "  synced global plugins in $jks_home/plugins"
+  fi
+}
 if [ -d "$outside_dir" ]; then
   [ -f "$outside_dir/repo.path" ] || printf '%s\n' "$main_dir" > "$outside_dir/repo.path"
   echo "$project already uses $outside_dir"
+  sync_plugins
   exit 0
 fi
 mkdir -p "$jks_home/projects"
@@ -32,5 +41,6 @@ printf '%s\n' "$main_dir" > "$tmp/repo.path"
 mv "$tmp" "$outside_dir"
 echo "$project: jks files in $outside_dir"
 echo "  fill in $outside_dir/project.md and $outside_dir/checks.json; plugin files come from $tpl/.agents/plugins/jks"
+sync_plugins
 [ -d "$main_dir/.jks" ] && echo "  $main_dir/.jks is no longer used for $project; remove it when you no longer need it" >&2
 exit 0

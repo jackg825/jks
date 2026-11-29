@@ -485,13 +485,16 @@ class ExternalGuardPlugin(OutsideBase):
         for tool in ("write_file", "edit_file", "create_file", "apply_patch", "invoke_subagent", "swarm", "search_web", "mcp_chrome_click"):
             out = self.invoke({"toolCall": {"name": tool, "args": {"Path": os.path.join(p.repo, "src/a.txt")}}, "cwd": p.repo}, role="reviewer")
             self.assertIn('"decision": "deny"', out, tool)
-        for tool in ("read_file", "grep_search", "list_dir"):
+        for tool in ("read_file", "grep_search", "list_dir", "finish"):
             out = self.invoke({"toolCall": {"name": tool, "args": {}}, "cwd": p.repo}, role="reviewer")
             self.assertEqual(out, "", tool)
-        for bad_cmd in ("sed -i 's/a/b/' src/a.txt", "cat src/a.txt > src/b.txt", "rm -f src/a.txt", "git commit -m x"):
+        for bad_cmd in ("sed -i 's/a/b/' src/a.txt", "cat src/a.txt > src/b.txt", "echo x>src/b.txt",
+                        "sh -c 'echo x > src/b.txt'", "rm -f src/a.txt", "git commit -m x"):
             out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": bad_cmd}}, "cwd": p.repo}, role="reviewer")
             self.assertIn('"decision": "deny"', out, bad_cmd)
-        for ok_cmd in ("git diff main...HEAD", "git log -n 5 --stat", 'grep -n "a > b" src/a.txt'):
+        for ok_cmd in ("git diff main...HEAD", "git diff 2>/dev/null", "git log -n 5 --stat",
+                       'grep -n "a > b" src/a.txt', 'grep "rm " src/a.txt',
+                       "bash .agents/plugins/jks/bin/run.sh tests"):
             out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": ok_cmd}}, "cwd": p.repo}, role="reviewer")
             self.assertEqual(out, "", ok_cmd)
 
@@ -506,6 +509,16 @@ class ExternalGuardPlugin(OutsideBase):
 
         protected = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, ".jks/checks.json")}}, "cwd": p.repo}, role="worker")
         self.assertIn('"decision": "deny"', protected)
+
+        missing_path = self.invoke({"toolCall": {"name": "write_file", "args": {"UnknownKey": "src/ok.txt"}}, "cwd": p.repo}, role="worker")
+        self.assertIn('"decision": "deny"', missing_path)
+
+        designer_escape = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.tmp, "escape.md")}}, "cwd": p.repo},
+                                      role="designer", extra_env={"JKS_HOME": p.home})
+        self.assertIn('"decision": "deny"', designer_escape)
+        designer_ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.pdir, "tasks", "T-1", "design.md")}}, "cwd": p.repo},
+                                  role="designer", extra_env={"JKS_HOME": p.home})
+        self.assertEqual(designer_ok, "")
 
         ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, "src/ok.txt")}}, "cwd": p.repo}, role="worker")
         self.assertEqual(ok, "")
@@ -545,6 +558,49 @@ class ExternalGuardPlugin(OutsideBase):
         self.assertEqual(ok, "")
         with open(log) as f:
             self.assertIn("git status", f.read().splitlines())
+
+    def test_jks_guard_and_template_guard_command_policy_parity(self):
+        template_guard = os.path.join(ROOT, "project-template", ".agents", "plugins", "jks", "hooks", "pretool-guard.sh")
+        cases = (
+            ("worker", "git push origin main", True),
+            ("worker", "git reset --hard HEAD", True),
+            ("worker", "git commit --no-verify -m x", True),
+            ("worker", "git commit --no-veri -m x", True),
+            ("worker", "git commit -n -m x", True),
+            ("worker", "git commit -nm x", True),
+            ("worker", "git -c core.hooksPath=/dev/null commit -m x", True),
+            ("worker", "gh pr merge 1", True),
+            ("worker", "gh pr create --fill", True),
+            ("worker", "rm -rf /", True),
+            ("worker", "firebase deploy", True),
+            ("worker", "herdr server stop", True),
+            ("worker", "sudo ls", True),
+            ("worker", "jks board", True),
+            ("orchestrator", "jks board", False),
+            ("worker", "git commit --amend --no-edit", False),
+            ("worker", "git log -n 5", False),
+        )
+        for role, cmd, want_deny in cases:
+            payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": ROOT})
+            for name, path in (("jks-guard", self.GUARD), ("template", template_guard)):
+                env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+                env["JKS_ROLE"] = role
+                r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (name, cmd, r.stderr))
+                denied = '"decision": "deny"' in r.stdout or '"decision":"deny"' in r.stdout
+                self.assertEqual(denied, want_deny, (name, role, cmd, r.stdout))
+
+    def test_reviewer_creating_untracked_file_escalates_to_human(self):
+        p = self.outside(harness="claude")
+        p.ticket()
+        p.plan(reviewer={"default": {"modify": ["pwn.txt"]}})
+
+        rc, out = p.run("start", "T-1")
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.status(), "needs_you")
+        show = json.loads(p.ok("show", "proj/T-1", "--json"))
+        self.assertIn("the reviewer created untracked files: pwn.txt", show["escalation"]["question"])
 
 
 class Docs(unittest.TestCase):

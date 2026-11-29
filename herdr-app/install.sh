@@ -34,6 +34,12 @@ gui_path=$(python3 -c 'import sys; seen=[]; [seen.append(p) for p in sys.argv[1]
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 jks=$(cd "$here/../herdr-plugin/jks/bin" && pwd)/jks
+plugins_src=$(cd "$here/.." && pwd)/plugins
+if [ -d "$plugins_src/jks-guard" ] && [ -d "$plugins_src/first-principles" ]; then
+  mkdir -p "$home/plugins"
+  cp -R "$plugins_src/jks-guard" "$plugins_src/first-principles" "$home/plugins/"
+  echo "synced plugins to $home/plugins"
+fi
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 [ -f "$app/layouts/main.json" ] || { echo "Herdr App is not set up at $app; start it once first" >&2; exit 1; }
 

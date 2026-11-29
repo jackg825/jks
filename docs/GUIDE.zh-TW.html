@@ -568,7 +568,7 @@ jks setup --repo /path/to/project</code></pre>
         <li><code>scope</code>：改到 <code>task.json.scope.paths</code> 以外的檔案。</li>
         <li><code>protected</code>：改動 <code>.jks/checks.json</code>、<code>.jks/settings/*</code>、<code>.agents/plugins/jks/*</code>（外部版面則擋任何 <code>.jks/*</code>）。</li>
         <li><code>secrets</code>：新增行含疑似金鑰或私鑰（AWS / GitHub / Slack / <code>sk-</code> / PEM）。</li>
-        <li><code>silencers</code>：新增程式碼行（含改名檔 <code>AMR</code>）引入行內 lint／型別／跳測消音（<code>eslint-disable</code>、<code>@ts-ignore</code>、<code>// ignore:</code>、<code># noqa</code>、<code># type: ignore</code>、<code>pylint: disable</code>、<code>@SuppressWarnings</code>、<code>pytest.mark.skip/xfail</code>、<code>@unittest.skip(</code>、<code>it.skip(</code>、<code>t.Skip(</code>、<code>//nolint</code>、<code>#[allow(</code>；不打既有舊債與 <code>.md</code>/<code>.json</code>；可用 <code>verify.allow_silencers: true</code> 或 <code>"silencers": false</code> 放行）。</li>
+        <li><code>silencers</code>：新增程式碼行（含改名檔 <code>AMR</code> 與中文等 UTF-8 檔名）引入行內 lint／型別／跳測消音（<code>eslint-disable</code>、<code>@ts-ignore</code>、<code>// ignore:</code>、<code># noqa</code>、<code># type: ignore</code>、<code>pylint: disable</code>、<code>@SuppressWarnings</code>、<code>pytest.mark.skip/xfail</code>、<code>@unittest.skip(</code>、Dart <code>@Skip(</code>／<code>skip: true</code>、<code>it.skip(</code>、<code>t.Skip(</code>、<code>//nolint</code>、<code>#[allow(</code>；不打既有舊債與文件；可用 <code>verify.allow_silencers: true</code> 或 <code>"silencers": false</code> 放行）。</li>
         <li><code>commands</code>：<code>checks.json</code> 內所有具名檢查指令任一失敗。</li>
       </ul>
       <p>另產出兩份情報交給審查者（本身不退回）：<code>fail-first.json</code>（新測試在基準版本是否會先失敗）與 <code>test-changes.json</code>（既有測試檔的改動與刪除行數）。</p>
@@ -718,8 +718,9 @@ jks feature show F-1</code></pre>
         <strong>目前誠實限制</strong>：
         <ul class="clean">
           <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）；<code>jks role</code> 在外部版面尚未實測。</li>
-          <li><code>silencers.sh</code> 針對程式碼行內消音，不掃描 <code>.json</code> linter 設定檔（如 <code>tsconfig.json</code> / <code>.eslintrc.json</code>）；設定放寬由審查者與人類把關。</li>
-          <li><code>jks</code> 背景任務角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）於專案內版面改為 <code>force_ask</code> 逐次徵求你確認後才執行（外部版面由全域規則先徵求確認）。worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。</li>
+          <li><code>silencers.sh</code> 僅針對程式碼行內消音，不會抓設定檔放寬（如 <code>.json</code>、<code>analysis_options.yaml</code>、<code>pyproject.toml</code>、<code>.eslintrc.yml</code>）；設定檔改動由審查者與人類把關。</li>
+          <li>預設 harness 為 <code>agy</code>，而 <code>JKS_MAX_COST_USD</code> 對訂閱制的 <code>agy</code> 無效（僅記錄 <code>cost-unknown</code>，目前尚無 token 上限開關）；但 <code>tokens_in</code>／<code>tokens_out</code> 已完整記錄於 <code>state.db</code> 與回顧頁。</li>
+          <li><code>jks</code> 背景任務角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）於專案內版面改為 <code>force_ask</code> 逐次徵求你確認後才執行（外部版面由全域規則先徵求確認）。worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。執行 <code>herdr-app/install.sh</code> 或已存在 <code>plugins/</code> 時執行 <code>jks setup</code> 會自動同步穩定外掛副本。</li>
           <li><code>herdr-app</code> GUI 內點擊「開 worktree」與背景開分頁已通過 <code>herdr-app check</code> 與 Node mock 測試，尚未於視窗內實點驗證。</li>
         </ul>
       </div>
@@ -734,7 +735,7 @@ jks feature show F-1</code></pre>
         <a href="./GUIDE.zh-TW.md">本頁 Markdown 原檔</a> ·
         <a href="../README.md">README</a>
       </p>
-      <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（167 tests OK, 0 skipped）。</p>
+      <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（170 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>

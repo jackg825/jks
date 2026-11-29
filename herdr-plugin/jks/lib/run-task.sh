@@ -207,6 +207,7 @@ while [ "$round" -le "$max" ]; do
   stage review "$(harness_of reviewer), $(need_model reviewer)"
   sync_copies "$PWD"
   rhead=$(git rev-parse HEAD) rdirty=$(git diff HEAD --name-only -- . ':(exclude).jks/tasks')
+  runtracked=$(git ls-files --others --exclude-standard -- . ':(exclude).jks/tasks')
   rm -f "$dir/review.raw.json"
   verdict=$(bash "$JKS_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?
   [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json" reviewer
@@ -217,6 +218,10 @@ while [ "$round" -le "$max" ]; do
   changed=$(git diff HEAD --name-only -- . ':(exclude).jks/tasks')
   if [ "$changed" != "$rdirty" ]; then
     human "the reviewer changed tracked files: $(printf '%s' "$changed" | tr '\n' ' '); nothing was restored, inspect the worktree before retrying"
+  fi
+  untracked=$(git ls-files --others --exclude-standard -- . ':(exclude).jks/tasks')
+  if [ "$untracked" != "$runtracked" ]; then
+    human "the reviewer created untracked files: $(printf '%s' "$untracked" | tr '\n' ' '); nothing was restored, inspect the worktree before retrying"
   fi
   [ "$rrc" -eq 0 ] || human "review run failed; see $dir/review.raw.err"
   last=review
