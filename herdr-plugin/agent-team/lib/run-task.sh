@@ -159,9 +159,9 @@ while [ "$round" -le "$max" ]; do
   add_cost "$raw" worker
   last=worker
   capped worker
-  fi
   if head -n 1 "$dir/impl-notes.md" 2>/dev/null | grep -q '^BLOCKED:'; then
     human "worker: $(head -n 1 "$dir/impl-notes.md")"
+  fi
   fi
   if pipeline_commits && [ -n "$(git status --porcelain -- . ':(exclude).team/tasks')" ]; then
     git add -A -- . && { git reset -q -- .team/tasks 2>/dev/null; git commit -q -m "team/$task: round $round"; } && echo "committed the worker's changes: $(git rev-parse --short HEAD)"
