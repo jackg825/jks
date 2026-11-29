@@ -1,0 +1,16 @@
+{
+  "jks-external-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ./hooks/pretool-guard.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

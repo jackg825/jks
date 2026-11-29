@@ -1,0 +1,5 @@
+{
+  "name": "jks-guard",
+  "version": "0.1.0",
+  "description": "External PreToolUse guard for jks runs (dormant unless JKS_ROLE is set; enforces default-deny role tool allowlists, worktree bounds, and shell policy)."
+}

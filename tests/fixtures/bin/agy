@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+
+stub = os.environ["STUB_DIR"]
+argv = sys.argv[1:]
+opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("-")}
+prompt = opt.get("-p", "")
+reviewer = "--json-schema" in argv
+taskdir = re.search(r"Read (\S+)/task\.json", prompt).group(1)
+
+with open(os.path.join(stub, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({
+        "role": "reviewer" if reviewer else "worker",
+        "harness": "agy",
+        "agent": opt.get("--agent"),
+        "model": opt.get("--model"),
+        "settings": opt.get("--settings"),
+        "prompt": prompt,
+    }) + "\n")
+
+if reviewer:
+    with open(os.path.join(taskdir, "task.json")) as f:
+        task = json.load(f)
+    out = {
+        "acceptance": [{"acceptance_id": a["id"], "status": "pass", "command": "true",
+                        "evidence": "stub", "evidence_level": "test"} for a in task["acceptance"]],
+        "findings": [], "checked": ["stub"], "not_checked": [],
+    }
+    print(json.dumps({"status": "SUCCESS", "structured_output": out, "conversation_id": "stub-agy-rev"}))
+else:
+    rnd = re.search(r"round (\d+) of", prompt).group(1)
+    os.makedirs("src", exist_ok=True)
+    with open("src/app.txt", "w") as f:
+        f.write(f"agy round {rnd}\n")
+    subprocess.run(["git", "add", "src/app.txt"], check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-q", "-m", f"agy round {rnd}"], check=True, capture_output=True)
+    with open(os.path.join(taskdir, "impl-notes.md"), "w") as f:
+        f.write(f"# Notes\n\nagy round {rnd}\n")
+    print(json.dumps({"status": "SUCCESS", "structured_output": None, "conversation_id": "stub-agy-wrk"}))

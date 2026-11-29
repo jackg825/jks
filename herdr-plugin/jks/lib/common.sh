@@ -61,8 +61,9 @@ sync_copies() {  # sync_copies <worktree>: outside layout only; working copies t
   for f in checks.json project.md; do
     [ -f "$cfg_dir/$f" ] && copy_ok "$wt" ".jks/$f" && mkdir -p "$wt/.jks" && cp "$cfg_dir/$f" "$wt/.jks/$f"
   done
-  if [ -d "$plugin_dir" ] && copy_ok "$wt" .agents/plugins/jks; then
-    mkdir -p "$wt/.agents/plugins/jks" && cp -R "$plugin_dir/." "$wt/.agents/plugins/jks/"
+  if [ -f "$plugin_dir/bin/run.sh" ] && copy_ok "$wt" .agents/plugins/jks; then
+    rm -rf "$wt/.agents/plugins/jks"
+    mkdir -p "$wt/.agents/plugins/jks/bin" && cp "$plugin_dir/bin/run.sh" "$wt/.agents/plugins/jks/bin/run.sh"
   fi
   return 0
 }

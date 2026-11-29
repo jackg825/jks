@@ -65,6 +65,15 @@ while IFS= read -r f; do
   [ "$n" -eq 0 ] || { note "- Possible secret in $f ($n added line(s) look like a key or token). Remove it, read it from the environment instead, and rewrite the commit so it is not in the branch history."; failed secrets; }
 done <<<"$changed"
 
+if [ "$(jq -r '.verify.allow_silencers // false' "$tj" 2>/dev/null)" != true ] &&
+   [ "$(jq -r 'if .silencers == false then "false" else "true" end' "$cj" 2>/dev/null || echo true)" != false ]; then
+  while IFS=$(printf '\t') read -r n f; do
+    [ -n "$f" ] || continue
+    note "- Lint/type/test silencer in $f ($n added line(s) suppress checks). Fix the underlying issue instead of silencing it, or write BLOCKED: need silencer in $f because <reason> (a human can allow it with verify.allow_silencers: true in task.json)."
+    failed silencers
+  done < <(bash "$JKS_PLUGIN_ROOT/lib/silencers.sh" --range "$base"...HEAD)
+fi
+
 if [ -f "$cj" ]; then
   while IFS=$(printf '\t') read -r name cmd; do
     [ -n "$name" ] || continue
