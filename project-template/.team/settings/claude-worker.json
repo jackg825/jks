@@ -15,6 +15,7 @@
       "Bash(git push:*)",
       "Bash(sudo:*)",
       "Bash(herdr:*)",
+      "Bash(jstack:*)",
       "Bash(team:*)",
       "Bash(gh pr:*)"
     ]

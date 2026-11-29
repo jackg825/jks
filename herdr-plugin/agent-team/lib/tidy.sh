@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# team tidy    Close Herdr App tabs left by tickets that are no longer running or waiting for you.
+# jstack tidy    Close Herdr App tabs left by tickets that are no longer running or waiting for you.
 set -uo pipefail
 st() { python3 "$TEAM_PLUGIN_ROOT/lib/team_state.py" "$@"; }
 command -v herdr-app >/dev/null || { echo "tidy: herdr-app is not installed"; exit 0; }

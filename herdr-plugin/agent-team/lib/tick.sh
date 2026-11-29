@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# team tick    One scheduling step: start the highest-priority queued task, if capacity allows. Safe for cron.
+# jstack tick    One scheduling step: start the highest-priority queued task, if capacity allows. Safe for cron.
 set -uo pipefail
 st() { python3 "$TEAM_PLUGIN_ROOT/lib/team_state.py" "$@"; }
 next=$(st task next --json 2>/dev/null); rc=$?
@@ -18,10 +18,10 @@ park() {
 [ -n "$repo" ] && [ -d "$repo" ] || park "repo_dir '${repo:-unset}' is missing"
 cd "$repo" || park "cannot cd to $repo"
 echo "tick: starting $ref in $repo"
-bash "$TEAM_PLUGIN_ROOT/bin/team" start "$task"; rc=$?
+bash "$TEAM_PLUGIN_ROOT/bin/jstack" start "$task"; rc=$?
 case $rc in
   0|4) echo "tick: $ref exited $rc" ;;
   5|6) echo "tick: $ref not started (exit $rc: claimed or at capacity)" ;;
-  2) park "team start refused it (exit 2), see the output above" ;;
+  2) park "jstack start refused it (exit 2), see the output above" ;;
   *) echo "tick: $ref exited $rc" >&2; exit "$rc" ;;
 esac

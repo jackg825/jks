@@ -1,6 +1,6 @@
 # Project facts for the agent team
 
-jstack is the harness itself: a `team` CLI (bash + python) that runs tickets through worker, script gate and reviewer.
+jstack is the harness itself: a `jstack` CLI (bash + python) that runs tickets through worker, script gate and reviewer.
 
 ## Commands
 
@@ -9,13 +9,13 @@ jstack is the harness itself: a `team` CLI (bash + python) that runs tickets thr
 | All tests | `python3 -m unittest discover -s tests` |
 | One test class or method | `python3 tests/test_gates.py <TestClass>[.<test_method>]` |
 | Syntax of one shell file | `/bin/bash -n <file>` |
-| Try the CLI on throwaway state | `bash tests/try-team.sh <team arguments>` |
+| Try the CLI on throwaway state | `bash tests/try-team.sh <jstack arguments>` |
 
 A command listed here must also be allowed in `.team/settings/claude-worker.json` and `claude-reviewer.json`.
 
 ## Layout
 
-- `herdr-plugin/agent-team/bin/team` is the entry point; `lib/` holds the pipeline (`run-task.sh`, `checks.sh`, `review.sh`), state (`team_state.py`) and the knowledge base (`team_kb.py`); `adapters/` has one file per harness.
+- `herdr-plugin/agent-team/bin/jstack` is the entry point (`bin/team` is the old name and forwards to it); `lib/` holds the pipeline (`run-task.sh`, `checks.sh`, `review.sh`), state (`team_state.py`) and the knowledge base (`team_kb.py`); `adapters/` has one file per harness.
 - `project-template/` is what a project copies. This repo's `.agents` is a symlink to `project-template/.agents`, so role prompts are edited there.
 - `tests/test_gates.py` runs the real scripts against `tests/fixtures/bin/claude`, a fake model whose behaviour each test plans.
 
@@ -24,6 +24,6 @@ A command listed here must also be allowed in `.team/settings/claude-worker.json
 - Shell must parse and run under macOS `/bin/bash` 3.2: no associative arrays, no `mapfile`, no `case` inside `$(...)`.
 - Terse code in the style already there. Comments only where the reason is not visible from the code.
 - A new behaviour gets a stub-driven test in `tests/test_gates.py`: Arrange, Act, Assert, separated by blank lines.
-- Never run the `team` command directly: it would touch the real state directory. Use `tests/try-team.sh`.
+- Never run the `jstack` command (or its old name `team`) directly: it would touch the real state directory. Use `tests/try-team.sh`.
 - Commit message: one English sentence saying what changed, no prefix, for example "Fail the script gate when added lines look like a secret".
 - Update `docs/GUIDE.zh-TW.md` (Traditional Chinese) and `README.md` when behaviour a user sees changes.

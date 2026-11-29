@@ -412,7 +412,7 @@ def cmd_sync(a):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="team kb")
+    p = argparse.ArgumentParser(prog="jstack kb")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("add")
     s.add_argument("--type", default="pitfall")

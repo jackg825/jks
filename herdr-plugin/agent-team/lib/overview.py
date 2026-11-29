@@ -174,25 +174,25 @@ def age_of(row, now):
 
 
 def team_cmd():
-    p = os.environ.get("TEAM_BIN") or os.path.normpath(os.path.join(HERE, "..", "bin", "team"))
+    p = os.environ.get("TEAM_BIN") or os.path.normpath(os.path.join(HERE, "..", "bin", "jstack"))
     return p, ([p] if os.access(p, os.X_OK) else ["bash", p])
 
 
 def run_team(args, cwd=None):
     path, argv = team_cmd()
     if not os.path.exists(path):
-        return False, f"找不到 team 指令：{path}"
+        return False, f"找不到 jstack 指令：{path}"
     try:
         p = subprocess.run(argv + [str(a) for a in args], cwd=cwd if cwd and os.path.isdir(cwd) else None,
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=CMD_TIMEOUT)
     except subprocess.TimeoutExpired:
-        return False, f"team {args[0]} 逾時（{CMD_TIMEOUT} 秒）"
+        return False, f"jstack {args[0]} 逾時（{CMD_TIMEOUT} 秒）"
     except OSError as e:
-        return False, f"無法執行 team：{e}"
+        return False, f"無法執行 jstack：{e}"
     lines = [x.strip() for x in ((p.stdout or "") if p.returncode == 0 else (p.stderr or p.stdout or "")).splitlines() if x.strip()]
     if p.returncode == 0:
-        return True, lines[0] if lines else f"team {args[0]} 完成"
-    return False, lines[-1] if lines else f"team {args[0]} 失敗（代碼 {p.returncode}）"
+        return True, lines[0] if lines else f"jstack {args[0]} 完成"
+    return False, lines[-1] if lines else f"jstack {args[0]} 失敗（代碼 {p.returncode}）"
 
 
 class Section:
@@ -877,7 +877,7 @@ class App:
         info = {"tasks": "資料來源：tasks 表", "runs": "資料來源：由 runs 推導（尚無 tasks 表）",
                 "missing": "尚無資料庫", "error": "資料庫讀取失敗"}.get(self.store.mode, "")
         out.append(emit([(f" {info} · {self.store.path}", "d")], uw))
-        out.append(emit([(f" 上次查詢 {self.store.ms + self.query_ms:.1f} ms · team 指令：{team_cmd()[0]}", "d")], uw))
+        out.append(emit([(f" 上次查詢 {self.store.ms + self.query_ms:.1f} ms · jstack 指令：{team_cmd()[0]}", "d")], uw))
         return out[:bh]
 
     def bottom_lines(self, uw, h):
@@ -936,12 +936,12 @@ class App:
         self.inp = {"kind": kind, "prompt": prompt, "buf": buf, "ctx": ctx, "hint": hint}
 
     def confirm(self, args, cwd, label, after=None):
-        shown = "team " + " ".join(shlex.quote(str(a)) for a in args)
+        shown = "jstack " + " ".join(shlex.quote(str(a)) for a in args)
         self.mode = "confirm"
         self.inp = {"text": f"{label}：{shown}   Enter 確認 · Esc 取消", "args": args, "cwd": cwd, "after": after}
 
     def execute(self, args, cwd, after=None):
-        self.flash(f"執行中：team {args[0]} …", "d", 30)
+        self.flash(f"執行中：jstack {args[0]} …", "d", 30)
         if self.redraw:
             self.redraw()
         ok, msg = run_team(args, cwd)
@@ -1389,7 +1389,7 @@ def main(argv):
         i = argv.index("--repo")
         repo = argv[i + 1] if i + 1 < len(argv) else None
     if any(a in ("-h", "--help") for a in argv):
-        print("usage: overview.py [--repo DIR]   (TEAM_HOME 指定資料目錄，TEAM_BIN 指定 team 指令)")
+        print("usage: overview.py [--repo DIR]   (TEAM_HOME 指定資料目錄，TEAM_BIN 指定 jstack 指令)")
         return 0
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("overview.py 需要在終端機中執行", file=sys.stderr)

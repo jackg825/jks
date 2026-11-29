@@ -66,7 +66,7 @@ def main(argv):
             return 2
         print(json.dumps(d, ensure_ascii=False))
         return 0
-    print("usage: team ui snapshot [0|1|2|3] | team ui detail <project/task>", file=sys.stderr)
+    print("usage: jstack ui snapshot [0|1|2|3] | jstack ui detail <project/task>", file=sys.stderr)
     return 2
 
 

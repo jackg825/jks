@@ -2,7 +2,7 @@
 set -euo pipefail
 repo=$(cd "${1:-$PWD}" && pwd)
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-team=$(cd "$here/../bin" && pwd)/team
+jstack=$(cd "$here/../bin" && pwd)/jstack
 H=${HERDR_BIN_PATH:-herdr}
 
 field() {
@@ -34,5 +34,5 @@ right=$("$H" pane split "$left" --direction right --ratio 0.45 --cwd "$repo" --n
 env=""
 [ -n "${TEAM_HOME:-}" ] && env="TEAM_HOME=$(printf %q "$TEAM_HOME") "
 "$H" pane run "$left" "${env}python3 $(printf %q "$here/overview.py") --repo $(printf %q "$repo")" >/dev/null
-"$H" pane run "$right" "${env}$(printf %q "$team") orch" >/dev/null
+"$H" pane run "$right" "${env}$(printf %q "$jstack") orch" >/dev/null
 echo "tab=$tab overview=$left orch=$right"
