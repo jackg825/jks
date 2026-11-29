@@ -13,9 +13,9 @@
     "commands": [
       {
         "name": "integration",
-        "run": "flutter test integration_test -d macos"
+        "run": "flutter test \"${@:-integration_test}\" -d macos"
       }
     ],
-    "notes": "Integration tests launch the full app on the macOS desktop device and drive it through the UI. Run one file with `flutter test integration_test/<name>_test.dart -d macos`."
+    "notes": "Integration tests launch the full app on the macOS desktop device and drive it through the UI. Run one file with `bash .agents/plugins/jks/bin/run.sh integration integration_test/<name>_test.dart`."
   }
 }

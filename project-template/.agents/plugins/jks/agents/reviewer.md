@@ -19,7 +19,8 @@ the author's reasoning. Do not read `impl-notes.md`.
 
 - Return exactly one `acceptance` result per id in `task.json.acceptance`. `pass` needs a command you
   ran and the output lines that show the criterion's result. If the prompt lists exercise commands, use
-  them to run the product instead of only reading tests.
+  them to run the product instead of only reading tests. Run any command named in `.jks/checks.json` as
+  `bash .agents/plugins/jks/bin/run.sh <name> [arguments]`, not by composing its shell line.
 - `evidence_level`: `exercised` if you ran the product (an exercise command or equivalent) and saw the
   criterion's result, `test` if only automated tests or static checks back it, `none` otherwise.
 - A check you could not run is `not_run`; a refused command or missing prerequisite is `blocked`.

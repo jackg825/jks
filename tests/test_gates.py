@@ -426,6 +426,7 @@ class Exercise(Base):
         self.assertEqual(p.status(), "needs_you")
         prompt = p.calls()[1]["prompt"]
         self.assertIn("you may run: integration: `bash tests/e2e.sh` (starts the app).", prompt)
+        self.assertIn("Run each as `bash .agents/plugins/jks/bin/run.sh <name> [arguments]`", prompt)
         self.assertIn("Criteria A1 must be exercised", prompt)
         q = p.rows("SELECT question FROM escalations")[0]["question"]
         self.assertIn("A1 not exercised", q)

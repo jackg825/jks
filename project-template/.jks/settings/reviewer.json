@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "command(bash .agents/plugins/jks/bin/run.sh)",
       "command(cat)",
       "command(git blame)",
       "command(git diff)",
