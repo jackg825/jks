@@ -489,7 +489,7 @@ class ExternalGuardPlugin(OutsideBase):
             out = self.invoke({"toolCall": {"name": tool, "args": {}}, "cwd": p.repo}, role="reviewer")
             self.assertEqual(out, "", tool)
         for bad_cmd in ("sed -i 's/a/b/' src/a.txt", "cat src/a.txt > src/b.txt", "echo x>src/b.txt",
-                        "sh -c 'echo x > src/b.txt'", "rm -f src/a.txt", "git commit -m x"):
+                        "echo x > /dev/null.txt", "sh -c 'echo x > src/b.txt'", "rm -f src/a.txt", "git commit -m x"):
             out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": bad_cmd}}, "cwd": p.repo}, role="reviewer")
             self.assertIn('"decision": "deny"', out, bad_cmd)
         for ok_cmd in ("git diff main...HEAD", "git diff 2>/dev/null", "git log -n 5 --stat",
