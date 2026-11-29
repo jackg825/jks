@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -14,36 +13,78 @@ MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jks-centre", "main.js")
 GUIDE = os.path.join(ROOT, "docs", "GUIDE.zh-TW.md")
 NODE = shutil.which("node")
 
-HARNESS = r"""
-const src = require("fs").readFileSync(process.argv[1], "utf8");
-const line = (name) => src.match(new RegExp("^const " + name + " = .*;$", "m"))[0];
-const body = src.match(/\n  picker\(t\) \{\n([\s\S]*?)\n  \}\n/)[1];
-const chain = () => {
-  const el = { kids: [], child(x) { el.kids.push(x); return el; }, children(xs) { el.kids.push(...xs); return el; } };
-  const px = new Proxy(el, { get: (o, k) => (k in o ? o[k] : () => px) });
-  el.child = (x) => { el.kids.push(x); return px; };
-  el.children = (xs) => { el.kids.push(...xs); return px; };
+UI_STUB = r"""
+export const chain = () => {
+  const el = { kids: [], id: null, click: null };
+  const px = new Proxy(el, { get: (o, k) => {
+    if (k === "__el") return o;
+    if (k === "child") return (x) => { o.kids.push(x); return px; };
+    if (k === "children") return (xs) => { o.kids.push(...xs.filter((x) => x !== null && x !== undefined)); return px; };
+    if (k === "id") return (v) => { o.id = v; return px; };
+    if (k === "on_click") return (f) => { o.click = f; return px; };
+    if (k === "when") return (c, f) => (c ? f(px) : px);
+    return () => px;
+  } });
   return px;
 };
-const h_flex = chain, div = chain;
-const fn = new Function("h_flex", "div", line("target") + "\n" + line("newTicket") +
-  "\nreturn { target, newTicket, picker: function (t) {\n" + body + "\n} };");
-const lib = fn(h_flex, div);
-const input = JSON.parse(process.argv[2]);
-const view = { snap: { projects: input.projects }, chosen: null, picking: false,
-  button: (_t, id, text, action, kind) => ({ id, text, action, kind }) };
-const cx = { notify() {} };
-const show = () => lib.picker.call(view, {}).map((x) => (x.kids ? x.kids.filter((k) => typeof k.text === "string").map((k) => k.text) : x.text));
-const out = { first: show(), start: lib.target(view.snap.projects, view.chosen) };
-const chip = lib.picker.call(view, {})[0];
-if (chip) {
-  chip.action(cx);
-  out.open = show();
-  const pick = lib.picker.call(view, {})[1].kids.find((k) => k.text === input.pick);
-  if (pick) pick.action(cx);
-  out.after = show();
+"""
+
+STUBS = {
+    "gpui-kit": UI_STUB + "export class View {}\nexport const div = chain;\n",
+    "gpui-base": UI_STUB + (
+        "export const v_flex = chain, h_flex = chain;\n"
+        "export const InputState = { new: () => ({ on() {}, value: () => '', set_value() {}, focus() {} }) };\n"
+        "export const Input = { new: () => chain() };\n"),
+    "herdr": (
+        "export const calls = [];\n"
+        "export const state = { props: {}, reply: () => ({ code: 0, stdout: '' }) };\n"
+        "export const exec = async (cmd, args, opts) => { calls.push({ args, cwd: opts.cwd }); return state.reply(args); };\n"
+        "export const props = () => state.props;\n"
+        "export const theme = () => new Proxy({}, { get: (_o, k) => String(k) });\n"
+        "export const run = () => {}, notify = () => {}, window = () => ({ visible: true }), setBadge = () => {};\n"
+        "export const checking = () => true;\n"),
 }
-out.ticket = lib.newTicket("panel ticket", lib.target(view.snap.projects, view.chosen));
+
+DRIVER = r"""
+import JksCentre from "./main.js";
+import { calls, state } from "herdr";
+const input = JSON.parse(process.argv[2]);
+state.props = { jks: "jks", repo: input.home, env: {} };
+state.reply = (args) => (args.includes("snapshot") ? { code: 0, stdout: JSON.stringify(input.snap) } : { code: 0, stdout: "ok" });
+const pending = [];
+const cx = { notify() {}, stop_propagation() {}, spawn: (f) => pending.push(f(cx)) };
+const settle = async () => { while (pending.length) await pending.shift(); };
+const walk = (n, out = []) => {
+  const el = n && n.__el;
+  if (!el) return out;
+  out.push(el);
+  el.kids.forEach((k) => walk(k, out));
+  return out;
+};
+const text = (el) => el.kids.filter((k) => typeof k === "string").join("");
+const view = new JksCentre();
+view.init({}, cx);
+view.refresh(cx);
+await settle();
+const tree = () => walk(view.render());
+const byId = (pre) => tree().filter((el) => typeof el.id === "string" && el.id.startsWith(pre));
+const out = { snapshot: calls[0].args.slice(calls[0].args.indexOf("jks") + 1) };
+out.header = tree().some((el) => text(el) === "0 待你");
+out.first = byId("new-project").map(text);
+const chip = byId("new-project")[0];
+if (chip) {
+  chip.click({}, cx);
+  out.open = byId("new-project-").map(text);
+  const pick = byId("new-project-").find((el) => text(el) === input.pick);
+  if (pick) pick.click({}, cx);
+  out.after = byId("new-project").map(text);
+}
+view.title = "panel ticket";
+const before = calls.length;
+tree().find((el) => el.id === "new").click({}, cx);
+await settle();
+const made = calls.slice(before).find((c) => c.args.includes("new"));
+out.ticket = { args: made.args.slice(made.args.indexOf("jks") + 1), cwd: made.cwd };
 console.log(JSON.stringify(out));
 """
 
@@ -98,21 +139,34 @@ class Projects(WithProjects):
 
         self.assertEqual([x["name"] for x in snap["projects"]], ["other"])
 
-    def test_panel_passes_its_repo_to_the_snapshot(self):
-        with open(MAIN_JS) as f:
-            src = f.read()
 
-        self.assertRegex(src, r'\["ui", "snapshot", String\(this\.win\), "--repo", home\]')
-        self.assertRegex(src, r'const home = \(props\(\) \?\? \{\}\)\.repo;')
-
-
-@unittest.skipUnless(NODE, "node is needed to run the panel's new-ticket logic")
+@unittest.skipUnless(NODE, "node is needed to load the panel module")
 class PanelNewTicket(WithProjects):
-    def panel(self, projects, pick=None):
-        r = subprocess.run([NODE, "-e", HARNESS, MAIN_JS, json.dumps({"projects": projects, "pick": pick})],
+    def panel(self, p, snap, pick=None):
+        d = os.path.join(p.tmp, "panel")
+        for name, src in STUBS.items():
+            os.makedirs(os.path.join(d, "node_modules", name))
+            with open(os.path.join(d, "node_modules", name, "package.json"), "w") as f:
+                json.dump({"name": name, "type": "module", "main": "index.js"}, f)
+            with open(os.path.join(d, "node_modules", name, "index.js"), "w") as f:
+                f.write(src)
+        with open(os.path.join(d, "package.json"), "w") as f:
+            json.dump({"type": "module"}, f)
+        shutil.copy(MAIN_JS, os.path.join(d, "main.js"))
+        with open(os.path.join(d, "driver.js"), "w") as f:
+            f.write(DRIVER)
+        r = subprocess.run([NODE, "driver.js", json.dumps({"home": p.repo, "snap": snap, "pick": pick})], cwd=d,
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
+
+    def test_panel_module_loads_and_asks_the_snapshot_for_its_repo(self):
+        p = self.project()
+
+        out = self.panel(p, self.snapshot(p, "--repo", p.repo))
+
+        self.assertEqual(out["snapshot"], ["ui", "snapshot", "1", "--repo", p.repo])
+        self.assertTrue(out["header"])
 
     def run_ticket(self, p, ticket):
         cwd = ticket.get("cwd") or p.repo
@@ -120,23 +174,20 @@ class PanelNewTicket(WithProjects):
 
     def test_box_shows_the_target_starts_on_home_and_switches_to_another_project(self):
         p, other = self.setup_projects()
-        projects = self.snapshot(p, "--repo", p.repo)["projects"]
 
-        out = self.panel(projects, pick="other")
+        out = self.panel(p, self.snapshot(p, "--repo", p.repo), pick="other")
 
         self.assertEqual(out["first"], ["→ proj ▾"])
-        self.assertEqual(out["start"]["name"], "proj")
-        self.assertEqual(out["open"][0], "→ proj ▾")
-        self.assertEqual(out["open"][1], ["proj", "other"])
+        self.assertEqual(out["open"], ["proj", "other"])
         self.assertEqual(out["after"], ["→ other ▾"])
 
     def test_opening_with_another_project_runs_jks_new_there_and_lists_it(self):
         p, other = self.setup_projects()
-        projects = self.snapshot(p, "--repo", p.repo)["projects"]
-        out = self.panel(projects, pick="other")
+        out = self.panel(p, self.snapshot(p, "--repo", p.repo), pick="other")
 
         r = self.run_ticket(p, out["ticket"])
 
+        self.assertEqual(out["ticket"]["args"], ["new", "panel ticket", "--repo", other])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("other/T-2 draft", r.stdout)
         self.assertTrue(os.path.isfile(os.path.join(other, ".jks", "tasks", "T-2", "task.json")))
@@ -147,32 +198,21 @@ class PanelNewTicket(WithProjects):
 
     def test_single_project_box_has_no_extra_step(self):
         p = self.project()
-        projects = self.snapshot(p, "--repo", p.repo)["projects"]
 
-        out = self.panel(projects)
+        out = self.panel(p, self.snapshot(p, "--repo", p.repo))
 
         self.assertEqual(out["first"], [])
-        self.assertEqual(out["ticket"]["args"], ["new", "panel ticket"])
+        self.assertEqual(out["ticket"], {"args": ["new", "panel ticket"], "cwd": p.repo})
         r = self.run_ticket(p, out["ticket"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("proj/T-1 draft", r.stdout)
 
     def test_home_project_keeps_todays_command(self):
         p, _ = self.setup_projects()
-        projects = self.snapshot(p, "--repo", p.repo)["projects"]
 
-        out = self.panel(projects)
+        out = self.panel(p, self.snapshot(p, "--repo", p.repo))
 
-        self.assertEqual(out["ticket"]["args"], ["new", "panel ticket"])
-
-    def test_create_uses_the_chosen_project(self):
-        with open(MAIN_JS) as f:
-            src = f.read()
-        create = re.search(r"\n  create\(cx\) \{\n([\s\S]*?)\n  \}\n", src).group(1)
-
-        self.assertIn("target(this.snap?.projects, this.chosen)", create)
-        self.assertIn("newTicket(title, project)", create)
-        self.assertRegex(create, r"this\.act\(cx, args, cwd \? \{ repo_dir: cwd \} : null")
+        self.assertEqual(out["ticket"], {"args": ["new", "panel ticket"], "cwd": p.repo})
 
 
 class GuidePanelProjects(unittest.TestCase):

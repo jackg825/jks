@@ -359,7 +359,7 @@ export default class JksCentre extends View {
     const c = this.snap?.counts ?? { needs: 0, running: 0, today: 0, cost: 0 };
     const chip = (text, color) => div().text_size(11.5).text_color(color).child(text);
     const showNew = this.tab === "overview" || this.tab === "backlog";
-    const [chip, list] = showNew ? this.picker(t) : [];
+    const [pick, list] = showNew ? this.picker(t) : [];
     return v_flex().size_full().bg(t.chrome).text_color(t.foreground)
       .child(h_flex().px(12).h(40).gap(10).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_semibold().child("控制中心"))
@@ -377,7 +377,7 @@ export default class JksCentre extends View {
         .child(this.button(t, "tidy", "清理分頁", (cx) => this.act(cx, ["tidy"], null, "清理")))
         .child(this.button(t, "tick", this.busy ? "處理中…" : "啟動下一張", (cx) => this.act(cx, ["tick"], null, "排程"))))
       .when(showNew, (el) => el.child(h_flex().px(12).pb(6).gap(6).items_center()
-        .when(Boolean(chip), (row) => row.child(chip))
+        .when(Boolean(pick), (row) => row.child(pick))
         .child(Input.new(this.newInput).flex_1().h(30).px(8).rounded(7).border_1().border_color(t.input).bg(t.background).text_size(12.5).text_color(t.foreground))
         .child(this.button(t, "new", "開票", (cx) => this.create(cx)))))
       .when(Boolean(list), (el) => el.child(list))
