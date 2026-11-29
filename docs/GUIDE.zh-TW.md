@@ -72,6 +72,7 @@ jks close T-1
 - 改到定義或放行檢查的檔案：`.jks/checks.json`、`.jks/settings/`、`.agents/plugins/jks/` 底下任何檔案；外部版面的專案則是 `.jks/` 底下任何檔案
 - 新增的內容看起來像金鑰或權杖
 - `checks.json` 的 `commands` 裡任何一個指令失敗
+- 票屬於某個功能時，票資料夾裡的契約副本 `contract/` 跟功能的快照不一樣（失敗名稱 `contract`，見「跨 repo 的功能」）
 
 真的需要改受保護的檔案時，工作者要回報 `BLOCKED`，由你動手。
 
@@ -122,6 +123,7 @@ jks close T-1
 | 每張票的程式碼 | `$JKS_HOME/worktrees/<專案>/<票號>`，分支 `jks/<票號>` |
 | 票本身（`task.json`） | 專案內版面：主 checkout 的 `.jks/tasks/<票號>/`；外部版面：`$JKS_HOME/projects/<專案>/tasks/<票號>/` |
 | 每輪產生的檔案（筆記、審查結果、`run.log`） | worktree 的 `.jks/tasks/<票號>/` |
+| 功能與它的契約快照 | 功能記在 `state.db`，快照在 `$JKS_HOME/features/F-<n>/contract/` |
 
 ![架構](architecture.svg)
 
@@ -276,6 +278,48 @@ jks close T-1
 
 **被拒絕的指令**也是一個訊號：Claude 的工作者或審查者每次有工具呼叫被權限層擋下，每一筆都記成一個 `refused` 事件（角色、第幾輪、被擋的指令或工具，太長會截斷，看起來像金鑰或 token 的部分會遮成 `[redacted]`），run.log 會多一行寫這次被擋了幾筆（沒被擋就不寫）。單張票看 `jks show <票>` 的「REFUSED TOOL CALLS」；跨票看 `jks report` 的「Refused commands」，依指令前兩個字分組，列出次數與票數，最常見的在最上面。同一個指令一再被擋時，決定要把它包成具名指令、在 `.jks/settings/` 允許它，還是繼續擋。其他 harness 沒有這份清單，所以不會有這類事件。
 
+## 跨 repo 的功能
+
+一個功能要同時改好幾個 repo 時（例如後端 API 與前端），每個 repo 各開一張票，再用「功能」把它們綁在同一份契約上。契約是一組檔案，格式不限：OpenAPI、protobuf、JSON Schema、型別定義檔、請求與回應的範例都可以。jks 只保存快照和它的內容雜湊，不解讀內容。設計與後續階段見 [design-cross-repo-feature.zh-TW.md](design-cross-repo-feature.zh-TW.md)。
+
+### 流程
+
+```bash
+jks feature new "登入"                      # 印出 F-1
+jks feature add F-1 api/T-3                 # 任何專案的票都可以，一張票最多屬於一個功能
+jks feature add F-1 web/T-7
+jks feature snapshot F-1 ../api/openapi.yaml ../api/schemas/
+jks queue api/T-3 && jks queue web/T-7
+jks feature show F-1
+```
+
+- **快照**：`jks feature snapshot <功能> <檔案或資料夾>...` 把指定的檔案複製到 `$JKS_HOME/features/F-<n>/contract/`，整個取代上一份。檔案以檔名存放，資料夾以資料夾名稱連同底下的檔案存放。雜湊只看相對路徑與檔案內容，跟來源位置、修改時間、權限無關。
+- **還沒有快照的功能**：成員票不能排入（`jks queue`、`jks retry`、`jks review`），也不能 `jks start`；訊息會指名功能和要執行的 `jks feature snapshot` 指令。
+- **執行時**：每輪開始前，快照被複製成唯讀的 `.jks/tasks/<票號>/contract/`，工作者與審查者的提示都會指出它在哪裡、工作必須符合它。腳本關卡比對這份副本與快照，不一樣就以 `contract` 失敗退回；下一輪開始前副本會被還原。
+- **核准時**：jks 記下這張票核准時對的是哪個雜湊。
+
+### 契約改了
+
+重新執行 `jks feature snapshot`。雜湊變了的話，對舊雜湊核准的票在 `jks feature show` 裡標成 `STALE`，功能退回 `building`。對每張過期的票執行 `jks review <票>`：只重跑腳本關卡和審查者，兩者都對著新的快照，核准後記下新的雜湊。已經 `jks close`（`done`）的過期票也可以這樣重審，核准後回到 `review`，看過再結案一次；它的分支如果已經合併、對基準沒有新的 commit，流程會照現有規則改成跑工作者。
+
+### 功能的狀態
+
+由腳本計算，`jks feature show` 顯示：
+
+| 狀態 | 條件 |
+|---|---|
+| `draft` | 沒有成員票，或還沒有快照 |
+| `needs_you` | 有任何一張成員票在 `needs_you` |
+| `ready` | 每張成員票都已核准（`review` 或 `done`），而且核准時對的是目前的雜湊 |
+| `building` | 其他情況，包括有過期的票 |
+| `done` | 你執行過 `jks feature close` |
+
+`jks feature close <功能>` 只有在 `ready` 時才會接受。合併各 repo 的順序由你決定，合併完再結案。
+
+### 第一階段沒有的
+
+專案的 `contract` 檢查指令、跨 repo 的整合檢查、面板依功能分組、把票移出功能，都還沒有做。成員票取消後功能就到不了 `ready`。
+
 ## 把重複的問題變成檢查
 
 jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它的性質放到對應的位置：
@@ -366,6 +410,11 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `jks orch` | 啟動協調者 |
 | `jks role <plan\|investigate\|design> <票或功能>` | 單次執行選用的角色 |
 | `jks tidy` | 關掉已結束的票留下的分頁 |
+| `jks feature new "<標題>"` | 開功能 `F-<n>` |
+| `jks feature add <功能> <票>` | 把票加進功能 |
+| `jks feature snapshot <功能> <檔案或資料夾>...` | 取代契約快照並記下雜湊 |
+| `jks feature show <功能>` / `jks feature list` | 功能的狀態、契約、成員 / 所有功能 |
+| `jks feature close <功能>` | `ready` 的功能結案 |
 | `jks kb search <關鍵字>` | 查筆記 |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處寫 `<專案>/<票號>`。

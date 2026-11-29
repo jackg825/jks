@@ -20,6 +20,19 @@ failed() { printf '%s\n' "$1" >> "$dir/checks/failed.txt"; }
   note "- $dir/task.json differs from $src. The ticket is read from there; leave $dir/task.json alone and do not edit, move or delete it. It is restored before the next round."
   failed task-json; }
 
+if contract=$(st feature contract "$project/$task" 2>&1); then
+  cfeat=$(jq -r '.feature // empty' <<<"$contract")
+  if [ -n "$cfeat" ]; then
+    want=$(jq -r .hash <<<"$contract")
+    if [ ! -d "$dir/contract" ] || [ "$(st feature hash "$dir/contract")" != "$want" ]; then
+      note "- $dir/contract/ differs from the contract snapshot of feature $cfeat (hash ${want:0:12}). It is the agreement every ticket of the feature is held to; leave it alone and do not edit, add, move or delete files in it. It is restored before the next round."
+      failed contract
+    fi
+  fi
+else
+  note "- $contract"; failed contract
+fi
+
 [ -s "$dir/impl-notes.md" ] || { note "- $dir/impl-notes.md is missing or empty."; failed impl-notes; }
 dirty=$(git status --porcelain | cut -c4- | grep -v '^\.jks/tasks/' || true)
 [ -z "$dirty" ] || { note "- Uncommitted changes. Commit your work: $(printf '%s' "$dirty" | tr '\n' ' ')"; failed uncommitted; }
