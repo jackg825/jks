@@ -1,1 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 1731 595" width="1731" height="595" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="run"><rect x="698.33" y="375.5" width="592" height="166" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="833.68" y="401.1" text-anchor="middle">每張票的 worktree 分支 team/票號</text></g><g class="pele-cluster" data-id="main"><rect x="224.34" y="439.25" width="224.05" height="147" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="280.58" y="464.85" text-anchor="middle">主 checkout</text></g><g class="pele-cluster" data-id="app"><rect x="194.35" y="8" width="284.03" height="338" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="263.03" y="33.6" text-anchor="middle">Herdr App 選用</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_you_orch_0"><path d="M71.2,393.1C132.78,393.1 132.78,81 194.35,81L279.37,81"/><path class="pele-marker" d="M286.37,81L278.37,84.36L278.37,77.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_you_panel_0"><path d="M75.52,402.7C134.93,402.7 134.93,187 194.35,187L227.35,187"/><path class="pele-marker" d="M234.35,187L226.35,190.36L226.35,183.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_you_cli_0"><path d="M75.52,412.3C134.93,412.3 134.93,398.75 194.35,398.75L598.35,398.75C763.28,398.75 763.28,278 928.21,278L934.21,278"/><path class="pele-marker" d="M941.21,278L933.21,281.36L933.21,274.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_orch_cli_0"><path d="M386.37,81L630.33,81C655.13,81 670.33,113.87 670.33,167.5C670.33,221.13 768.33,254 928.21,254L934.21,254"/><path class="pele-marker" d="M941.21,254L933.21,257.36L933.21,250.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_panel_cli_0"><path d="M438.38,179L478.38,179C490.38,179 490.38,169 502.38,169L630.33,169C647.69,169 658.33,186.67 658.33,215.5C658.33,244.33 760.89,262 928.21,262L934.21,262"/><path class="pele-marker" d="M941.21,262L933.21,265.36L933.21,258.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_cli_db_0"><path d="M1054.45,266L1060.45,266C1258.78,266 1258.78,251.17 1457.12,251.17L1463.12,251.17"/><path class="pele-marker" d="M1047.45,266L1055.45,262.64L1055.45,269.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M1470.12,251.17L1462.12,254.53L1462.12,247.81Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_cli_tabs_0"><path d="M941.21,270L928.21,270C779.27,270 779.27,289 630.33,289L401.37,289"/><path class="pele-marker" d="M394.37,289L402.37,285.64L402.37,292.36Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_tabs_worker_0"><path d="M394.37,305L478.38,305C506.38,305 506.38,309.5 534.37,309.5L598.35,309.5C648.34,309.5 648.34,491.5 698.33,491.5L731.33,491.5"/><path class="pele-marker" d="M738.33,491.5L730.33,494.86L730.33,488.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_worker_gate_0"><path d="M822.33,483.5C839.83,483.5 839.83,465.5 857.33,465.5L863.33,465.5"/><path class="pele-marker" d="M870.33,465.5L862.33,468.86L862.33,462.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_gate_reviewer_0"><path d="M970.33,465.5L1011.33,465.5"/><path class="pele-marker" d="M1018.33,465.5L1010.33,468.86L1010.33,462.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_reviewer_verdict_0"><path d="M1102.33,457.5C1119.83,457.5 1119.83,439.5 1137.33,439.5L1143.33,439.5"/><path class="pele-marker" d="M1150.33,439.5L1142.33,442.86L1142.33,436.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_cfg_run_0"><path d="M408.39,522.75L630.33,522.75C657.83,522.75 657.83,507.5 685.33,507.5L691.33,507.5"/><path class="pele-marker" d="M698.33,507.5L690.33,510.86L690.33,504.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_worker_harness_0"><path d="M822.33,499.5C846.33,499.5 846.33,521.5 870.33,521.5L1290.33,521.5C1374.72,521.5 1374.72,507.5 1459.12,507.5L1465.12,507.5" stroke-dasharray="3 4"/><path class="pele-marker" d="M1472.12,507.5L1464.12,510.86L1464.12,504.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_reviewer_harness_0"><path d="M1102.33,473.5C1126.33,473.5 1126.33,491.5 1150.33,491.5L1469.12,491.5" stroke-dasharray="3 4"/><path class="pele-marker" d="M1476.12,491.5L1468.12,494.86L1468.12,488.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_verdict_db_0"><path d="M1250.33,439.5L1290.33,439.5C1300.58,439.5 1300.58,385 1310.83,385L1442.62,385C1450.3,385 1450.3,267.17 1457.99,267.17L1463.12,267.17"/><path class="pele-marker" d="M1470.12,267.17L1462.12,270.53L1462.12,263.81Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_db_panel_0"><path d="M1470.12,235.17L1457.12,235.17C1373.72,235.17 1373.72,195 1290.33,195L445.38,195"/><path class="pele-marker" d="M438.38,195L446.38,191.64L446.38,198.36Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_you_main_0"><path d="M71.2,421.9C83.85,421.9 83.85,512.75 96.5,512.75L217.34,512.75"/><path class="pele-marker" d="M224.34,512.75L216.34,516.11L216.34,509.39Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="L_you_cli_0"><rect x="297.37" y="388.25" width="78" height="21" rx="3" fill="var(--_bg)"/><text x="336.37" y="403.65" text-anchor="middle">直接下指令</text></g><g class="pele-edge-label" data-id="L_orch_cli_0"><rect x="504.38" y="70.5" width="123.95" height="21" rx="3" fill="var(--_bg)"/><text x="566.36" y="85.9" text-anchor="middle">jstack new / queue</text></g><g class="pele-edge-label" data-id="L_panel_cli_0"><rect x="506.54" y="158.5" width="119.64" height="21" rx="3" fill="var(--_bg)"/><text x="566.36" y="173.9" text-anchor="middle">按鈕 = jstack 指令</text></g><g class="pele-edge-label" data-id="L_cli_tabs_0"><rect x="532.02" y="278.5" width="68.68" height="21" rx="3" fill="var(--_bg)"/><text x="566.36" y="293.9" text-anchor="middle">jstack tick</text></g><g class="pele-edge-label" data-id="L_cfg_run_0"><rect x="527.36" y="504.75" width="78" height="36" rx="3" fill="var(--_bg)"/><text text-anchor="middle" xml:space="preserve"><tspan x="566.36" y="518.65">權限與檢查</tspan><tspan x="566.36" y="536.65">票改不到</tspan></text></g><g class="pele-edge-label" data-id="L_verdict_db_0"><rect x="1312.83" y="374.5" width="127.78" height="21" rx="3" fill="var(--_bg)"/><text x="1376.72" y="389.9" text-anchor="middle">判定 證據等級 花費</text></g><g class="pele-edge-label" data-id="L_db_panel_0"><rect x="968.55" y="184.5" width="51.57" height="21" rx="3" fill="var(--_bg)"/><text x="994.33" y="199.9" text-anchor="middle">每 3 秒</text></g><g class="pele-edge-label" data-id="L_you_main_0"><rect x="98.5" y="502.25" width="66.35" height="21" rx="3" fill="var(--_bg)"/><text x="131.68" y="517.65" text-anchor="middle">git merge</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-stadium" data-id="you" transform="translate(42,407.5)"><rect x="-34" y="-24" width="68" height="48" rx="24" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">你</text></g><g class="pele-node pele-shape-rect" data-id="orch" transform="translate(336.37,81)"><rect x="-50" y="-33" width="100" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">協調者</tspan><tspan x="0" y="16.1">對話開票</tspan></text></g><g class="pele-node pele-shape-rect" data-id="panel" transform="translate(336.37,187)"><rect x="-102.02" y="-33" width="204.03" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">控制中心面板</tspan><tspan x="0" y="16.1">總覽 / 待辦 / 歷史 / 回顧</tspan></text></g><g class="pele-node pele-shape-rect" data-id="tabs" transform="translate(336.37,293)"><rect x="-58" y="-33" width="116" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">工單分頁</tspan><tspan x="0" y="16.1">每張票一個</tspan></text></g><g class="pele-node pele-shape-rect" data-id="cli" transform="translate(994.33,266)"><rect x="-53.12" y="-24" width="106.24" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">jstack CLI</text></g><g class="pele-node pele-shape-cyl" data-id="db" transform="translate(1564.13,243.75)"><path d="M-94.02,-33A94.02,12 0 0 1 94.02,-33V33A94.02,12 0 0 1 -94.02,33Z" fill="var(--_s)" stroke="var(--_b)"/><path d="M-94.02,-33A94.02,12 0 0 0 94.02,-33" fill="none" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="1.1">SQLite 狀態庫</tspan><tspan x="0" y="22.1">票 / 執行 / 事件 / 提問</tspan></text></g><g class="pele-node pele-shape-rect" data-id="cfg" transform="translate(326.37,522.75)"><rect x="-82.02" y="-43.5" width="164.05" height="87" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">.team/checks.json</tspan><tspan x="0" y="5.6">.team/settings/</tspan><tspan x="0" y="26.6">角色定義與 hook</tspan></text></g><g class="pele-node pele-shape-rect" data-id="worker" transform="translate(780.33,491.5)"><rect x="-42" y="-24" width="84" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">工作者</text></g><g class="pele-node pele-shape-rect" data-id="gate" transform="translate(920.33,465.5)"><rect x="-50" y="-24" width="100" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">腳本關卡</text></g><g class="pele-node pele-shape-rect" data-id="reviewer" transform="translate(1060.33,465.5)"><rect x="-42" y="-24" width="84" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">審查者</text></g><g class="pele-node pele-shape-rect" data-id="verdict" transform="translate(1200.33,439.5)"><rect x="-50" y="-24" width="100" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">判定腳本</text></g><g class="pele-node pele-shape-hex" data-id="harness" transform="translate(1596.16,503.5)"><polygon points="-114.05,-24 114.05,-24 126.05,0 114.05,24 -114.05,24 -126.05,0" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Claude Code / Codex / agy</text></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 650" width="1100" height="650" font-family="-apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
+  </defs>
+  <rect width="1100" height="650" fill="#ffffff"/>
+
+  <rect x="130" y="30" width="260" height="205" rx="8" fill="#fbfcfd" stroke="#afb8c1" stroke-dasharray="5 4"/>
+  <text x="142" y="50" font-size="12" fill="#57606a">Herdr App（選用）</text>
+  <rect x="130" y="370" width="260" height="150" rx="8" fill="#fbfcfd" stroke="#afb8c1"/>
+  <text x="142" y="390" font-size="12" fill="#57606a">主 checkout</text>
+  <rect x="560" y="370" width="510" height="200" rx="8" fill="#fbfcfd" stroke="#afb8c1"/>
+  <text x="578" y="556" font-size="12" fill="#57606a">每張票的 worktree · 分支 team/&lt;票號&gt;</text>
+
+  <g fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#a)">
+    <path d="M60 256V90H148"/>
+    <path d="M60 190H148"/>
+    <path d="M84 285H558"/>
+    <path d="M60 304V450H148"/>
+    <path d="M370 105H460V258H558"/>
+    <path d="M370 190H460" marker-end="none"/>
+    <path d="M840 85H372"/>
+    <path d="M700 270H770V125H838" marker-start="url(#a)"/>
+    <path d="M630 300V403"/>
+    <path d="M370 450H576"/>
+    <path d="M683 430H699"/>
+    <path d="M806 430H822"/>
+    <path d="M929 430H945"/>
+    <path d="M999 405V152"/>
+  </g>
+  <g fill="none" stroke="#0969da" stroke-width="1.2" stroke-dasharray="4 4">
+    <path d="M630 455V495"/>
+    <path d="M876 455V495"/>
+  </g>
+
+  <g text-anchor="middle" fill="#1f2328">
+    <circle cx="60" cy="280" r="24" fill="#fff8c5" stroke="#9a6700" stroke-width="1.5"/>
+    <text x="60" y="285" font-weight="600">你</text>
+
+    <rect x="150" y="60" width="220" height="60" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+    <text x="260" y="85" font-weight="600">控制中心面板</text>
+    <text x="260" y="106" font-size="12">總覽 / 待辦 / 歷史 / 回顧</text>
+    <rect x="150" y="160" width="220" height="60" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <text x="260" y="185" font-weight="600">協調者</text>
+    <text x="260" y="206" font-size="12">對話開票</text>
+
+    <rect x="560" y="240" width="140" height="60" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="630" y="275" font-weight="600">jstack CLI</text>
+
+    <rect x="840" y="60" width="230" height="90" rx="6" fill="#f6f8fa" stroke="#57606a" stroke-width="1.5"/>
+    <text x="955" y="92" font-weight="600">SQLite 狀態庫</text>
+    <text x="955" y="114" font-size="12">票 / 執行 / 事件 / 提問 / 花費</text>
+    <text x="955" y="134" font-size="12" fill="#57606a">$TEAM_HOME/state.db</text>
+
+    <rect x="150" y="402" width="220" height="100" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="260" y="428" font-size="13">.team/checks.json</text>
+    <text x="260" y="449" font-size="13">.team/settings/</text>
+    <text x="260" y="470" font-size="13">角色定義與 hook</text>
+    <text x="260" y="491" font-size="13">流程腳本</text>
+
+    <rect x="578" y="405" width="105" height="50" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <text x="630" y="435" font-weight="600">工作者</text>
+    <rect x="701" y="405" width="105" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="753" y="435" font-weight="600">腳本關卡</text>
+    <rect x="824" y="405" width="105" height="50" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <text x="876" y="435" font-weight="600">審查者</text>
+    <rect x="947" y="405" width="105" height="50" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="999" y="435" font-weight="600">判定腳本</text>
+
+    <rect x="578" y="495" width="474" height="36" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.2" stroke-dasharray="4 4"/>
+    <text x="815" y="518" font-size="13">harness：Claude Code / Codex / agy（每張票可指定）</text>
+  </g>
+
+  <g font-size="12" fill="#57606a">
+    <text x="470" y="150">按鈕與開票</text>
+    <text x="470" y="168">都是 jstack 指令</text>
+    <text x="300" y="278" text-anchor="middle">直接下指令</text>
+    <text x="605" y="78" text-anchor="middle">每 3 秒讀取</text>
+    <text x="780" y="200">讀寫狀態</text>
+    <text x="640" y="340">jstack tick / start</text>
+    <text x="640" y="358">開 worktree 並執行</text>
+    <text x="470" y="440" text-anchor="middle">權限與檢查</text>
+    <text x="470" y="468" text-anchor="middle">票改不到</text>
+    <text x="989" y="270" text-anchor="end">判定 · 證據等級 · 花費</text>
+    <text x="70" y="380">git merge</text>
+  </g>
+  <g font-size="12" fill="#1f2328">
+    <rect x="340" y="606" width="16" height="16" rx="3" fill="#ddf4ff" stroke="#0969da"/><text x="364" y="619">模型</text>
+    <rect x="430" y="606" width="16" height="16" rx="3" fill="#dafbe1" stroke="#1a7f37"/><text x="454" y="619">腳本與設定（固定規則）</text>
+    <rect x="630" y="606" width="16" height="16" rx="3" fill="#fff8c5" stroke="#9a6700"/><text x="654" y="619">你</text>
+  </g>
+</svg>
