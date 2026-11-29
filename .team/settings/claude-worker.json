@@ -14,7 +14,8 @@
       "Bash(bash tests/try-team.sh:*)",
       "Bash(jq:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(chmod +x:*)"
     ],
     "deny": [
       "Bash(git push:*)",
