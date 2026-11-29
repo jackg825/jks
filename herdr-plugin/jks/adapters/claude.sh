@@ -5,7 +5,7 @@ claude_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort settings
   mode=$(role_var "$role" MODE)
   effort=$(role_var "$role" EFFORT)
-  settings=$(main_file ".jks/settings/claude-$role.json")
+  settings=$(cfg_file "settings/claude-$role.json")
   local args=(-p "$prompt" --model "$model" --output-format json --permission-mode "${mode:-acceptEdits}"
               --append-system-prompt "$(role_body "$role")")
   [ -f "$settings" ] && args+=(--settings "$settings")

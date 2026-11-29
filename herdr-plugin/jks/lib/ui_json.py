@@ -79,7 +79,7 @@ def detail(ref):
     now = int(time.time())
     out = slim(d, now)
     out.update(cost=d.get("cost_total"), events=d.get("events") or [], worktree=d.get("worktree"),
-               model=d.get("model"), harness=d.get("harness"))
+               model=d.get("model"), harness=d.get("harness"), task_file=d.get("task_file"))
     return out
 
 

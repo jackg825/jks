@@ -7,7 +7,9 @@ import sqlite3
 import sys
 import time
 
-HOME = os.environ.get("JKS_HOME") or os.path.expanduser("~/.local/share/jks")
+from jks_paths import ticket_file
+
+HOME =os.environ.get("JKS_HOME") or os.path.expanduser("~/.local/share/jks")
 DB = os.path.join(HOME, "state.db")
 MAX_ACTIVE = int(os.environ.get("JKS_MAX_ACTIVE", "3"))
 
@@ -417,7 +419,7 @@ def ref_of(t):
 
 
 def task_file(t):
-    return os.path.join(t["repo_dir"], ".jks", "tasks", t["task"], "task.json") if t["repo_dir"] else None
+    return ticket_file(t["project"], t["task"], t["repo_dir"])
 
 
 def scope_error(paths):
@@ -521,9 +523,9 @@ def cmd_task_add(db, a):
 
 
 def task_file_error(t):
-    if not t["repo_dir"]:
+    path = task_file(t)
+    if not path:
         return None
-    path = os.path.join(t["repo_dir"], ".jks", "tasks", t["task"], "task.json")
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
@@ -726,12 +728,13 @@ def cmd_task_show(db, a):
     refused = db.execute("SELECT * FROM events WHERE project=? AND task=? AND type='refused' ORDER BY id DESC LIMIT 50",
                          key).fetchall()
     if a.json:
-        print(json.dumps({"task": dict(t, ref=ref_of(t)), "runs": [dict(r) for r in runs],
+        print(json.dumps({"task": dict(t, ref=ref_of(t), task_file=task_file(t)), "runs": [dict(r) for r in runs],
                           "escalation": dict(esc) if esc else None, "events": [dict(e) for e in ev],
                           "refused": [dict(e) for e in refused]}))
         return 0
     print(f"{ref_of(t)}  {t['status']}  P{t['priority']}  {t['title']}")
     print(f"  repo {t['repo_dir'] or '-'}  created {ts(t['created_at'])}  updated {ts(t['updated_at'])}")
+    print(f"  ticket {task_file(t) or '-'}")
     if t["note"]:
         print("  pending note:\n" + "\n".join("    " + line for line in t["note"].splitlines()))
     if esc:
