@@ -8,9 +8,9 @@ flowchart LR
   cli[jstack CLI]
   db[(SQLite 狀態庫<br/>票 / 執行 / 事件 / 提問)]
   subgraph main[主 checkout]
-    cfg[.team/checks.json<br/>.team/settings/<br/>角色定義與 hook]
+    cfg[.jstack/checks.json<br/>.jstack/settings/<br/>角色定義與 hook]
   end
-  subgraph run[每張票的 worktree 分支 team/票號]
+  subgraph run[每張票的 worktree 分支 jstack/票號]
     worker[工作者]
     gate[腳本關卡]
     reviewer[審查者]

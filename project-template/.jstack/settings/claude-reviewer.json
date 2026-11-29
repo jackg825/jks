@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git blame:*)",
+      "Bash(flutter test:*)",
+      "Bash(flutter analyze:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(sudo:*)",
+      "Bash(herdr:*)",
+      "Bash(jstack:*)",
+      "Bash(gh pr:*)"
+    ]
+  }
+}
