@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(sudo:*)",
+      "Bash(herdr:*)",
+      "Bash(jks:*)",
+      "Bash(gh pr:*)"
+    ]
+  }
+}

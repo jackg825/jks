@@ -1,30 +1,30 @@
-# jstack 使用指南
+# jks 使用指南
 
 ## 一分鐘看懂
 
-jstack 把寫程式的工作切成一張張票。每張票走固定三步：**工作者**實作 → **腳本關卡**檢查 → **審查者**驗證。通過與否由腳本算，不由模型說。你只在兩個地方出手：開票時寫清楚要什麼，核准後決定要不要合併。
+jks 把寫程式的工作切成一張張票。每張票走固定三步：**工作者**實作 → **腳本關卡**檢查 → **審查者**驗證。通過與否由腳本算，不由模型說。你只在兩個地方出手：開票時寫清楚要什麼，核准後決定要不要合併。
 
 ```bash
-jstack new "幫 slugify 加上最大長度參數"
+jks new "幫 slugify 加上最大長度參數"
 ```
 
 ```bash
-jstack queue T-1
+jks queue T-1
 ```
 
 ```bash
-jstack tick
+jks tick
 ```
 
 ```bash
-git merge jstack/T-1
+git merge jks/T-1
 ```
 
 ```bash
-jstack close T-1
+jks close T-1
 ```
 
-`jstack new` 之後要先在 `.jstack/tasks/T-1/task.json` 補上驗收條件與範圍，才能 `queue`。
+`jks new` 之後要先在 `.jks/tasks/T-1/task.json` 補上驗收條件與範圍，才能 `queue`。
 
 ## 機制
 
@@ -48,7 +48,7 @@ jstack close T-1
 
 ![流程](pipeline.svg)
 
-1. `jstack start` 為這張票開一個 git worktree 與分支 `jstack/<票號>`。
+1. `jks start` 為這張票開一個 git worktree 與分支 `jks/<票號>`。
 2. 工作者實作並 commit，寫 `impl-notes.md`。
 3. 腳本關卡檢查。任何一項沒過，直接把失敗輸出交回工作者，進入下一輪，不花審查者的錢。
 4. 關卡通過後，審查者拿到票、diff，以及允許用來操作產品的指令。
@@ -59,8 +59,8 @@ jstack close T-1
 
 | 層 | 什麼時候生效 | 擋什麼 | 設定在哪裡 |
 |---|---|---|---|
-| 權限 | 模型每次要執行指令時 | 不在允許清單的指令；`git push`、`git reset --hard`、`gh pr merge`、部署、`sudo`；工作者與審查者執行 `jstack` | `.jstack/settings/`、`.agents/plugins/jstack/hooks/` |
-| 腳本關卡 | 每輪工作者做完之後 | 見下一節 | `.jstack/checks.json`、票的 `scope.paths` |
+| 權限 | 模型每次要執行指令時 | 不在允許清單的指令；`git push`、`git reset --hard`、`gh pr merge`、部署、`sudo`；工作者與審查者執行 `jks` | `.jks/settings/`、`.agents/plugins/jks/hooks/` |
+| 腳本關卡 | 每輪工作者做完之後 | 見下一節 | `.jks/checks.json`、票的 `scope.paths` |
 | 審查判定 | 關卡通過之後 | 見「判定規則」 | 票的 `acceptance` |
 
 設定檔、角色提示與 `checks.json` 都從主 checkout 讀取，不從票的 worktree 讀，所以工作者改不到正在生效的那一份。
@@ -69,7 +69,7 @@ jstack close T-1
 
 - 沒有寫實作筆記，或有未提交的變更
 - 改到 `scope.paths` 之外的檔案
-- 改到定義或放行檢查的檔案：`.jstack/checks.json`、`.jstack/settings/`、`.agents/plugins/jstack/` 底下任何檔案
+- 改到定義或放行檢查的檔案：`.jks/checks.json`、`.jks/settings/`、`.agents/plugins/jks/` 底下任何檔案
 - 新增的內容看起來像金鑰或權杖
 - `checks.json` 的 `commands` 裡任何一個指令失敗
 
@@ -97,14 +97,14 @@ jstack close T-1
 
 沒有附指令的 `blocker`/`major` 發現不會退回，而是列在 `unproven.md`，票會標示「核准，含 N 項未證實發現」。
 
-**證據等級**：審查者對每條驗收條件回報 `exercised`（實際跑過產品並看到結果）、`test`（只有自動測試或靜態檢查）或 `none`。各等級的條數記在 `evidence-levels` 事件，`jstack show` 看得到。
+**證據等級**：審查者對每條驗收條件回報 `exercised`（實際跑過產品並看到結果）、`test`（只有自動測試或靜態檢查）或 `none`。各等級的條數記在 `evidence-levels` 事件，`jks show` 看得到。
 
 ### 票的狀態
 
 | 狀態 | 意思 | 你要做的 |
 |---|---|---|
 | `draft` | 草稿 | 補上驗收條件與範圍 |
-| `queued` | 排隊中 | 無，或 `jstack tick` |
+| `queued` | 排隊中 | 無，或 `jks tick` |
 | `running` | 執行中 | 無 |
 | `needs_you` | 卡住，等你 | 回答，或改票後重跑 |
 | `review` | 已核准，還沒合併 | 看過後合併，再結案 |
@@ -118,9 +118,9 @@ jstack close T-1
 
 | 東西 | 位置 |
 |---|---|
-| 票、執行紀錄、事件、提問、花費 | `$JSTACK_HOME/state.db`（預設 `~/.local/share/jstack`） |
-| 每張票的程式碼 | `$JSTACK_HOME/worktrees/<專案>/<票號>`，分支 `jstack/<票號>` |
-| 每張票的檔案（票、筆記、審查結果、`run.log`） | `.jstack/tasks/<票號>/` |
+| 票、執行紀錄、事件、提問、花費 | `$JKS_HOME/state.db`（預設 `~/.local/share/jks`） |
+| 每張票的程式碼 | `$JKS_HOME/worktrees/<專案>/<票號>`，分支 `jks/<票號>` |
+| 每張票的檔案（票、筆記、審查結果、`run.log`） | `.jks/tasks/<票號>/` |
 
 ![架構](architecture.svg)
 
@@ -128,31 +128,31 @@ jstack close T-1
 
 需要 `bash`、`git`、`jq`、`python3`，以及至少一個 harness 的 CLI（Claude Code、Codex 或 agy）。面板另外需要 Herdr App。
 
-**1. 把 `jstack` 放進 PATH，設定預設模型**
+**1. 把 `jks` 放進 PATH，設定預設模型**
 
 ```bash
-export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/jstack/bin:$PATH"
+export PATH="$HOME/Workspace/GitHub/jstack/herdr-plugin/jks/bin:$PATH"
 ```
 
 ```bash
-export JSTACK_HARNESS=claude JSTACK_WORKER_MODEL=claude-opus-5-5 JSTACK_REVIEWER_MODEL=claude-opus-5-5 JSTACK_WORKER_EFFORT=medium JSTACK_REVIEWER_EFFORT=medium
+export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=claude-opus-5-5 JKS_WORKER_EFFORT=medium JKS_REVIEWER_EFFORT=medium
 ```
 
-沒設 `JSTACK_HARNESS` 時預設是 `agy`。
+沒設 `JKS_HARNESS` 時預設是 `agy`。
 
 **2. 讓專案可以跑票**
 
 ```bash
-cp -R ~/Workspace/GitHub/jstack/project-template/.jstack ~/Workspace/GitHub/jstack/project-template/.agents /path/to/project/
+cp -R ~/Workspace/GitHub/jstack/project-template/.jks ~/Workspace/GitHub/jstack/project-template/.agents /path/to/project/
 ```
 
 然後改三處：
 
 | 檔案 | 放什麼 |
 |---|---|
-| `.jstack/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
-| `.jstack/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
-| `.jstack/settings/` | 各角色允許與禁止的指令。專案的測試、建置指令要加進工作者與審查者的允許清單 |
+| `.jks/project.md` | 模型從程式碼讀不出來的事：怎麼跑測試、專案慣例、不能碰的東西。越短越好 |
+| `.jks/checks.json` | 腳本關卡要跑的指令；選用的 `tests` 與 `exercise` |
+| `.jks/settings/` | 各角色允許與禁止的指令。專案的測試、建置指令要加進工作者與審查者的允許清單 |
 
 **3. 裝控制中心面板（選用）**
 
@@ -161,7 +161,7 @@ cp -R ~/Workspace/GitHub/jstack/project-template/.jstack ~/Workspace/GitHub/jsta
 ```
 
 ```bash
-herdr-app do layout.switch --name jstack
+herdr-app do layout.switch --name jks
 ```
 
 `Ctrl-Shift-L` 切回 Herdr 原本的版面。
@@ -172,11 +172,11 @@ herdr-app do layout.switch --name jstack
 
 三種方式，結果一樣：
 
-- **指令**：`jstack new "<標題>"`。
-- **跟協調者說**：`jstack orch` 啟動，用中文描述，它會開票並補上驗收條件。
+- **指令**：`jks new "<標題>"`。
+- **跟協調者說**：`jks orch` 啟動，用中文描述，它會開票並補上驗收條件。
 - **面板上方的輸入框**：打標題按 Enter。
 
-草稿要補兩樣東西才能排入，檔案在 `.jstack/tasks/<票號>/task.json`：
+草稿要補兩樣東西才能排入，檔案在 `.jks/tasks/<票號>/task.json`：
 
 ```json
 {
@@ -197,42 +197,42 @@ herdr-app do layout.switch --name jstack
 
 ### 啟動與追蹤
 
-- `jstack tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑。
-- `jstack board`：現在在跑的、等你的。
-- `jstack show <票>`：狀態、每輪結果、最近事件。
-- 完整輸出在 `.jstack/tasks/<票號>/run.log`。
+- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑。
+- `jks board`：現在在跑的、等你的。
+- `jks show <票>`：狀態、每輪結果、最近事件。
+- 完整輸出在 `.jks/tasks/<票號>/run.log`。
 
 ### 處理「待你」
 
-`jstack show <票>` 或面板會寫卡在哪裡。
+`jks show <票>` 或面板會寫卡在哪裡。
 
 | 情況 | 做法 |
 |---|---|
-| 有問題要你回答 | `jstack answer <提問編號> --text "…"`，票重新排隊 |
-| 實作沒問題，是驗收條件寫錯 | 改 `task.json`，再 `jstack review <票>`。只花審查者的錢 |
-| 審查者漏交代測試變更，或證據等級不足 | `jstack review <票>` |
-| 工作者回報 `BLOCKED`，你已在 worktree 動手解決並 commit | `jstack review <票>`。跳過工作者，直接跑腳本關卡與審查者 |
-| 想給方向後重跑 | `jstack retry <票> "指示"`。工作者會從分支上既有的工作繼續 |
-| 工作者缺某個指令的權限 | 自己在 `.jstack/settings/` 加上，再 `jstack retry` |
-| 不做了 | `jstack cancel <票>` |
+| 有問題要你回答 | `jks answer <提問編號> --text "…"`，票重新排隊 |
+| 實作沒問題，是驗收條件寫錯 | 改 `task.json`，再 `jks review <票>`。只花審查者的錢 |
+| 審查者漏交代測試變更，或證據等級不足 | `jks review <票>` |
+| 工作者回報 `BLOCKED`，你已在 worktree 動手解決並 commit | `jks review <票>`。跳過工作者，直接跑腳本關卡與審查者 |
+| 想給方向後重跑 | `jks retry <票> "指示"`。工作者會從分支上既有的工作繼續 |
+| 工作者缺某個指令的權限 | 自己在 `.jks/settings/` 加上，再 `jks retry` |
+| 不做了 | `jks cancel <票>` |
 
 ### 核准之後
 
-`review` 表示程式在分支 `jstack/<票號>` 上，還沒進主線。合併由你手動做：
+`review` 表示程式在分支 `jks/<票號>` 上，還沒進主線。合併由你手動做：
 
 ```bash
-git diff main...jstack/T-1
+git diff main...jks/T-1
 ```
 
 ```bash
-git merge jstack/T-1
+git merge jks/T-1
 ```
 
 ```bash
-jstack close T-1
+jks close T-1
 ```
 
-合併前值得看的三樣東西，都在 `.jstack/tasks/<票號>/`：
+合併前值得看的三樣東西，都在 `.jks/tasks/<票號>/`：
 
 - `review.json` 的 `not_checked`：審查者自己說沒檢查的部分。
 - `unproven.md`：沒有實際驗證的重大發現（有才會出現）。
@@ -240,19 +240,19 @@ jstack close T-1
 
 ### 回顧
 
-面板的「回顧」頁或 `jstack report`：完成數、首輪通過率、花費、時間、重工原因、在兩張以上的票重複出現的失敗、工作者提出的心得。
+面板的「回顧」頁或 `jks report`：完成數、首輪通過率、花費、時間、重工原因、在兩張以上的票重複出現的失敗、工作者提出的心得。
 
 ## 把重複的問題變成檢查
 
-jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依它的性質放到對應的位置：
+jks 沒有另外的原則資料庫。同一個問題出現第二次時，依它的性質放到對應的位置：
 
 | 問題的性質 | 放哪裡 | 效果 |
 |---|---|---|
-| 機器能判斷對錯（格式、禁用的 API、型別、測試） | `.jstack/checks.json` 的 `commands` | 每輪必過，不過就不送審 |
-| 不該執行的指令 | `.jstack/settings/` 的 deny，或 hook | 當下就被擋 |
+| 機器能判斷對錯（格式、禁用的 API、型別、測試） | `.jks/checks.json` 的 `commands` | 每輪必過，不過就不送審 |
+| 不該執行的指令 | `.jks/settings/` 的 deny，或 hook | 當下就被擋 |
 | 不該碰的檔案 | 票的 `scope.paths` | 關卡擋 |
-| 機器判斷不了，但模型讀程式碼也看不出來（你的意圖、限制、理由） | `.jstack/project.md` | 每次都會讀到，所以要短 |
-| 只跟這張票有關 | 票的驗收條件或 `jstack note` | 只影響這張票 |
+| 機器判斷不了，但模型讀程式碼也看不出來（你的意圖、限制、理由） | `.jks/project.md` | 每次都會讀到，所以要短 |
+| 只跟這張票有關 | 票的驗收條件或 `jks note` | 只影響這張票 |
 
 回顧頁的「重複出現的失敗」就是找候選的地方。換了模型之後，值得把 `project.md` 裡針對模型弱點寫的規則拿掉試跑一次，不再需要的就刪。
 
@@ -286,44 +286,44 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 
 | 變數 | 作用 | 預設 |
 |---|---|---|
-| `JSTACK_HARNESS` | 預設的 harness | `agy` |
-| `JSTACK_WORKER_MODEL`、`JSTACK_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
-| `JSTACK_WORKER_EFFORT`、`JSTACK_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
-| `JSTACK_MAX_COST_USD` | 預設花費上限 | 無 |
-| `JSTACK_HOME` | 狀態與 worktree 的位置 | `~/.local/share/jstack` |
-| `JSTACK_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
+| `JKS_HARNESS` | 預設的 harness | `agy` |
+| `JKS_WORKER_MODEL`、`JKS_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
+| `JKS_WORKER_EFFORT`、`JKS_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
+| `JKS_MAX_COST_USD` | 預設花費上限 | 無 |
+| `JKS_HOME` | 狀態與 worktree 的位置 | `~/.local/share/jks` |
+| `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 
 ## 指令速查
 
 | 指令 | 用途 |
 |---|---|
-| `jstack new "<標題>"` | 開草稿票 |
-| `jstack queue <票>` | 排入，會先檢查票的格式 |
-| `jstack tick` | 啟動下一張排隊的票 |
-| `jstack start <票號>` | 立刻執行指定的票 |
-| `jstack show <票>` | 狀態、執行紀錄、最近事件 |
-| `jstack answer <提問編號> --text "…"` | 回答並重新排隊 |
-| `jstack retry <票> ["指示"]` | 整個重跑 |
-| `jstack review <票>` | 只重跑審查 |
-| `jstack note <票> "…"` | 留給下一輪的備註，接在既有備註之後；加 `--replace` 則整段取代（終端機介面與面板編輯備註時用這個） |
-| `jstack prio <票> <1\|2\|3>` | 改優先度，1 最高 |
-| `jstack close <票>` / `jstack cancel <票>` | 合併後結案 / 取消 |
-| `jstack board` / `jstack report` | 現況 / 摘要 |
-| `jstack orch` | 啟動協調者 |
-| `jstack role <plan\|investigate\|design> <票或功能>` | 單次執行選用的角色 |
-| `jstack tidy` | 關掉已結束的票留下的分頁 |
-| `jstack kb search <關鍵字>` | 查筆記 |
+| `jks new "<標題>"` | 開草稿票 |
+| `jks queue <票>` | 排入，會先檢查票的格式 |
+| `jks tick` | 啟動下一張排隊的票 |
+| `jks start <票號>` | 立刻執行指定的票 |
+| `jks show <票>` | 狀態、執行紀錄、最近事件 |
+| `jks answer <提問編號> --text "…"` | 回答並重新排隊 |
+| `jks retry <票> ["指示"]` | 整個重跑 |
+| `jks review <票>` | 只重跑審查 |
+| `jks note <票> "…"` | 留給下一輪的備註，接在既有備註之後；加 `--replace` 則整段取代（終端機介面與面板編輯備註時用這個） |
+| `jks prio <票> <1\|2\|3>` | 改優先度，1 最高 |
+| `jks close <票>` / `jks cancel <票>` | 合併後結案 / 取消 |
+| `jks board` / `jks report` | 現況 / 摘要 |
+| `jks orch` | 啟動協調者 |
+| `jks role <plan\|investigate\|design> <票或功能>` | 單次執行選用的角色 |
+| `jks tidy` | 關掉已結束的票留下的分頁 |
+| `jks kb search <關鍵字>` | 查筆記 |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處寫 `<專案>/<票號>`。
 
-## 用 jstack 開發 jstack
+## 用 jks 開發 jks
 
-這個 repo 自己也是一個可以跑票的專案：`.jstack/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
+這個 repo 自己也是一個可以跑票的專案：`.jks/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
 
 - 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
-- 工作者與審查者不能直接執行 `jstack`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jstack.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
+- 工作者與審查者不能直接執行 `jks`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jks.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
-- 票改不到 `.jstack/checks.json`、`.jstack/settings/` 與 `project-template/.agents/`，這些要你自己改。
+- 票改不到 `.jks/checks.json`、`.jks/settings/` 與 `project-template/.agents/`，這些要你自己改。
 
 ## 目前的限制
 
@@ -333,7 +333,7 @@ jstack 沒有另外的原則資料庫。同一個問題出現第二次時，依�
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
 - **agy 的 `unattended` 模式是選用的**：帶上 `--dangerously-skip-permissions --sandbox`，所有工具呼叫自動核准，hook 的拒絕清單照常生效。這個沙箱不會擋寫到專案資料夾以外，啟用前請先衡量。
 - **合併是手動的**，沒有合併佇列。
-- **排程是手動觸發**：`jstack tick` 一次啟動一張，沒有常駐的排程器。
+- **排程是手動觸發**：`jks tick` 一次啟動一張，沒有常駐的排程器。
 - **幾項關卡只用假模型測過**：花費上限、金鑰掃描、同樣失敗兩次的處理。
 - **worktree 與分支不會自動清除**。
 - **kb 還沒接上自動寫入**：工作者提出的心得目前只顯示在回顧頁。
