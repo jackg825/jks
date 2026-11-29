@@ -6,7 +6,7 @@ kind=${1:?} id=${2:?}
 cd "$(git rev-parse --show-toplevel)" || exit 1
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 if [ "$id" = feature ]; then dir=.jks/feature; else dir=.jks/tasks/$id; fi
-[ "$id" = feature ] || export JKS_TASK_FILE="$PWD/$dir/task.json"
+if [ "$id" != feature ]; then JKS_TASK_FILE=$(main_file "$dir/task.json"); export JKS_TASK_FILE; fi
 case $kind in
   plan)        role=planner;      input=brief.json; out=plan.json ;;
   investigate) role=investigator; input=task.json;  out=investigate.json ;;
@@ -15,6 +15,7 @@ case $kind in
 esac
 [ -s "$dir/$input" ] || { echo "missing $dir/$input" >&2; exit 2; }
 model=$(need_model "$role") || exit 2
+check_mode "$role" || exit 2
 [ -e "$dir/$out" ] && mv "$dir/$out" "$dir/$(date +%Y%m%dT%H%M%S)-$out"
 kb context --project "$project" --task-file "$dir/$input" > "$dir/kb.md" 2>/dev/null || true
 hint=""; [ -s "$dir/kb.md" ] && hint=" $dir/kb.md has notes from earlier work; verify them before relying on them."
