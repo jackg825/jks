@@ -572,6 +572,7 @@ jks feature show F-1</code></pre>
         <ul class="clean">
           <li>一律從主原件（外部版面為 <code>$JKS_HOME/projects/&lt;專案&gt;/checks.json</code>）查詢 <code>commands</code> 與 <code>exercise.commands</code>，從 worktree 根目錄執行並安全傳遞位置參數 <code>"$@"</code>，最後印出 <code>exit status: N</code>。</li>
           <li>角色設定預設已放行 <code>run.sh</code>，不需逐條把測試或 CLI 指令加入 <code>settings/</code> 允許清單。</li>
+          <li><strong>重型測試與本機環境配置原則</strong>：<code>commands[]</code> 每輪必跑，應保持快且不撞本機上限（如 macOS <code>SHMMNI=32</code> 嵌入式 DB）。共用測試 DB、併發數等環境變數包在專案層級的 <code>checks.json</code> 或 wrapper 腳本，不寫進單張 <code>task.json</code>；重型整合套件則拆至 <code>exercise.commands[]</code>（搭配 <code>"$@"</code> 與 <code>"exercise": true</code> 按需觸發）。</li>
         </ul>
 
         <div tabindex="0" role="region" aria-labelledby="cap-env" class="table-wrapper">

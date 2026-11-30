@@ -375,6 +375,10 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 
 | `tests.run` | 怎麼跑指定的測試檔，`{files}` 會被換成檔名。用於在舊程式上試跑新測試 |
 | `exercise.commands[]`、`exercise.notes` | 關卡不跑。交給審查者，當作允許用來實際操作產品的方式，透過下面的執行腳本跑 |
 
+**配置原則（依專案與本機環境調整，不寫進單張 `task.json`）**：
+- `commands[]` 每輪關卡必跑，應保持快且不踩本機資源上限（例如嵌入式 DB 套件撞到 macOS `SHMMNI=32`）。若測試需要連共用本機測試 DB、調整併發數或帶入環境變數，直接包在該專案的 `checks.json` 指令或外部版面 `$JKS_HOME/projects/<專案>/` 的 wrapper 腳本裡。
+- 重型或耗時的整合測試套件請拆到 `exercise.commands[]`（用 `"$@"` 支援指定單檔或子集），只在需要的票加上 `"exercise": true` 驗收條目才觸發。
+
 ### 用執行腳本跑專案指令
 
 工作者與審查者跑 `checks.json` 裡定義的任何指令，都透過同一支腳本：

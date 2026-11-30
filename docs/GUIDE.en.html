@@ -458,7 +458,10 @@ jks feature show F-1</code></pre>
       </section>
 
       <section class="chapter" id="config">
-        <h2>7. Environment Variables</h2>
+        <h2>7. Designing <code>checks.json</code> &amp; Environment Variables</h2>
+        <div class="callout tip">
+          <strong>Per-project &amp; per-machine <code>checks.json</code> setup</strong>: keep <code>commands[]</code> fast and deterministic within local OS limits (for example, embedded-DB suites hitting macOS <code>SHMMNI=32</code>). Put machine-specific test env (shared local test DB, concurrency flags) in the project's <code>checks.json</code> or wrapper script under <code>$JKS_HOME/projects/&lt;project&gt;/</code> rather than per-ticket <code>task.json</code>, and split heavy integration suites into <code>exercise.commands[]</code> (using <code>"$@"</code>) triggered only when a ticket sets <code>"exercise": true</code>.
+        </div>
         <div tabindex="0" role="region" aria-labelledby="cap-env-en" class="table-wrapper">
           <table class="t-3" style="--label-2:'Purpose'; --label-3:'Default';">
             <caption id="cap-env-en">Key environment variables</caption>
