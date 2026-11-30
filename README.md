@@ -103,10 +103,13 @@ cost, time, tokens and the lessons workers reported.
 
 ## Ticket lifecycle
 
-`draft → queued → running → needs_you | review → done | cancelled`
+`draft → queued → running ⇄ paused | needs_you | review → done | cancelled`
 
 `review` means approved but not merged: the work is on branch `jks/<task>` in a worktree under
-`$JKS_HOME/worktrees/`. Merging is manual. `jks review <ref>` reruns only the reviewer.
+`$JKS_HOME/worktrees/`. Merging is manual. `jks pause <ref>` cleanly stops an active or queued ticket
+without escalating, keeping its worktree and saved agent session (`conversation_id`); `jks resume <ref>`
+queues it again with the saved session (pass `--fresh` to drop the session and continue from the branch).
+`jks review <ref>` reruns only the reviewer.
 
 ## Gates
 

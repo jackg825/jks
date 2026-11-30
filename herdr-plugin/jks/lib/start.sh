@@ -22,6 +22,7 @@ status=$(st task show "$project/$task" --json | jq -r '.task.status')
 case $status in
   cancelled) echo "$project/$task is cancelled; reopen it with 'jks task set $project/$task --status draft' first" >&2; exit 2 ;;
   done) echo "$project/$task is done (closed by you); create a new task with 'jks new' instead" >&2; exit 2 ;;
+  paused) echo "$project/$task is paused; resume it with 'jks resume $project/$task' first" >&2; exit 2 ;;
 esac
 st feature contract "$project/$task" >/dev/null || exit 2
 wt="${JKS_HOME:-$HOME/.local/share/jks}/worktrees/$project/$task"

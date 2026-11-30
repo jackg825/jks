@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 stub = os.environ["STUB_DIR"]
 argv = sys.argv[1:]
@@ -47,7 +48,7 @@ def tree(root):
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
     f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "model": model, "prompt": prompt,
                         "settings": opt.get("--settings"), "system": opt.get("--append-system-prompt"),
-                        "mode": opt.get("--permission-mode"), "cwd": os.getcwd(),
+                        "mode": opt.get("--permission-mode"), "resume": opt.get("--resume"), "cwd": os.getcwd(),
                         "project_md": peek(".jks/project.md"),
                         "contract": tree(os.path.join(taskdir, "contract"))}) + "\n")
     ncall = f.tell()
@@ -76,6 +77,8 @@ else:
     rnd = re.search(r"round (\d+) of", prompt).group(1)
     plan = load("worker.json")
     step = dict(plan.get("default", {}), **plan.get(rnd, {}))
+    if step.get("sleep"):
+        time.sleep(float(step["sleep"]))
     if step.get("crash"):
         sys.exit(3)
     for p in step.get("commit", ["src/app.txt"]):
@@ -113,7 +116,7 @@ else:
     out = None
     cost = step.get("cost", 0.5)
 
-result = {"is_error": False, "session_id": "stub-session", "total_cost_usd": cost,
+result = {"is_error": False, "session_id": step.get("session_id", "stub-session"), "total_cost_usd": cost,
           "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}
 if "denials" in step:
     result["permission_denials"] = step["denials"]

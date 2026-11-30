@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # jks run-task <task-id>    Runs inside the task's worktree: worker -> checks -> reviewer, until approved.
-# Exit codes: 0 approved | 4 needs a human | 5 already claimed | 6 at capacity | 1 harness failure
+# Exit codes: 0 approved | 4 needs a human | 5 already claimed | 6 at capacity | 7 paused | 1 harness failure
 # limits.max_cost_usd (or JKS_MAX_COST_USD) caps the cost of this run; cost accumulates within one run only.
 set -uo pipefail
 task=${1:?usage: jks run-task <task-id>}
@@ -32,10 +32,46 @@ cap=$(jq -r '.limits.max_cost_usd // empty' "$JKS_TASK_FILE")
 cap=${cap:-${JKS_MAX_COST_USD:-}}
 base=$(jq -r '.base_ref' "$JKS_TASK_FILE")
 
-rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
+rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline --pid "$$" \
         --worktree "$PWD" --pane "${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}" --harness "$(harness_of worker)" --model "$wmodel" \
         --lease-sec "${JKS_TASK_LEASE:-14400}") || exit $?
+
+child_pid=""
+kill_tree() {
+  local p=$1 c
+  for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done
+  kill -TERM "$p" 2>/dev/null || true
+}
+check_paused() {
+  if [ "$(st run status "$rid" 2>/dev/null || true)" = "paused" ]; then
+    echo "PAUSED $project/$task (run $rid)"
+    exit 7
+  fi
+}
+on_signal() {
+  local code=$1
+  if [ -n "${child_pid:-}" ]; then
+    kill_tree "$child_pid"
+    wait "$child_pid" 2>/dev/null || true
+    child_pid=""
+  fi
+  check_paused
+  exit "$code"
+}
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+run_interruptible() {
+  "$@" &
+  child_pid=$!
+  wait "$child_pid"
+  local rc=$?
+  child_pid=""
+  check_paused
+  return "$rc"
+}
+
 ticket() { st task set "$project/$task" --force --status "$@" 2>/dev/null || true; }
+check_paused
 ticket running --detail "run $rid"
 
 round=1 conv="" cost=0 tin=0 tout=0 nocost=0
@@ -68,6 +104,7 @@ tell() {
     "Task $task finished: $1. Run 'jks board' and decide the next step." >/dev/null 2>&1 || true
 }
 human() {  # human <question>
+  check_paused
   stage needs_human "$1"
   st escalate --project "$project" --task "$task" --question "$1" >/dev/null
   ticket needs_you --detail "$1"
@@ -96,6 +133,17 @@ if [ "$resume" != review ]; then
   if [ "${ncommits:-0}" -gt 0 ] || [ "$nfiles" -gt 0 ]; then
     pickup="$ncommits commits since $base, $nfiles uncommitted files"
     st event --project "$project" --task "$task" --type pickup --detail "$pickup"
+  fi
+  ckpt=$(st task checkpoint "$project/$task" 2>/dev/null || echo '{}')
+  saved_conv=$(jq -r '.conv_id // empty' <<<"$ckpt")
+  saved_harness=$(jq -r '.conv_harness // empty' <<<"$ckpt")
+  if [ -n "$saved_conv" ] && [ "$saved_harness" = "$(harness_of worker)" ]; then
+    conv=$saved_conv
+    st event --project "$project" --task "$task" --type resumed-session \
+      --detail "harness $saved_harness session ${conv:0:24}" >/dev/null 2>&1 || true
+  elif [ -n "$saved_conv" ] && [ -n "$saved_harness" ]; then
+    st event --project "$project" --task "$task" --type fresh-session \
+      --detail "harness changed ($saved_harness -> $(harness_of worker)); starting fresh session" >/dev/null 2>&1 || true
   fi
 fi
 app_tab() {
@@ -171,11 +219,20 @@ while [ "$round" -le "$max" ]; do
   capped "$last"
   stage worker "$(harness_of worker), $wmodel${JKS_ROUND_EFFORT:+, effort $JKS_ROUND_EFFORT}"
   [ -n "$models" ] && st event --project "$project" --task "$task" --type round-model --detail "round $round: $wmodel"
-  adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
+  run_interruptible adapter_run worker "$wmodel" "$msg" "$raw" "" "$conv"
   refusals "$raw" worker
-  adapter_ok "$raw" || { st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
-                         human "worker run failed in round $round; see $dir/worker.r$round.raw.err"; }
+  if ! adapter_ok "$raw"; then
+    check_paused
+    err_note=""
+    if [ -n "$conv" ]; then
+      st task checkpoint "$project/$task" --clear >/dev/null 2>&1 || true
+      err_note=" (cleared saved session so retry starts fresh)"
+    fi
+    st event --project "$project" --task "$task" --type harness-error --detail "worker round $round"
+    human "worker run failed in round $round$err_note; see $dir/worker.r$round.raw.err"
+  fi
   conv=$(adapter_conversation "$raw")
+  [ -n "$conv" ] && st run checkpoint "$rid" --conversation "$conv" --harness "$(harness_of worker)" --round "$round" >/dev/null 2>&1 || true
   add_cost "$raw" worker
   last=worker
   capped worker
@@ -188,7 +245,7 @@ while [ "$round" -le "$max" ]; do
   fi
 
   stage checks ".jks/checks.json"
-  bash "$JKS_PLUGIN_ROOT/lib/checks.sh" "$task"; crc=$?
+  run_interruptible bash "$JKS_PLUGIN_ROOT/lib/checks.sh" "$task"; crc=$?
   ffs=$(jq -r '.status // empty' "$dir/fail-first.json" 2>/dev/null)
   [ -n "$ffs" ] && [ "$ffs" != not_configured ] && st event --project "$project" --task "$task" --type fail-first \
       --detail "$ffs" --evidence "$PWD/$dir/fail-first.json"
@@ -205,8 +262,14 @@ while [ "$round" -le "$max" ]; do
   sync_copies "$PWD"
   rhead=$(git rev-parse HEAD) rdirty=$(git diff HEAD --name-only -- . ':(exclude).jks/tasks')
   runtracked=$(git ls-files --others --exclude-standard -- . ':(exclude).jks/tasks')
-  rm -f "$dir/review.raw.json"
-  verdict=$(bash "$JKS_PLUGIN_ROOT/lib/review.sh" "$task"); rrc=$?
+  rm -f "$dir/review.raw.json" "$dir/review.verdict"
+  check_paused
+  bash "$JKS_PLUGIN_ROOT/lib/review.sh" "$task" > "$dir/review.verdict" &
+  child_pid=$!
+  wait "$child_pid"; rrc=$?
+  child_pid=""
+  check_paused
+  verdict=$(cat "$dir/review.verdict" 2>/dev/null || true)
   [ -s "$dir/review.raw.json" ] && add_cost "$dir/review.raw.json" reviewer
   refusals "$dir/review.raw.json" reviewer
   if [ "$(git rev-parse HEAD)" != "$rhead" ]; then
@@ -237,9 +300,11 @@ while [ "$round" -le "$max" ]; do
       [ -n "$cfeat" ] && { st feature approved "$project/$task" --hash "$chash"; ok="$ok against the $cfeat contract ${chash:0:12}"; }
       nun=$(grep -c '^- \[' "$dir/unproven.md" 2>/dev/null)
       [ "${nun:-0}" -gt 0 ] && ok="$ok with $nun unproven findings, see $dir/unproven.md"
+      check_paused
       st event --project "$project" --task "$task" --type done --detail "$ok" \
           --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
       stage approved "$(git rev-parse --abbrev-ref HEAD) @ $head"
+      st task checkpoint "$project/$task" --clear >/dev/null 2>&1 || true
       ticket review --detail "$ok"
       st run finish "$rid" --result approved --cost "$cost" --tokens-in "$tin" --tokens-out "$tout" --evidence "branch $(git rev-parse --abbrev-ref HEAD) @ $head"
       tell "approved in round $round, ready to merge"

@@ -40,7 +40,17 @@ case $cmd in
               --replace) state task note "$r" --replace --text "$t" ;;
               *) echo "usage: jks note <ref> \"<text>\" [--replace]" >&2; exit 2 ;;
             esac ;;
-  retry)    r=$(ref "${1:-}"); if [ -n "${2:-}" ]; then state task retry "$r" --text "$2"; else state task retry "$r"; fi ;;
+  retry)    r=$(ref "${1:-}"); shift || true; fresh=""; text=""
+            for arg in "$@"; do
+              case $arg in --fresh) fresh=1 ;; *) text="${text:+$text }$arg" ;; esac
+            done
+            if [ -n "$text" ]; then state task retry "$r" --text "$text" ${fresh:+--fresh}; else state task retry "$r" ${fresh:+--fresh}; fi ;;
+  pause)    r=$(ref "${1:-}"); if [ -n "${2:-}" ]; then state task pause "$r" --reason "$2"; else state task pause "$r"; fi ;;
+  resume)   r=$(ref "${1:-}"); shift || true; fresh=""; text=""
+            for arg in "$@"; do
+              case $arg in --fresh) fresh=1 ;; *) text="${text:+$text }$arg" ;; esac
+            done
+            if [ -n "$text" ]; then state task unpause "$r" --text "$text" ${fresh:+--fresh}; else state task unpause "$r" ${fresh:+--fresh}; fi ;;
   review)   r=$(ref "${1:-}"); state task retry "$r" --review ;;
   tidy)     exec bash "$root/lib/tidy.sh" "$@" ;;
   show)     r=$(ref "${1:-}"); shift; state task show "$r" "$@" ;;
@@ -64,7 +74,9 @@ usage: jks <command>
   prio <ref> <1|2|3>                  1 high, 2 normal, 3 low
   note <ref> "<text>" [--replace]     guidance the next run reads as human-note.md; added to any
                                       existing note, or with --replace stored as the whole note
-  retry <ref> ["<text>"]              add an optional note and queue the ticket again
+  retry <ref> ["<text>"] [--fresh]    add an optional note and queue the ticket again (--fresh drops saved session)
+  pause <ref> ["<reason>"]            pause a running or queued ticket, preserving its worktree and session
+  resume <ref> ["<text>"] [--fresh]   queue a paused/waiting ticket again (keeps saved session unless --fresh)
   review <ref>                        queue the ticket again for the reviewer only
   tidy                                close Herdr App tabs left by tickets that are no longer running or waiting
   cancel <ref> | close <ref>          drop a ticket | close an approved ticket after merging
@@ -83,7 +95,7 @@ usage: jks <command>
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it
   state <...>                         low-level state commands
 <ref> is <project>/<task>, or just <task> inside the project's repo.
-Ticket status: draft, queued, running, needs_you, review (approved, not merged), done, cancelled.
+Ticket status: draft, queued, running, paused, needs_you, review (approved, not merged), done, cancelled.
 Feature status: draft (no members or no snapshot), building, needs_you, ready (every member approved against
 the current contract), done.
 EOF

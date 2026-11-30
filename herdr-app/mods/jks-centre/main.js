@@ -4,7 +4,7 @@ import { exec, props, theme, run, notify, window, checking, setBadge } from "her
 
 const TABS = [["overview", "總覽"], ["backlog", "待辦"], ["history", "歷史"], ["review", "回顧"]];
 const WINDOWS = ["24h", "7d", "30d", "全部"];
-const STATUS = { needs_you: "待你", running: "執行中", review: "待審", done: "完成", cancelled: "已取消", draft: "草稿", queued: "已排隊" };
+const STATUS = { needs_you: "待你", running: "執行中", paused: "已暫停", review: "待審", done: "完成", cancelled: "已取消", draft: "草稿", queued: "已排隊" };
 const REWORK = [["checks-failed", "檢查未通過"], ["changes-requested", "審查要求修改"], ["harness-error", "工具錯誤"], ["interrupted", "中斷"]];
 
 const ago = (s) => {
@@ -161,7 +161,7 @@ export default class JksCentre extends View {
 
   color(t, row) {
     const s = row.status;
-    if (s === "needs_you") return t.blocked;
+    if (s === "needs_you" || s === "paused") return t.blocked;
     if (s === "running") return t.working;
     if (s === "review") return t.done;
     if (s === "cancelled") return t.dim;
@@ -183,15 +183,17 @@ export default class JksCentre extends View {
     const out = [];
     const s = row.status;
     if (s === "needs_you" && row.esc_id) out.push(this.button(t, `a-ans-${k}`, "回答", (cx) => this.ask(cx, "answer", row, "輸入回答，Enter 送出後重新排隊"), "primary"));
+    if (s === "paused") out.push(this.button(t, `a-resume-${k}`, "繼續", (cx) => this.act(cx, ["resume", k], row, `繼續 ${k}`), "primary"));
     if (s === "review") out.push(this.button(t, `a-close-${k}`, "已合併，結案", (cx) => this.act(cx, ["close", k], row, `結案 ${k}`), "primary"));
     if (s === "draft") out.push(this.button(t, `a-queue-${k}`, "排入佇列", (cx) => this.act(cx, ["queue", k], row, `排入 ${k}`), "primary"));
-    if (s !== "running" && s !== "draft" && s !== "queued") out.push(this.button(t, `a-retry-${k}`, "重試", (cx) => this.ask(cx, "retry", row, "給下一輪的指示（可留空），Enter 重試")));
+    if (s === "running" || s === "queued") out.push(this.button(t, `a-pause-${k}`, "暫停", (cx) => this.act(cx, ["pause", k], row, `暫停 ${k}`)));
+    if (s !== "running" && s !== "draft" && s !== "queued" && s !== "paused") out.push(this.button(t, `a-retry-${k}`, "重試", (cx) => this.ask(cx, "retry", row, "給下一輪的指示（可留空），Enter 重試")));
     if (s === "needs_you" || s === "review") out.push(this.button(t, `a-rev-${k}`, "只重審", (cx) => this.act(cx, ["review", k], row, `重審 ${k}`)));
     if (s !== "done" && s !== "cancelled") out.push(this.button(t, `a-note-${k}`, "備註", (cx) => this.ask(cx, "note", row, "下次執行時給工作者的備註，Enter 儲存")));
-    if (s === "draft" || s === "queued" || s === "running") out.push(this.button(t, `a-prio-${k}`, `優先 P${row.priority}`, (cx) => this.act(cx, ["prio", k, String((row.priority % 3) + 1)], row, `優先度 ${k}`)));
+    if (s === "draft" || s === "queued" || s === "running" || s === "paused") out.push(this.button(t, `a-prio-${k}`, `優先 P${row.priority}`, (cx) => this.act(cx, ["prio", k, String((row.priority % 3) + 1)], row, `優先度 ${k}`)));
     if (s === "review" || s === "done" || s === "cancelled") out.push(this.button(t, `a-seen-${k}`, "已讀", (cx) => this.act(cx, ["task", "seen", k], row, `已讀 ${k}`)));
     if (row.pane && /^t[0-9a-z]+$/.test(row.pane) && s === "running") out.push(this.button(t, `a-term-${k}`, "看終端機", () => run("pane.focus", { terminal: row.pane })));
-    if (d?.worktree && (s === "review" || s === "needs_you")) out.push(this.button(t, `a-wt-${k}`, "開 worktree", () => run("tab.new", { name: `${row.task} review`, folder: d.worktree, focus: true })));
+    if (d?.worktree && (s === "review" || s === "needs_you" || s === "paused")) out.push(this.button(t, `a-wt-${k}`, "開 worktree", () => run("tab.new", { name: `${row.task} review`, folder: d.worktree, focus: true })));
     if (s !== "done" && s !== "cancelled") out.push(this.button(t, `a-cancel-${k}`, "取消", (cx) => this.act(cx, ["cancel", k], row, `取消 ${k}`), "danger"));
     return out;
   }
