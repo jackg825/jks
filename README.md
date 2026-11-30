@@ -15,7 +15,7 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 | Operational guide (`jks` + Herdr + work-machine isolation) | [docs/GUIDE.en.html](docs/GUIDE.en.html) | [docs/GUIDE.zh-TW.html](docs/GUIDE.zh-TW.html) | [docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md) |
 | Final harness architecture overview (trees, diagrams, axioms) | [docs/first-principles-harness-design.en.html](docs/first-principles-harness-design.en.html) | [docs/first-principles-harness-design.zh-TW.html](docs/first-principles-harness-design.zh-TW.html) | — |
 | Design rationale, falsified assumptions & evidence brief | [docs/design-rationale-and-evidence.en.html](docs/design-rationale-and-evidence.en.html) | [docs/design-rationale-and-evidence.zh-TW.html](docs/design-rationale-and-evidence.zh-TW.html) | — |
-| Design evolution record (turning points & 3 red-team reviews) | [docs/harness-design-journey.en.html](docs/harness-design-journey.en.html) | [docs/harness-design-journey.zh-TW.html](docs/harness-design-journey.zh-TW.html) | [docs/harness-design-journey.zh-TW.md](docs/harness-design-journey.zh-TW.md) |
+| Design evolution record (turning points & 3 red-team reviews) | [docs/harness-design-journey.en.html](docs/harness-design-journey.en.html) | [docs/harness-design-journey.zh-TW.html](docs/harness-design-journey.zh-TW.html) | — |
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
 
@@ -24,7 +24,7 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 | Path | What it is |
 |---|---|
 | `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline, state and kb |
-| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), kb (`jks_kb.py`), terminal overview (`overview.py`) |
+| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), kb (`jks_kb.py`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
 | `herdr-plugin/jks/adapters/` | one adapter per harness |
 | `herdr-app/` | control-centre mod for Herdr App and its installer |
 | `project-template/` | files a project needs: `.jks/` and the role definitions under `.agents/` |
@@ -32,7 +32,7 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 ## Requirements
 
 `bash`, `git`, `jq`, `python3` (standard library only), and at least one harness CLI. For the panel:
-Herdr App. The Herdr TUI plugin in `herdr-plugin/` still works without the app.
+Herdr App.
 
 ## Set up a project
 

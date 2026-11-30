@@ -936,8 +936,6 @@ class CommandName(Base):
         self.assertTrue(p.wt().startswith(os.path.join(p.home, "worktrees")))
         self.assertTrue(os.path.isfile(os.path.join(p.tdir(), "task.json")))
         self.assertEqual(default, os.path.join(fake_home, ".local", "share", "jks"))
-        with open(os.path.join(PLUGIN, "herdr-plugin.toml")) as f:
-            self.assertIn('id = "local.jks"', f.read())
 
 
 class TicketFile(Base):
