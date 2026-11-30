@@ -4,408 +4,429 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>設計結論推導與證據手冊｜給審查者與協作者的糾錯索引</title>
-  <style>
-    :root {
-      --bg-light: #f6f5f0; --bg-dark: #0f1413;
-      --surface-light: #ffffff; --surface-dark: #161e1c;
-      --surface-alt-light: #eaefe9; --surface-alt-dark: #1e2926;
-      --ink-light: #162421; --ink-dark: #e6efec;
-      --muted-light: #4a5e58; --muted-dark: #9cb2ab;
-      --line-light: #cad4cc; --line-dark: #2c3d38;
-      --accent-light: #145a4b; --accent-dark: #63d4ba;
-      --accent-soft-light: #e1f0ec; --accent-soft-dark: #16332c;
-      --blue-light: #1d4d78; --blue-dark: #7ab8f5;
-      --blue-soft-light: #e4eef9; --blue-soft-dark: #192b3d;
-      --warn-light: #8d4212; --warn-dark: #f2a663;
-      --warn-soft-light: #fbf0e4; --warn-soft-dark: #342317;
-      --danger-light: #9b2829; --danger-dark: #f28484;
-      --danger-soft-light: #fceaea; --danger-soft-dark: #381c1d;
-      --focus-light: #b86c00; --focus-dark: #ffd166;
-      --thumb-light: #637670; --thumb-dark: #809690;
-      --track-light: #e6ebe5; --track-dark: #18211f;
-
-      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
-      --ink: var(--ink-light); --muted: var(--muted-light); --line: var(--line-light);
-      --accent: var(--accent-light); --accent-soft: var(--accent-soft-light);
-      --blue: var(--blue-light); --blue-soft: var(--blue-soft-light);
-      --warn: var(--warn-light); --warn-soft: var(--warn-soft-light);
-      --danger: var(--danger-light); --danger-soft: var(--danger-soft-light);
-      --focus: var(--focus-light); --thumb: var(--thumb-light); --track: var(--track-light);
-
-      --sans: "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-      --serif: "Noto Serif TC", "Songti TC", Georgia, serif;
-      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
-      color-scheme: light dark;
-      accent-color: var(--accent);
-      scrollbar-color: var(--thumb) var(--track);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
-        --ink: var(--ink-dark); --muted: var(--muted-dark); --line: var(--line-dark);
-        --accent: var(--accent-dark); --accent-soft: var(--accent-soft-dark);
-        --blue: var(--blue-dark); --blue-soft: var(--blue-soft-dark);
-        --warn: var(--warn-dark); --warn-soft: var(--warn-soft-dark);
-        --danger: var(--danger-dark); --danger-soft: var(--danger-soft-dark);
-        --focus: var(--focus-dark); --thumb: var(--thumb-dark); --track: var(--track-dark);
-      }
-    }
-    @supports (color: light-dark(white, black)) {
-      :root {
-        --bg: light-dark(var(--bg-light), var(--bg-dark));
-        --surface: light-dark(var(--surface-light), var(--surface-dark));
-        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
-        --ink: light-dark(var(--ink-light), var(--ink-dark));
-        --muted: light-dark(var(--muted-light), var(--muted-dark));
-        --line: light-dark(var(--line-light), var(--line-dark));
-        --accent: light-dark(var(--accent-light), var(--accent-dark));
-        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
-        --blue: light-dark(var(--blue-light), var(--blue-dark));
-        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
-        --warn: light-dark(var(--warn-light), var(--warn-dark));
-        --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
-        --danger: light-dark(var(--danger-light), var(--danger-dark));
-        --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
-        --focus: light-dark(var(--focus-light), var(--focus-dark));
-        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
-        --track: light-dark(var(--track-light), var(--track-dark));
-      }
-    }
-    @supports not (scrollbar-color: auto) {
-      ::-webkit-scrollbar { width: 12px; height: 12px; }
-      ::-webkit-scrollbar-thumb { background: var(--thumb); }
-      ::-webkit-scrollbar-track { background: var(--track); }
-    }
-    *, *::before, *::after { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.68; }
-    .visually-hidden:where(:not(:focus-within, :active)) {
-      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
-      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
-      border: 0 !important; white-space: nowrap !important;
-    }
-    .skip-link:focus {
-      position: fixed; inset-block-start: 1rem; inset-inline-start: 1rem; z-index: 100;
-      padding: 0.65rem 1rem; background: var(--surface); color: var(--ink);
-      border: 2px solid var(--focus); border-radius: 0.5rem; font-weight: 700; text-decoration: none;
-    }
-    :where(a:any-link, button, [tabindex="0"]):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-    .container { max-inline-size: 72rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
-    header.site-header { background: var(--surface); border-block-end: 1px solid var(--line); padding-block: clamp(1.5rem, 3.5vw, 2.5rem) 1.25rem; }
-    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
-    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    .pill { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.62rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); }
-    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-    .pill.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
-    .lang-link { font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none; padding: 0.28rem 0.7rem; border: 1px solid var(--accent); border-radius: 0.45rem; }
-    .lang-link:hover { background: var(--accent-soft); }
-    h1 { font-family: var(--serif); font-size: clamp(1.65rem, 3.2vw, 2.35rem); line-height: 1.24; margin: 0 0 0.6rem; }
-    .lead { color: var(--muted); max-inline-size: 64ch; margin: 0 0 1.15rem; }
-    nav.toc { border-block-start: 1px solid var(--line); padding-block-start: 0.85rem; }
-    nav.toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    nav.toc a {
-      display: inline-block; padding: 0.38rem 0.75rem; min-block-size: 2.2rem; border-radius: 0.45rem;
-      background: var(--surface-alt); color: var(--ink); text-decoration: none; font-size: 0.88rem; font-weight: 500;
-      border: 1px solid transparent;
-    }
-    nav.toc a:hover { border-color: var(--accent); color: var(--accent); }
-    main { padding-block: 2rem 3.5rem; }
-    section.chapter { margin-block-end: 2.75rem; scroll-margin-top: 1.1rem; }
-    h2 { font-family: var(--serif); font-size: clamp(1.28rem, 2.1vw, 1.6rem); margin: 0 0 0.75rem; padding-block-end: 0.4rem; border-block-end: 2px solid var(--line); }
-    h3 { font-size: 1.05rem; margin: 1.15rem 0 0.45rem; }
-    p { margin: 0 0 0.85rem; }
-    code { font-family: var(--mono); font-size: 0.87em; background: var(--surface-alt); padding: 0.08rem 0.34rem; border-radius: 0.28rem; border: 1px solid var(--line); }
-    figure.diagram { margin: 1rem 0 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.9rem; }
-    figure.diagram svg { display: block; inline-size: 100%; block-size: auto; }
-    figure.diagram figcaption { margin-block-start: 0.65rem; padding-block-start: 0.55rem; border-block-start: 1px solid var(--line); font-size: 0.86rem; color: var(--muted); }
-    .table-wrapper { overflow: auto; max-inline-size: 100%; container-type: inline-size; background: var(--surface); border: 1px solid var(--line); border-radius: 0.7rem; margin-block: 0.85rem 1.35rem; }
-    table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }
-    caption { text-align: start; padding: 0.68rem 0.95rem; font-weight: 700; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
-    thead { position: sticky; inset-block-start: 0; z-index: 2; }
-    thead th { background: var(--surface-alt); text-align: start; padding: 0.6rem 0.85rem; border-block-end: 1px solid var(--line); font-weight: 700; }
-    tbody th, tbody td { padding: 0.64rem 0.85rem; border-block-end: 1px solid var(--line); vertical-align: top; text-align: start; }
-    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); font-weight: 600; }
-    tbody tr:last-child th, tbody tr:last-child td { border-block-end: 0; }
-    @container (width < 600px) {
-      table, thead, tbody, tr, th, td { display: block; }
-      thead { display: none; }
-      tbody tr { margin: 0.7rem; border: 1px solid var(--line); border-radius: 0.55rem; overflow: hidden; }
-      tbody th { position: static; background: var(--surface-alt); border-block-end: 1px solid var(--line); }
-      tbody td { border-block-end: 1px dashed var(--line); }
-      tbody td:last-child { border-block-end: 0; }
-      tbody td::before { font-weight: 700; color: var(--muted); display: block; font-size: 0.8rem; margin-block-end: 0.12rem; }
-      table.t-4 td:nth-child(2)::before { content: var(--label-2) "："; }
-      table.t-4 td:nth-child(3)::before { content: var(--label-3) "："; }
-      table.t-4 td:nth-child(4)::before { content: var(--label-4) "："; }
-    }
-    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.9rem; margin-block: 0.9rem 1.2rem; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.95rem 1.1rem; }
-    .card.danger-bar { border-inline-start: 4px solid var(--danger); }
-    .card.warn-bar { border-inline-start: 4px solid var(--warn); }
-    .card.accent-bar { border-inline-start: 4px solid var(--accent); }
-    .card h3 { margin-block-start: 0; }
-    .badge { display: inline-block; font-size: 0.76rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 0.3rem; white-space: nowrap; }
-    .badge.ok { background: var(--accent-soft); color: var(--accent); }
-    .badge.warn { background: var(--warn-soft); color: var(--warn); }
-    .badge.no { background: var(--danger-soft); color: var(--danger); }
-    ul.clean { padding-inline-start: 1.25rem; margin: 0.45rem 0 0.9rem; }
-    ul.clean li { margin-block-end: 0.4rem; }
-    footer.site-footer { border-block-start: 1px solid var(--line); background: var(--surface); padding-block: 1.3rem 2rem; color: var(--muted); font-size: 0.88rem; }
-    footer a { color: var(--accent); }
-  </style>
+  <script>try{document.querySelector('meta[name="color-scheme"]').content=localStorage.getItem("color-scheme")??"light dark";}catch{}</script>
+  <title>設計結論推導與證據手冊｜數據圖表、被證偽假設與可反駁條件</title>
+  <link rel="stylesheet" href="./assets/docs.css">
 </head>
 <body>
+  <div class="scroll-progress" aria-hidden="true"></div>
   <a href="#main-content" class="skip-link visually-hidden">跳至主要內容</a>
 
-  <header class="site-header">
-    <div class="container">
-      <div class="topbar">
-        <div class="eyebrow">
-          <span class="pill accent">推導與證據手冊</span>
-          <span class="pill danger">歡迎反駁與糾錯</span>
-          <span class="pill">2026-11-30 · 168 tests OK</span>
-        </div>
-        <a class="lang-link" href="./design-rationale-and-evidence.en.html" lang="en">English Version</a>
+  <nav class="site-nav" aria-label="主要導覽">
+    <div class="container site-nav-inner">
+      <a class="brand-mark" href="./index.html">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="2" width="20" height="20" rx="5" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <path d="M7 8.5h10M7 12h6.5M7 15.5h4" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="16.5" cy="15.5" r="2" fill="var(--blue)"/>
+        </svg>
+        <span>jks</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="./GUIDE.zh-TW.html">操作指南</a></li>
+        <li><a href="./first-principles-harness-design.zh-TW.html">架構總覽</a></li>
+        <li><a href="./design-rationale-and-evidence.zh-TW.html" aria-current="page">推導證據</a></li>
+        <li><a href="./harness-design-journey.zh-TW.html">演進紀錄</a></li>
+      </ul>
+      <div class="nav-actions">
+        <a class="lang-link" href="./design-rationale-and-evidence.en.html" lang="en">English</a>
+        <button type="button" class="theme-toggle" data-theme-toggle>
+          <span class="icon-moon">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span class="visually-hidden">切換深色模式</span>
+          </span>
+          <span class="icon-sun">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
+            <span class="visually-hidden">切換淺色模式</span>
+          </span>
+        </button>
       </div>
+    </div>
+  </nav>
+
+  <header class="doc-header">
+    <div class="container">
       <h1 id="main-content" tabindex="-1">設計結論推導與證據手冊</h1>
       <p class="lead">
-        這份文件把所有核心決策拆成「<strong>結論 → 背後證據／被推翻的假設 → 取捨 → 什麼情況下應該推翻這個結論</strong>」，讓其他工程師或模型能快速理解來龍去脈，並直接指出盲點或糾錯。
+        把所有核心決策拆成「<strong>結論 → 實測證據／被推翻的假設 → 取捨 → 什麼情況下應該推翻它</strong>」，讓審查者與協作者快速檢驗推理鏈，直接針對盲點挑刺。
       </p>
-      <nav class="toc" aria-label="章節目錄">
-        <ul>
-          <li><a href="#map">1. 決策證據總圖</a></li>
-          <li><a href="#killed">2. 被證偽的 5 個假設</a></li>
-          <li><a href="#decisions">3. 6 項最終結論與可反駁條件</a></li>
-          <li><a href="#evidence">4. 原始實測證據帳本</a></li>
-          <li><a href="#blindspots">5. 已知盲點（請優先挑刺）</a></li>
-        </ul>
-      </nav>
+      <div class="doc-meta-line">
+        <span><strong>證偽假設</strong>：5 項已淘汰</span>
+        <span><strong>自動化測試</strong>：178 tests OK（0 skipped）</span>
+        <span><strong>跨模型審查</strong>：Fable-5.2 三審 ＋ Claude <code>interrogate</code></span>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <!-- 1 -->
-    <section class="chapter" id="map">
-      <h2>一、30 秒看懂：每個設計結論怎麼推出來的？</h2>
-      <figure class="diagram">
-        <svg role="img" viewBox="0 0 980 315" xmlns="http://www.w3.org/2000/svg">
-          <title>六項核心設計結論與對應證據來源之推導總圖</title>
-          <defs>
-            <marker id="r-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
-            </marker>
-          </defs>
-
-          <!-- Left column: Evidence / Reality -->
-          <rect x="20" y="18" width="420" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
-          <text x="34" y="37" font-size="11.5" font-weight="700" fill="var(--danger)">證據 1：實測 A 未重現 4x；現有 jks 有 4,600 行實作＋測試</text>
-          <text x="34" y="53" font-size="10.5" fill="var(--ink)">拆掉現有 fail-first / secrets / contract 沒有實測依據</text>
-
-          <rect x="20" y="70" width="420" height="44" rx="7" fill="var(--blue-soft)" stroke="var(--blue)"/>
-          <text x="34" y="89" font-size="11.5" font-weight="700" fill="var(--blue)">證據 2：worktree 內 plugin 會被改；--json-schema 需 finish</text>
-          <text x="34" y="105" font-size="10.5" fill="var(--ink)">agy 1.5.20 不展開 ~/；無 --agent 會失去工具白名單</text>
-
-          <rect x="20" y="122" width="420" height="44" rx="7" fill="var(--blue-soft)" stroke="var(--blue)"/>
-          <text x="34" y="141" font-size="11.5" font-weight="700" fill="var(--blue)">證據 3：改名檔(R)、UTF-8 路徑、Dart skip 皆會漏網</text>
-          <text x="34" y="157" font-size="10.5" fill="var(--ink)">Stop hook 5s 在純問答與 Flutter 冷啟動不切實際</text>
-
-          <rect x="20" y="174" width="420" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
-          <text x="34" y="193" font-size="11.5" font-weight="700" fill="var(--warn)">證據 4：常駐規則與 Skill 過多會稀釋注意力並綁死未來思路</text>
-          <text x="34" y="209" font-size="10.5" fill="var(--ink)">且公司碼不能回流個人 repo（合規紅線）</text>
-
-          <rect x="20" y="226" width="420" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
-          <text x="34" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">證據 5：jks-centre 4 分頁已對齊觀測需求，只缺 4 處小修補</text>
-          <text x="34" y="261" font-size="10.5" fill="var(--ink)">GUI 缺 PATH、agy 漏報 token、setup 專案未自動進面板</text>
-
-          <!-- Right column: Final Conclusions -->
-          <rect x="520" y="18" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="534" y="37" font-size="11.5" font-weight="700" fill="var(--accent)">結論 1：保留既有 jks，只做 3 個低耦合增量</text>
-          <text x="534" y="53" font-size="10.5" fill="var(--muted)">先跑 5–10 票收數據，不憑傳聞重寫</text>
-
-          <rect x="520" y="70" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="534" y="89" font-size="11.5" font-weight="700" fill="var(--accent)">結論 2：全域自包含 jks-guard (matcher:"*")＋外部注入規則</text>
-          <text x="534" y="105" font-size="10.5" fill="var(--muted)">複製至 ~/.local/share/jks/plugins；補 finish 與 fail-closed 邊界</text>
-
-          <rect x="520" y="122" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="534" y="141" font-size="11.5" font-weight="700" fill="var(--accent)">結論 3：消音掃描放外部 checks.sh（AMR + UTF-8 + Dart）</text>
-          <text x="534" y="157" font-size="10.5" fill="var(--muted)">可 --staged 掛 pre-commit；暫不加全域 5s Stop hook</text>
-
-          <rect x="520" y="174" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="534" y="193" font-size="11.5" font-weight="700" fill="var(--accent)">結論 4：5 條常駐公理（O(1)）＋公司機兩階段單向隔離</text>
-          <text x="534" y="209" font-size="10.5" fill="var(--muted)">exclude 可關公理；Day 1 用本機 $JKS_HOME，Day N 再建公司私有庫</text>
-
-          <rect x="520" y="226" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
-          <text x="534" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">結論 5：不重寫面板，只補 token/PATH/orch/自動發現/開 worktree</text>
-          <text x="534" y="261" font-size="10.5" fill="var(--muted)">互動僅破壞性彈 force_ask，背景角色維持硬 deny；Decisions API 開 Issue #1 暫緩</text>
-
-          <!-- Arrows -->
-          <line x1="440" y1="40" x2="516" y2="40" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
-          <line x1="440" y1="92" x2="516" y2="92" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
-          <line x1="440" y1="144" x2="516" y2="144" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
-          <line x1="440" y1="196" x2="516" y2="196" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
-          <line x1="440" y1="248" x2="516" y2="248" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
-
-          <text x="20" y="298" font-size="11" fill="var(--muted)">糾錯方法：若你能對左側任一「證據」提出更強反例，右側對應的「結論」就應該立即調整。</text>
-        </svg>
-        <figcaption>圖 1：每一項定案結論都綁定具體實測或審查證據，不依賴抽象口號。</figcaption>
-      </figure>
-    </section>
-
-    <!-- 2 -->
-    <section class="chapter" id="killed">
-      <h2>二、被證偽或推翻的 5 個早期假設（避免後人重踩）</h2>
-      <div tabindex="0" role="region" aria-labelledby="cap-killed" class="table-wrapper">
-        <table class="t-4" style="--label-2:'原本以為'; --label-3:'怎麼被推翻（具體證據）'; --label-4:'修正後做法';">
-          <caption id="cap-killed">五個經審查或實測後淘汰的假設</caption>
-          <thead>
-            <tr>
-              <th scope="col">假設主題</th>
-              <th scope="col">原本以為</th>
-              <th scope="col">怎麼被推翻（具體證據）</th>
-              <th scope="col">修正後做法</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">1. <code>--agent</code> 必燒 4x 額度</th>
-              <td>社群貼文稱 custom agent 燒 4x，打算 Phase 0 直接清掉 <code>jks</code> 多角色</td>
-              <td>Fable-5.2 查 binary 無據；本機 <code>agy 1.5.20</code> 實測 A（Trial 1 同落 ~1% 下限；Trial 2 5h 比值 1.37x–1.42x，<code>N=1</code>）<strong>未重現 4x</strong></td>
-              <td>保留 <code>jks</code> 全部管線；不宣稱固定省額百分比</td>
-            </tr>
-            <tr>
-              <th scope="row">2. 四層皆無法繞過</th>
-              <td>把 <code>--sandbox</code>、<code>PreToolUse</code>、5s <code>Stop</code> hook 統稱硬防線</td>
-              <td><code>--sandbox</code> 不管寫檔工具；<code>Stop</code> hook 跑在模型 session 且熔斷後放行，Flutter 冷啟動也超 5 秒；公司 CI 不歸個人管</td>
-              <td>誠實分層：L1 提早攔截、L2 外部 <code>checks.sh</code> 才是硬防線、L4 是人；暫緩 <code>Stop</code> hook</td>
-            </tr>
-            <tr>
-              <th scope="row">3. 探針過＝整票沒問題</th>
-              <td>改完 <code>matcher:"*"</code> 預設拒絕並跑過活體探針就以為穩了</td>
-              <td>依 Fable-5.2 建議重跑真實模型 <code>jks start</code> E2E，當場抓到 <code>agy --json-schema</code> 會動態呼叫 <code>finish</code> 工具而被白名單擋死</td>
-              <td>白名單補 <code>finish</code>／<code>command_status</code>／<code>read_terminal</code>，重跑整票 <code>APPROVED</code></td>
-            </tr>
-            <tr>
-              <th scope="row">4. <code>plugins.json</code> 支援 <code>~/</code> 與 CLI disable</th>
-              <td>照文件寫 <code>"path": "~/.../plugins"</code> 並以為可用 <code>agy plugin disable</code> 開關</td>
-              <td>本機 <code>agy 1.5.20</code> 實測 <code>~/</code> 會靜默不載入；<code>agy plugin disable</code> 只管 <code>~/.gemini/config/plugins/</code> 不管 <code>plugins.json</code></td>
-              <td>全面改用絕對路徑，開關改用 <code>plugins.json</code> 的 <code>"exclude"</code> 陣列（已活體實測）</td>
-            </tr>
-            <tr>
-              <th scope="row">5. 跨專案 FTS5＋自動 PR＋用 Decisions API 裁決</th>
-              <td>想建個人 <code>precedents/</code> 提煉公司 transcript、自動合併 PR、用 Decisions API 取代第 4 步裁決</td>
-              <td>公司碼進個人庫有合規風險；自動合併反轉安全邊界；第 4 步是 0 ms 確定性 <code>jq</code> 檢查，換機率 API 是反減法</td>
-              <td>公私單向隔離；人工確認邊界；Decisions API 改列 <a href="https://github.com/jackg825/jks/issues/1">GitHub Issue #1</a> 作為未來選用前置快篩</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 3 -->
-    <section class="chapter" id="decisions">
-      <h2>三、6 項定案結論：依據、取捨與「什麼時候該改掉它」</h2>
-      <div tabindex="0" role="region" aria-labelledby="cap-dec" class="table-wrapper">
-        <table class="t-4" style="--label-2:'核心依據'; --label-3:'刻意接受的代價'; --label-4:'什麼證據出現就該重評／推翻';">
-          <caption id="cap-dec">核心決策與可證偽觸發條件（Revisit Triggers）</caption>
-          <thead>
-            <tr>
-              <th scope="col">決策</th>
-              <th scope="col">核心依據</th>
-              <th scope="col">刻意接受的代價</th>
-              <th scope="col">什麼證據出現就該重評／推翻</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">保留 <code>jks</code>＋增量 1–3</th>
-              <td>現有 ~4,600 行實作已含 fail-first、secret 掃描、contract snapshot、多 harness 轉接層</td>
-              <td>維護面積比單檔腳本大；需等實戰數據才能做減法</td>
-              <td>連續 10 票以上某段管線（如 reviewer）零有效攔截且顯著拖慢交付</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>jks-guard</code> 預設拒絕＋穩定副本</th>
-              <td>outside layout 不能在 worktree 留 <code>plugin.json</code>；自包含複製至 <code>~/.local/share/jks/plugins</code> 脫鉤 dev 分支</td>
-              <td><code>jks-guard</code> 與 <code>project-template</code> 各自維護一份指令表（由 parity 測試鎖死同步）</td>
-              <td>新版本 <code>agy</code> 新增必要內建工具名導致頻繁 <code>may not call tool</code></td>
-            </tr>
-            <tr>
-              <th scope="row"><code>silencers.sh</code> 掃新增行（AMR + UTF-8 + Dart）</th>
-              <td>比對改名新增行，不打 legacy 舊債、不自打本身，可複用於 git <code>pre-commit</code></td>
-              <td>只抓行內註解／跳測，不抓設定檔放寬（<code>analysis_options.yaml</code>、<code>tsconfig.json</code> 等）</td>
-              <td>實戰反覆出現 agent 改 lint 設定檔繞過檢查 → 改做設定檔變更提醒或 Issue #1</td>
-            </tr>
-            <tr>
-              <th scope="row">常駐聖經鎖在 5 條＋白話 1 句</th>
-              <td>常駐 token 固定 <code>O(1)</code>；技術規則下沉給機器，專案脈絡留各 repo 的 <code>project.md</code>／<code>docs/specs/</code></td>
-              <td><code>exclude</code> 是整機開關，無法單票 A/B；公理 4 可能讓無人值守 worker 更常 <code>BLOCKED:</code></td>
-              <td>實戰發現無人值守 worker 因公理 4 過度保守頻頻中斷，或關掉公理後品質無差異</td>
-            </tr>
-            <tr>
-              <th scope="row">互動僅破壞性 <code>force_ask</code> vs 背景 <code>deny</code></th>
-              <td>背景管線絕不能自推遠端；互動時放行常規 push／PR、只對破壞性（<code>--force</code>／<code>reset --hard</code>／<code>deploy</code>／<code>--no-verify</code>）彈 <code>force_ask</code></td>
-              <td>須靠 <code>JKS_ROLE</code> 環境變數區分兩者（背景管線由 <code>agy.sh</code>/<code>claude.sh</code>/<code>codex.sh</code> 自動注入）</td>
-              <td>任何背景管線未設 <code>JKS_ROLE</code> 就跑起來 → 立刻改回全面 <code>deny</code></td>
-            </tr>
-            <tr>
-              <th scope="row">公司機兩階段部署</th>
-              <td>Day 1 先用本機 <code>$JKS_HOME</code> 零摩擦驗證；Day N 有備份／共享需求再將 <code>projects/</code> 建公司私有庫</td>
-              <td>Day 1 換電腦需手動搬 <code>~/.local/share/jks/projects/</code></td>
-              <td>公司規則累積超過 3 個服務或需多人共享時即切入 Day N</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 4 -->
-    <section class="chapter" id="evidence">
-      <h2>四、原始實測證據帳本（可重現核對）</h2>
-      <ul class="clean">
-        <li><strong>實測 A（<code>agy 1.5.20</code> 額度對照，單次 <code>N=1</code>）</strong>：
-          <ul class="clean">
-            <li>Trial 1（<code>gemini-4-neon-medium</code>，單輪 11k–16k tokens）：預設與 <code>--agent worker</code> 同扣 weekly <code>1.001668%</code>、5h <code>1.00666%</code>（1.00x，落於 ~1% 下限）。</li>
-            <li>Trial 2（<code>gemini-4-neon-high</code>，2 輪 ~110 KB 語料）：預設總等值 <code>$0.36584</code>／5h 扣 <code>1.262236%</code>（<code>3.4503%/$1</code>）；<code>--agent worker</code> 總等值 <code>$0.35311</code>／5h 扣 <code>1.726687%</code>（<code>4.8900%/$1</code>），5h 比值 <code>1.368x</code>（單位成本 <code>1.417x</code>；Turn 1 <code>1.21x</code>、Turn 2 <code>1.75x</code>；weekly bucket 有負值入帳雜訊）。<strong>判讀：未重現 4x，但不外推為固定節省幅度。</strong></li>
-          </ul>
-        </li>
-        <li><strong>最終版真實模型 E2E（<code>matcher:"*"</code>＋<code>finish</code> 補齊後）</strong>：於零 <code>.jks/</code> 暫存 repo 跑 <code>jks start T-1</code>（<code>gemini-4-neon-medium</code>）→ Round 1 gate 抓 <code>uncommitted __pycache__/</code> → Round 2 嚴守 <code>scope.paths</code> 自癒 → Reviewer 首輪吐合法 <code>review.json</code>（<code>exercised 1, test 1, none 0</code>）→ <code>APPROVED jks/T-1 @ 345d467</code>，累計 <code>tokens_in: 705707</code>、<code>tokens_out: 11915</code>，三份 <code>.err</code> 全為 0 bytes，主 repo <code>porcelain=""</code>。</li>
-        <li><strong>自動化測試套件</strong>：<code>bash .agents/plugins/jks/bin/run.sh tests</code>（含 Node）→ 移除棄用 <code>kb</code> 後 <strong><code>168 tests OK (0 skipped)</code></strong>（移除前為 170）；<code>syntax</code>、<code>json</code>、<code>silencers.sh --staged</code>、<code>herdr-app check</code>、<code>agy plugin validate</code>、HTML/SVG 嚴格 XML 驗證皆通過。</li>
+  <div class="container doc-layout has-sidebar">
+    <aside class="toc-sidebar" aria-label="章節目錄">
+      <p class="toc-title">本頁目錄</p>
+      <ul>
+        <li><a href="#map">一、決策證據總圖</a></li>
+        <li><a href="#chart">二、實測 A 額度對照圖表</a></li>
+        <li><a href="#killed">三、被證偽的 5 個假設</a></li>
+        <li><a href="#decisions">四、6 項結論與推翻條件</a></li>
+        <li><a href="#evidence">五、原始實測證據帳本</a></li>
+        <li><a href="#blindspots">六、已知盲點與風險象限</a></li>
       </ul>
-    </section>
+    </aside>
 
-    <!-- 5 -->
-    <section class="chapter" id="blindspots">
-      <h2>五、已知盲點與開放風險（審查者請從這裡挑刺）</h2>
-      <div class="card-grid">
-        <div class="card danger-bar">
-          <h3>1. 設定檔層級的規則放寬未被自動攔截</h3>
-          <p><code>silencers.sh</code> 不掃 <code>analysis_options.yaml</code>、<code>pyproject.toml</code>、<code>.eslintrc.*</code>、<code>tsconfig.json</code>。目前靠 L3 Reviewer 與 L4 人類審查把關；未來若成漏洞，可仿 <code>test-changes.json</code> 把設定檔異動單獨列給 Reviewer。</p>
+    <main class="doc-content">
+      <!-- 1 -->
+      <section class="chapter" id="map">
+        <h2>一、30 秒看懂：每個設計結論怎麼推出來的？</h2>
+        <figure class="diagram">
+          <div class="diagram-stage">
+            <svg role="img" viewBox="0 0 980 375" xmlns="http://www.w3.org/2000/svg">
+              <title>六項核心設計結論與對應實測或審查證據之因果對應總圖</title>
+              <defs>
+                <marker id="r-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
+                </marker>
+              </defs>
+
+              <text x="20" y="22" font-size="12" font-weight="700" fill="var(--muted)">實測事實與審查反例（可檢驗）</text>
+              <text x="520" y="22" font-size="12" font-weight="700" fill="var(--accent)">定案架構結論（隨證據調整）</text>
+
+              <!-- Row 1 -->
+              <rect x="20" y="34" width="424" height="46" rx="8" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="34" y="53" font-size="11.5" font-weight="700" fill="var(--danger)">證據 1：實測 A 未重現 4x；現有 jks 有 4,600 行＋測試</text>
+              <text x="34" y="70" font-size="10.5" fill="var(--ink)">拆掉 fail-first / secrets / contract 沒有實測依據</text>
+              <rect x="520" y="34" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="53" font-size="11.5" font-weight="700" fill="var(--accent)">結論 1：保留既有 jks，只做低耦合增量</text>
+              <text x="534" y="70" font-size="10.5" fill="var(--muted)">先跑 5–10 票收數據，不憑傳聞重寫</text>
+              <line x1="444" y1="57" x2="516" y2="57" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <!-- Row 2 -->
+              <rect x="20" y="88" width="424" height="46" rx="8" fill="var(--blue-soft)" stroke="var(--blue)"/>
+              <text x="34" y="107" font-size="11.5" font-weight="700" fill="var(--blue)">證據 2：worktree 內 plugin 會被改；--json-schema 需 finish</text>
+              <text x="34" y="124" font-size="10.5" fill="var(--ink)">agy 1.5.20 不展開 ~/；無 --agent 會失去工具白名單</text>
+              <rect x="520" y="88" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="107" font-size="11.5" font-weight="700" fill="var(--accent)">結論 2：全域自包含 jks-guard (matcher:"*")＋外部注入</text>
+              <text x="534" y="124" font-size="10.5" fill="var(--muted)">複製至 ~/.local/share/jks/plugins；補 finish 與 fail-closed</text>
+              <line x1="444" y1="111" x2="516" y2="111" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <!-- Row 3 -->
+              <rect x="20" y="142" width="424" height="46" rx="8" fill="var(--blue-soft)" stroke="var(--blue)"/>
+              <text x="34" y="161" font-size="11.5" font-weight="700" fill="var(--blue)">證據 3：改名檔(R)、UTF-8 路徑、Dart skip 皆會漏網</text>
+              <text x="34" y="178" font-size="10.5" fill="var(--ink)">Stop hook 5s 在純問答與 Flutter 冷啟動不切實際</text>
+              <rect x="520" y="142" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="161" font-size="11.5" font-weight="700" fill="var(--accent)">結論 3：消音掃描放外部 checks.sh（AMR + UTF-8 + Dart）</text>
+              <text x="534" y="178" font-size="10.5" fill="var(--muted)">可 --staged 掛 pre-commit；暫不加全域 5s Stop hook</text>
+              <line x1="444" y1="165" x2="516" y2="165" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <!-- Row 4 -->
+              <rect x="20" y="196" width="424" height="46" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="34" y="215" font-size="11.5" font-weight="700" fill="var(--warn)">證據 4：常駐規則膨脹稀釋注意力；公司碼禁外流</text>
+              <text x="34" y="232" font-size="10.5" fill="var(--ink)">合規紅線：公司 transcript 與規則不可回推個人 repo</text>
+              <rect x="520" y="196" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="215" font-size="11.5" font-weight="700" fill="var(--accent)">結論 4：5 條 O(1) 公理＋record-decision 四層分流</text>
+              <text x="534" y="232" font-size="10.5" fill="var(--muted)">exclude 可關公理；公司機採 Day 1 本機 → Day N 私有庫</text>
+              <line x1="444" y1="219" x2="516" y2="219" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <!-- Row 5 -->
+              <rect x="20" y="250" width="424" height="46" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="34" y="269" font-size="11.5" font-weight="700" fill="var(--accent)">證據 5：三家 CLI 原生皆支援 session resume；缺中斷恢復</text>
+              <text x="34" y="286" font-size="10.5" fill="var(--ink)">不需重型編排 daemon 就能做到安全暫停與接續</text>
+              <rect x="520" y="250" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="269" font-size="11.5" font-weight="700" fill="var(--accent)">結論 5：SQLite 持久化 pid＋conv_id 實現 pause/resume</text>
+              <text x="534" y="286" font-size="10.5" fill="var(--muted)">經 Claude interrogate 審查補齊 4 項競態與壞 session 清理</text>
+              <line x1="444" y1="273" x2="516" y2="273" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <!-- Row 6 -->
+              <rect x="20" y="304" width="424" height="46" rx="8" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="34" y="323" font-size="11.5" font-weight="700" fill="var(--accent)">證據 6：互動常規 push 頻彈確認擾民；背景角色絕不能推</text>
+              <text x="34" y="340" font-size="10.5" fill="var(--ink)">用 JKS_ROLE 環境變數即可清楚切開兩種執行上下文</text>
+              <rect x="520" y="304" width="440" height="46" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+              <text x="534" y="323" font-size="11.5" font-weight="700" fill="var(--accent)">結論 6：背景硬 deny，互動只對破壞性／上線彈 force_ask</text>
+              <text x="534" y="340" font-size="10.5" fill="var(--muted)">常規 push/PR 零彈窗，force-push / reset --hard / deploy 維持攔截</text>
+              <line x1="444" y1="327" x2="516" y2="327" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
+
+              <text x="20" y="368" font-size="11" fill="var(--muted)">糾錯方法：只要能對左側任一「證據」提出更強反例，右側對應的「結論」就應該立即調整。</text>
+            </svg>
+          </div>
+          <figcaption>圖 1：每一項定案結論都直接綁定具體實測或跨模型審查證據，不依賴抽象口號。</figcaption>
+        </figure>
+      </section>
+
+      <!-- 2 -->
+      <section class="chapter" id="chart">
+        <h2>二、實測 A 數據圖表：為何我們否決「<code>--agent</code> 必燒 4x」傳聞？</h2>
+        <p>早期曾因為社群傳聞「自訂 agent 額度消耗為預設的 4 倍」而準備清空 <code>jks</code> 管線。實測本機 <code>agy 1.5.20</code> 後，所有量測指標均遠低於 <code>4.0x</code>（落於 <code>1.00x–1.75x</code> 區間），成功避免了一次無依據的大重寫。</p>
+
+        <figure class="diagram">
+          <div class="diagram-stage">
+            <svg role="img" viewBox="0 0 980 320" xmlns="http://www.w3.org/2000/svg">
+              <title>實測 A 額度消耗倍率長條圖：對比社群 4.00x 傳聞線與本機 agy 1.5.20 實測 1.00x 至 1.75x 數據</title>
+
+              <!-- Y-axis & gridlines (0x to 4.5x; y=250 is 0x, y=50 is 4.0x => 50px per 1.0x) -->
+              <line x1="80" y1="250" x2="930" y2="250" stroke="var(--line-strong)" stroke-width="1.5"/>
+              <line x1="80" y1="200" x2="930" y2="200" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4"/>
+              <line x1="80" y1="150" x2="930" y2="150" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4"/>
+              <line x1="80" y1="100" x2="930" y2="100" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 4"/>
+
+              <!-- 4.0x Rumor Reference Line -->
+              <line x1="80" y1="50" x2="930" y2="50" stroke="var(--danger)" stroke-width="2" stroke-dasharray="7 5"/>
+              <rect x="678" y="24" width="252" height="22" rx="4" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="804" y="39" text-anchor="middle" font-size="11" font-weight="700" fill="var(--danger)">社群傳聞宣稱：4.00x（實測未重現）</text>
+
+              <!-- Y-axis labels -->
+              <g font-size="11" fill="var(--muted)" text-anchor="end">
+                <text x="68" y="254">0.0x</text>
+                <text x="68" y="204">1.0x</text>
+                <text x="68" y="154">2.0x</text>
+                <text x="68" y="104">3.0x</text>
+                <text x="68" y="54" fill="var(--danger)" font-weight="700">4.0x</text>
+              </g>
+
+              <!-- Bars (height = val * 50, y = 250 - height) -->
+              <!-- Bar 1: Trial 1 Floor 1.00x -->
+              <rect x="128" y="200" width="110" height="50" rx="6" fill="var(--accent)"/>
+              <text x="183" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent)">1.00x</text>
+              <text x="183" y="272" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">Trial 1 單輪</text>
+              <text x="183" y="288" text-anchor="middle" font-size="10.5" fill="var(--muted)">11k–16k (~1% 下限)</text>
+
+              <!-- Bar 2: Trial 2 Turn 1 1.21x -->
+              <rect x="292" y="189.5" width="110" height="60.5" rx="6" fill="var(--blue)"/>
+              <text x="347" y="180" text-anchor="middle" font-size="13" font-weight="700" fill="var(--blue)">1.21x</text>
+              <text x="347" y="272" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">Trial 2 Turn 1</text>
+              <text x="347" y="288" text-anchor="middle" font-size="10.5" fill="var(--muted)">5h bucket 首輪</text>
+
+              <!-- Bar 3: Trial 2 5h Raw 1.37x -->
+              <rect x="456" y="181.5" width="110" height="68.5" rx="6" fill="var(--blue)"/>
+              <text x="511" y="172" text-anchor="middle" font-size="13" font-weight="700" fill="var(--blue)">1.37x</text>
+              <text x="511" y="272" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">Trial 2 總 5h</text>
+              <text x="511" y="288" text-anchor="middle" font-size="10.5" fill="var(--muted)">1.727% vs 1.262%</text>
+
+              <!-- Bar 4: Trial 2 Per-USD 1.42x -->
+              <rect x="620" y="179" width="110" height="71" rx="6" fill="var(--warn)"/>
+              <text x="675" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="var(--warn)">1.42x</text>
+              <text x="675" y="272" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">Trial 2 單位成本</text>
+              <text x="675" y="288" text-anchor="middle" font-size="10.5" fill="var(--muted)">4.89 vs 3.45 %/$1</text>
+
+              <!-- Bar 5: Trial 2 Turn 2 1.75x -->
+              <rect x="784" y="162.5" width="110" height="87.5" rx="6" fill="var(--warn)"/>
+              <text x="839" y="153" text-anchor="middle" font-size="13" font-weight="700" fill="var(--warn)">1.75x</text>
+              <text x="839" y="272" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--ink)">Trial 2 Turn 2</text>
+              <text x="839" y="288" text-anchor="middle" font-size="10.5" fill="var(--muted)">5h bucket 第二輪</text>
+
+              <text x="80" y="312" font-size="10.5" fill="var(--muted)">備註：N=1 且組間提示／工具集不同；數據足以證偽「必燒 4x」假設，但刻意不宣稱固定節省百分比。</text>
+            </svg>
+          </div>
+          <figcaption>圖 2：本機 <code>agy 1.5.20</code>（<code>--agent worker</code> 相對預設 agent）額度實測倍率，對比社群傳聞 4.00x 基準線。</figcaption>
+        </figure>
+      </section>
+
+      <!-- 3 -->
+      <section class="chapter" id="killed">
+        <h2>三、被證偽或推翻的 5 個早期假設（避免後人重踩）</h2>
+
+        <figure class="diagram">
+          <div class="diagram-stage">
+            <svg role="img" viewBox="0 0 980 315" xmlns="http://www.w3.org/2000/svg">
+              <title>五個經審查或本機實測淘汰的早期假設與修正方案對照圖</title>
+              <defs>
+                <marker id="ks-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,1 L10,5 L0,9 z" fill="var(--accent)"/>
+                </marker>
+              </defs>
+
+              <text x="20" y="22" font-size="11.5" font-weight="700" fill="var(--danger)">✗ 原本以為（已證偽）</text>
+              <text x="346" y="22" font-size="11.5" font-weight="700" fill="var(--warn)">實測或審查反例</text>
+              <text x="676" y="22" font-size="11.5" font-weight="700" fill="var(--accent)">✓ 修正後定案做法</text>
+
+              <!-- 1 -->
+              <rect x="20" y="34" width="296" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="32" y="60" font-size="11.5" fill="var(--danger)">1. --agent 必燒 4x → 應清空 jks</text>
+              <rect x="346" y="34" width="300" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="358" y="60" font-size="11" fill="var(--ink)">binary 無據；實測 A 僅 1.00x–1.42x</text>
+              <rect x="676" y="34" width="284" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="688" y="60" font-size="11" font-weight="600" fill="var(--accent)">保留 jks 管線，僅做 3 個增量</text>
+              <line x1="316" y1="56" x2="342" y2="56" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+              <line x1="646" y1="56" x2="672" y2="56" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+
+              <!-- 2 -->
+              <rect x="20" y="88" width="296" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="32" y="114" font-size="11.5" fill="var(--danger)">2. 四層（含 5s Stop）皆無法繞過</text>
+              <rect x="346" y="88" width="300" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="358" y="114" font-size="11" fill="var(--ink)">sandbox 不管寫檔；Flutter 冷啟超 5s</text>
+              <rect x="676" y="88" width="284" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="688" y="114" font-size="11" font-weight="600" fill="var(--accent)">誠實分層：L2 checks.sh 才是硬防線</text>
+              <line x1="316" y1="110" x2="342" y2="110" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+              <line x1="646" y1="110" x2="672" y2="110" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+
+              <!-- 3 -->
+              <rect x="20" y="142" width="296" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="32" y="168" font-size="11.5" fill="var(--danger)">3. 小探針過＝整票 E2E 安全</text>
+              <rect x="346" y="142" width="300" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="358" y="168" font-size="11" fill="var(--ink)">實跑 --json-schema 被擋 finish 工具</text>
+              <rect x="676" y="142" width="284" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="688" y="168" font-size="11" font-weight="600" fill="var(--accent)">白名單補 finish 並重跑整票 APPROVED</text>
+              <line x1="316" y1="164" x2="342" y2="164" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+              <line x1="646" y1="164" x2="672" y2="164" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+
+              <!-- 4 -->
+              <rect x="20" y="196" width="296" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="32" y="222" font-size="11.5" fill="var(--danger)">4. plugins.json 支援 ~/ 與 disable</text>
+              <rect x="346" y="196" width="300" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="358" y="222" font-size="11" fill="var(--ink)">agy 1.5.20 靜默略過 ~/ 與 CLI disable</text>
+              <rect x="676" y="196" width="284" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="688" y="222" font-size="11" font-weight="600" fill="var(--accent)">改用絕對路徑 ＋ exclude 陣列開關</text>
+              <line x1="316" y1="218" x2="342" y2="218" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+              <line x1="646" y1="218" x2="672" y2="218" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+
+              <!-- 5 -->
+              <rect x="20" y="250" width="296" height="44" rx="7" fill="var(--danger-soft)" stroke="var(--danger)"/>
+              <text x="32" y="276" font-size="11.5" fill="var(--danger)">5. 跨專案 FTS5＋自動 PR＋API 裁決</text>
+              <rect x="346" y="250" width="300" height="44" rx="7" fill="var(--warn-soft)" stroke="var(--warn)"/>
+              <text x="358" y="276" font-size="11" fill="var(--ink)">公司碼外洩風險；jq 已 0 ms 確定性</text>
+              <rect x="676" y="250" width="284" height="44" rx="7" fill="var(--accent-soft)" stroke="var(--accent)"/>
+              <text x="688" y="276" font-size="11" font-weight="600" fill="var(--accent)">公私單向隔離；Decisions API 列 Issue #1</text>
+              <line x1="316" y1="272" x2="342" y2="272" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+              <line x1="646" y1="272" x2="672" y2="272" stroke="var(--accent)" stroke-width="1.4" marker-end="url(#ks-a)"/>
+            </svg>
+          </div>
+          <figcaption>圖 3：五個曾寫進草稿但最終經審查或實測證偽淘汰的早期假設。</figcaption>
+        </figure>
+      </section>
+
+      <!-- 4 -->
+      <section class="chapter" id="decisions">
+        <h2>四、6 項定案結論：依據、取捨與「什麼時候該改掉它」</h2>
+        <div tabindex="0" role="region" aria-labelledby="cap-dec" class="table-wrapper">
+          <table class="t-4" style="--label-2:'核心依據'; --label-3:'刻意接受的代價'; --label-4:'什麼證據出現就該重評／推翻';">
+            <caption id="cap-dec">核心決策與可證偽觸發條件（Revisit Triggers）</caption>
+            <thead>
+              <tr>
+                <th scope="col">決策</th>
+                <th scope="col">核心依據</th>
+                <th scope="col">刻意接受的代價</th>
+                <th scope="col">什麼證據出現就該重評／推翻</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">保留 <code>jks</code>＋增量 1–3</th>
+                <td>現有 ~4,600 行實作已含 fail-first、secret 掃描、contract snapshot、多 harness 轉接層</td>
+                <td>維護面積比單檔腳本大；需等實戰數據才能做減法</td>
+                <td>連續 10 票以上某段管線（如 reviewer）零有效攔截且顯著拖慢交付</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>jks-guard</code> 預設拒絕＋穩定副本</th>
+                <td>outside layout 不能在 worktree 留 <code>plugin.json</code>；自包含複製至 <code>~/.local/share/jks/plugins</code> 脫鉤 dev 分支</td>
+                <td><code>jks-guard</code> 與 <code>project-template</code> 各自維護一份指令表（由 parity 測試鎖死同步）</td>
+                <td>新版本 <code>agy</code> 新增必要內建工具名導致頻繁 <code>may not call tool</code></td>
+              </tr>
+              <tr>
+                <th scope="row"><code>silencers.sh</code> 掃新增行（AMR + UTF-8 + Dart）</th>
+                <td>比對改名新增行，不打 legacy 舊債、不自打本身，可複用於 git <code>pre-commit</code></td>
+                <td>只抓行內註解／跳測，不抓設定檔放寬（<code>analysis_options.yaml</code>、<code>tsconfig.json</code> 等）</td>
+                <td>實戰反覆出現 agent 改 lint 設定檔繞過檢查 → 改做設定檔變更提醒或 Issue #1</td>
+              </tr>
+              <tr>
+                <th scope="row">常駐聖經鎖在 5 條＋白話 1 句</th>
+                <td>常駐 token 固定 <code>O(1)</code>；技術規則下沉給機器，專案脈絡留各 repo 的 <code>project.md</code>／<code>docs/specs/</code></td>
+                <td><code>exclude</code> 是整機開關，無法單票 A/B；公理 4 可能讓無人值守 worker 更常 <code>BLOCKED:</code></td>
+                <td>實戰發現無人值守 worker 因公理 4 過度保守頻頻中斷，或關掉公理後品質無差異</td>
+              </tr>
+              <tr>
+                <th scope="row">互動僅破壞性 <code>force_ask</code> vs 背景 <code>deny</code></th>
+                <td>背景管線絕不能自推遠端；互動時放行常規 push／PR、只對破壞性（<code>--force</code>／<code>reset --hard</code>／<code>deploy</code>／<code>--no-verify</code>）彈 <code>force_ask</code></td>
+                <td>須靠 <code>JKS_ROLE</code> 環境變數區分兩者（背景管線由 <code>agy.sh</code>/<code>claude.sh</code>/<code>codex.sh</code> 自動注入）</td>
+                <td>任何背景管線未設 <code>JKS_ROLE</code> 就跑起來 → 立刻改回全面 <code>deny</code></td>
+              </tr>
+              <tr>
+                <th scope="row">免 daemon 的 SQLite <code>pause/resume</code></th>
+                <td>直接持久化 <code>runs.pid</code> 與 <code>tasks.conv_id</code>，搭配 <code>ps</code> PID 驗證與 <code>SIGTERM</code> 子樹清理即可達成持久暫停恢復</td>
+                <td>無法在暫停瞬間保存尚未 flush 的單輪記憶體草稿（續接的是上一輪已落盤的 <code>conv_id</code> 與分支進度）</td>
+                <td>長期長輪任務頻繁在單輪中途被暫停導致重做成本過高 → 再評估是否引進外部狀態機</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="card warn-bar">
-          <h3>2. <code>agy</code> 目前沒有單票上限防爆機制</h3>
-          <p><code>JKS_MAX_COST_USD</code> 僅對回報美元花費的 Claude Code 有效；預設 harness <code>agy</code> 只記 <code>cost-unknown</code>。現在 <code>tokens_in</code>／<code>tokens_out</code> 已寫入 <code>state.db</code>，若實戰出現失控輪次應補上 <code>limits.max_tokens</code>。</p>
-        </div>
-        <div class="card warn-bar">
-          <h3>3. 尚未實戰驗證的體驗邊界</h3>
-          <p>① Herdr App 視窗內實點「開 worktree」與「啟動下一張」（目前僅過 <code>herdr-app check</code> 與 Node mock）；② <code>repo</code> layout 預設仍會傳 <code>--agent</code>（須設 <code>JKS_AGY_DEFAULT_AGENT=1</code> 才避開）；③ 公理 4 在無人值守模式是否過常觸發 <code>BLOCKED:</code>。</p>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <!-- 5 -->
+      <section class="chapter" id="evidence">
+        <h2>五、原始實測證據帳本（可重現核對）</h2>
+        <ul class="clean">
+          <li><strong>實測 A（<code>agy 1.5.20</code> 額度對照，單次 <code>N=1</code>）</strong>：
+            <ul class="clean">
+              <li>Trial 1（<code>gemini-4-neon-medium</code>，單輪 11k–16k tokens）：預設與 <code>--agent worker</code> 同扣 weekly <code>1.001668%</code>、5h <code>1.00666%</code>（1.00x，落於 ~1% 下限）。</li>
+              <li>Trial 2（<code>gemini-4-neon-high</code>，2 輪 ~110 KB 語料）：預設總等值 <code>$0.36584</code>／5h 扣 <code>1.262236%</code>（<code>3.4503%/$1</code>）；<code>--agent worker</code> 總等值 <code>$0.35311</code>／5h 扣 <code>1.726687%</code>（<code>4.8900%/$1</code>），5h 比值 <code>1.368x</code>（單位成本 <code>1.417x</code>；Turn 1 <code>1.21x</code>、Turn 2 <code>1.75x</code>；weekly bucket 有負值入帳雜訊）。<strong>判讀：未重現 4x，但不外推為固定節省幅度。</strong></li>
+            </ul>
+          </li>
+          <li><strong>最終版真實模型 E2E（<code>matcher:"*"</code>＋<code>finish</code> 補齊後）</strong>：於零 <code>.jks/</code> 暫存 repo 跑 <code>jks start T-1</code>（<code>gemini-4-neon-medium</code>）→ Round 1 gate 抓 <code>uncommitted __pycache__/</code> → Round 2 嚴守 <code>scope.paths</code> 自癒 → Reviewer 首輪吐合法 <code>review.json</code>（<code>exercised 1, test 1, none 0</code>）→ <code>APPROVED jks/T-1 @ 345d467</code>，累計 <code>tokens_in: 705707</code>、<code>tokens_out: 11915</code>，三份 <code>.err</code> 全為 0 bytes，主 repo <code>porcelain=""</code>。</li>
+          <li><strong>PR #6 跨模型審查與全套自動化測試</strong>：對 <code>feat/durable-pause-resume</code> 執行 <code>interrogate</code>（<code>claude -p</code>），抓出 4 項真競態與恢復缺陷並全數補齊回歸測試；<code>bash .agents/plugins/jks/bin/run.sh tests</code>（含 Node）→ <strong><code>178 tests OK (0 skipped)</code></strong>；<code>syntax</code>、<code>json</code>、<code>silencers.sh --staged</code>、<code>herdr-app check</code>、<code>agy plugin validate</code> 全過。</li>
+        </ul>
+      </section>
+
+      <!-- 6 -->
+      <section class="chapter" id="blindspots">
+        <h2>六、已知盲點與風險優先象限（審查者請從這裡挑刺）</h2>
+
+        <figure class="diagram">
+          <div class="diagram-stage">
+            <svg role="img" viewBox="0 0 980 300" xmlns="http://www.w3.org/2000/svg">
+              <title>三大開放盲點之發生機率與影響程度二維風險象限圖</title>
+
+              <!-- Quadrant Box -->
+              <rect x="90" y="24" width="850" height="224" rx="10" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5"/>
+              <!-- Quadrant tint: top-right high risk -->
+              <rect x="515" y="24" width="425" height="112" fill="var(--danger-soft)" opacity="0.45"/>
+              <rect x="90" y="24" width="425" height="112" fill="var(--warn-soft)" opacity="0.35"/>
+              <!-- Center axes -->
+              <line x1="515" y1="24" x2="515" y2="248" stroke="var(--line)" stroke-width="1.4" stroke-dasharray="5 4"/>
+              <line x1="90" y1="136" x2="940" y2="136" stroke="var(--line)" stroke-width="1.4" stroke-dasharray="5 4"/>
+
+              <!-- Axis labels -->
+              <text x="515" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)">實戰發生機率（低 → 高）</text>
+              <text x="44" y="136" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)" transform="rotate(-90 44 136)">失控影響（低 → 高）</text>
+              <text x="926" y="42" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--danger)">優先監控區</text>
+              <text x="104" y="236" font-size="10.5" fill="var(--muted)">低風險／觀察區</text>
+
+              <!-- Blindspot 1: Config weakening (High Impact, Med-High Likelihood) -->
+              <circle cx="670" cy="74" r="10" fill="var(--danger)"/>
+              <text x="670" y="78" text-anchor="middle" font-size="11" font-weight="700" fill="var(--surface)">1</text>
+              <rect x="690" y="50" width="234" height="52" rx="7" fill="var(--surface)" stroke="var(--danger)"/>
+              <text x="702" y="70" font-size="11.5" font-weight="700" fill="var(--danger)">1. Linter 設定檔放寬未被自動攔</text>
+              <text x="702" y="88" font-size="10" fill="var(--muted)">對策：L3/L4 把關；重複出現時加 diff 提醒</text>
+
+              <!-- Blindspot 2: No agy token cap (Med-High Impact, Med Likelihood) -->
+              <circle cx="576" cy="112" r="10" fill="var(--warn)"/>
+              <text x="576" y="116" text-anchor="middle" font-size="11" font-weight="700" fill="var(--surface)">2</text>
+              <rect x="274" y="82" width="286" height="52" rx="7" fill="var(--surface)" stroke="var(--warn)"/>
+              <text x="286" y="102" font-size="11.5" font-weight="700" fill="var(--warn)">2. agy 尚無單票 token 上限防爆</text>
+              <text x="286" y="120" font-size="10" fill="var(--muted)">對策：已記 tokens_in/out，必要時加 max_tokens</text>
+
+              <!-- Blindspot 3: Unexercised GUI + Axiom 4 BLOCKED rate (Lower impact, Med likelihood) -->
+              <circle cx="430" cy="186" r="10" fill="var(--blue)"/>
+              <text x="430" y="190" text-anchor="middle" font-size="11" font-weight="700" fill="var(--surface)">3</text>
+              <rect x="450" y="160" width="320" height="56" rx="7" fill="var(--surface)" stroke="var(--blue)"/>
+              <text x="462" y="180" font-size="11.5" font-weight="700" fill="var(--blue)">3. 視窗實點與公理 4 過度 BLOCKED 風險</text>
+              <text x="462" y="198" font-size="10" fill="var(--muted)">對策：5–10 票實操觀察 Herdr 點擊與升級頻率</text>
+            </svg>
+          </div>
+          <figcaption>圖 4：三大已知盲點依發生機率與影響程度排列，每個項目皆附明確觸發線與下一步緩解設計。</figcaption>
+        </figure>
+      </section>
+    </main>
+  </div>
 
   <footer class="site-footer">
     <div class="container">
       <p>
         其他文件：<a href="./index.html">文件首頁</a> ·
-        <a href="./first-principles-harness-design.zh-TW.html">架構總覽（中文）</a> ·
-        <a href="./GUIDE.zh-TW.html">操作指南（中文）</a> ·
-        <a href="./harness-design-journey.zh-TW.html">演進紀錄（中文）</a> ·
+        <a href="./first-principles-harness-design.zh-TW.html">架構總覽</a> ·
+        <a href="./GUIDE.zh-TW.html">操作指南</a> ·
+        <a href="./harness-design-journey.zh-TW.html">演進紀錄</a> ·
         <a href="./design-rationale-and-evidence.en.html" lang="en">English Version</a> ·
         <a href="https://github.com/jackg825/jks">GitHub</a>
       </p>
-      <p>2026-11-30｜與 <code>jks</code> 實作同步（168 tests OK, 0 skipped）。</p>
+      <p>2026-11-30｜與 <code>jks</code> 實作同步（178 tests OK, 0 skipped）。</p>
     </div>
   </footer>
+
+  <script src="./assets/docs.js" defer></script>
 </body>
 </html>
