@@ -98,6 +98,9 @@ else:
         with open(tf["path"], "w") as f:
             f.write(tf["content"])
         git("add", tf["path"])
+    for old, new in step.get("mv", []):
+        os.makedirs(os.path.dirname(new) or ".", exist_ok=True)
+        git("mv", old, new)
     git("commit", "-q", "-m", f"stub round {rnd}")
     for p, text in step.get("write", {}).items():
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
@@ -122,8 +125,8 @@ else:
     out = None
     cost = step.get("cost", 0.5)
 
-result = {"is_error": False, "session_id": step.get("session_id", "stub-session"), "total_cost_usd": cost,
-          "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}
+result = {"is_error": bool(step.get("is_error", False)), "session_id": step.get("session_id", "stub-session"),
+          "total_cost_usd": cost, "usage": {"input_tokens": 100, "output_tokens": 50}, "structured_output": out}
 if "denials" in step:
     result["permission_denials"] = step["denials"]
 print(json.dumps(result))

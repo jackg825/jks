@@ -541,6 +541,68 @@ class TwoRepositories(FeatureBase):
         r.ok("feature", "close", "F-1")
         self.assertEqual(r.show()["status"], "done")
 
+    def test_concurrent_snapshot_and_contract_copy_stay_consistent(self):
+        import threading
+
+        r = self.repos()
+        api = r.ticket("api")
+        r.ok("feature", "new", "lock test")
+        r.ok("feature", "add", "F-1", api)
+        v1 = r.contract("v1", {"api.json": '{"v": 1}\n'})
+        v2 = r.contract("v2", {"api.json": '{"v": 2}\n'})
+        r.ok("feature", "snapshot", "F-1", v1)
+        errors, reads = [], [0]
+        stop = threading.Event()
+
+        def writer():
+            try:
+                for i in range(15):
+                    rc, out = r.run("feature", "snapshot", "F-1", v2 if i % 2 else v1)
+                    if rc != 0:
+                        errors.append(f"snapshot failed: {out}")
+            finally:
+                stop.set()
+
+        def reader():
+            dst = os.path.join(r.tmp, "copied-contract")
+            while not stop.is_set():
+                rc, out = r.run("state", "feature", "contract", api, "--copy", dst)
+                if rc != 0:
+                    errors.append(f"copy failed: {out}")
+                    break
+                want = json.loads(out)["hash"]
+                got = r.ok("state", "feature", "hash", dst).strip()
+                if got != want:
+                    errors.append(f"hash mismatch: {got} != {want}")
+                    break
+                reads[0] += 1
+
+        t1, t2 = threading.Thread(target=writer), threading.Thread(target=reader)
+        t1.start(); t2.start()
+        t1.join(timeout=30); t2.join(timeout=30)
+
+        self.assertEqual(errors, [])
+        self.assertGreater(reads[0], 0)
+
+        # Two concurrent identical snapshots must serialize via feature_lock so only one records a new contract event.
+        v3 = r.contract("v3", {"api.json": '{"v": 3}\n'})
+        outs = []
+        bar = threading.Barrier(2)
+
+        def same_writer():
+            bar.wait()
+            rc, out = r.run("feature", "snapshot", "F-1", v3)
+            outs.append((rc, out))
+
+        w1, w2 = threading.Thread(target=same_writer), threading.Thread(target=same_writer)
+        w1.start(); w2.start()
+        w1.join(timeout=30); w2.join(timeout=30)
+
+        self.assertEqual([rc for rc, _ in outs], [0, 0], outs)
+        self.assertEqual(sum("(unchanged)" in out for _, out in outs), 1, outs)
+        h3 = r.show()["hash"][:12]
+        self.assertEqual(sum(d == f"F-1 snapshot {h3}" for d in r.events(api, "contract")), 1)
+
 
 class Docs(unittest.TestCase):
     def test_guide_describes_features_and_the_design_names_the_implemented_phase(self):

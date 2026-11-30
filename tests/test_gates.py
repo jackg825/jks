@@ -1138,6 +1138,293 @@ class UnknownMode(Base):
         self.assertEqual(p.calls(), [])
 
 
+class ReviewHardening(Base):
+    def test_utf8_paths_pass_scope_and_are_scanned_for_secrets(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": ["src/設定.py"]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+
+        key = "AKIA" + "ABCDEFGHIJKLMNOP"
+        p2 = self.project()
+        p2.task(limits={"max_rounds": 1})
+        p2.plan(worker={"default": {"test_file": {"path": "src/設定.py", "content": f"k = '{key}'\n"}}})
+
+        rc2, out2 = p2.start()
+
+        self.assertEqual(rc2, 4, out2)
+        self.assertIn("secrets", p2.read("checks/failed.txt").split())
+        self.assertNotIn("scope", p2.read("checks/failed.txt").split())
+        self.assertIn("Possible secret in src/設定.py", p2.read("checks.feedback.md"))
+
+    def test_scope_blocks_git_mv_from_outside_and_enforces_path_boundaries(self):
+        p = self.project()
+        with open(os.path.join(p.repo, "outside.txt"), "w") as f:
+            f.write("original\n")
+        sh(["git", "add", "outside.txt"], p.repo, p.env)
+        sh(["git", "commit", "-q", "-m", "add outside"], p.repo, p.env)
+        p.task(scope={"paths": ["src/"]}, limits={"max_rounds": 1})
+        p.plan(worker={"default": {"commit": [], "mv": [("outside.txt", "src/moved.txt")]}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertIn("scope", p.read("checks/failed.txt").split())
+        self.assertIn("Out of scope: outside.txt", p.read("checks.feedback.md"))
+
+        p2 = self.project()
+        p2.task(scope={"paths": ["lib", "README.md"]}, limits={"max_rounds": 1})
+        p2.plan(worker={"default": {"commit": ["lib_x.sh", "README.md.bak"]}})
+
+        rc2, out2 = p2.start()
+
+        self.assertEqual(rc2, 4, out2)
+        fb = p2.read("checks.feedback.md")
+        self.assertIn("Out of scope: lib_x.sh", fb)
+        self.assertIn("Out of scope: README.md.bak", fb)
+
+        p3 = self.project()
+        p3.task(scope={"paths": ["lib", "README.md"]}, limits={"max_rounds": 1})
+        p3.plan(worker={"default": {"commit": ["lib/a.sh", "README.md"]}})
+
+        rc3, out3 = p3.start()
+
+        self.assertEqual(rc3, 0, out3)
+
+    def test_fail_first_temp_worktree_is_cleaned_up_on_sigterm(self):
+        p = self.project(tests={"paths": ["tests/"], "run": "sleep 30"})
+        p.task(limits={"max_rounds": 1})
+        wt = os.path.join(p.home, "worktrees", "proj", "T-1")
+        sh(["git", "worktree", "add", "-q", "-b", "jks/T-1", wt, "main"], p.repo, p.env)
+        tdir = os.path.join(wt, ".jks", "tasks", "T-1")
+        os.makedirs(tdir, exist_ok=True)
+        shutil.copy(os.path.join(p.repo, ".jks", "tasks", "T-1", "task.json"), os.path.join(tdir, "task.json"))
+        with open(os.path.join(tdir, "impl-notes.md"), "w") as f:
+            f.write("# notes\n")
+        os.makedirs(os.path.join(wt, "tests"), exist_ok=True)
+        with open(os.path.join(wt, "tests", "t.py"), "w") as f:
+            f.write("assert True\n")
+        sh(["git", "add", "tests/t.py"], wt, p.env)
+        sh(["git", "commit", "-q", "-m", "add test"], wt, p.env)
+        env = dict(p.env, JKS_PLUGIN_ROOT=PLUGIN)
+
+        proc = subprocess.Popen(["bash", os.path.join(PLUGIN, "lib", "checks.sh"), "T-1"], cwd=wt, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        temp_wt = None
+        try:
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                wts = sh(["git", "worktree", "list", "--porcelain"], wt, env)
+                found = [ln.split(" ", 1)[1] for ln in wts.splitlines()
+                         if ln.startswith("worktree ") and ln.endswith("/base")]
+                if found:
+                    temp_wt = found[0]
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(temp_wt)
+            proc.terminate()
+            proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        remaining = sh(["git", "worktree", "list", "--porcelain"], wt, env)
+        self.assertNotIn(temp_wt, remaining)
+        self.assertFalse(os.path.exists(os.path.dirname(temp_wt)))
+
+    def test_non_object_task_json_fails_queue_cleanly_without_traceback(self):
+        p = self.project()
+        p.jks("new", "bad json")
+        tpath = os.path.join(p.repo, ".jks", "tasks", "T-1", "task.json")
+        with open(tpath, "w") as f:
+            f.write("[]\n")
+
+        r = subprocess.run(JKS + ["queue", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("must be a JSON object", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_agy_schema_retry_deduplicates_conversation_and_sums_usage(self):
+        p = self.project()
+        fake_bin = os.path.join(p.tmp, "fake-agy-bin")
+        os.makedirs(fake_bin)
+        calls_file = os.path.join(p.tmp, "agy-calls.jsonl")
+        fake_agy = os.path.join(fake_bin, "agy")
+        with open(fake_agy, "w") as f:
+            f.write(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "argv = sys.argv[1:]\n"
+                "convs = [argv[i+1] for i in range(len(argv)-1) if argv[i] == '--conversation']\n"
+                "cf = os.environ['CALLS_FILE']\n"
+                "n = sum(1 for _ in open(cf)) if os.path.exists(cf) else 0\n"
+                "with open(cf, 'a') as out:\n"
+                "    out.write(json.dumps({'argv': argv, 'convs': convs}) + '\\n')\n"
+                "if n == 0:\n"
+                "    print(json.dumps({'status': 'SUCCESS', 'structured_output': None, 'response': 'prose',\n"
+                "                      'conversation_id': 'c-1', 'cost_usd': 0.4,\n"
+                "                      'usage': {'input_tokens': 100, 'cache_read_tokens': 20, 'output_tokens': 30}}))\n"
+                "else:\n"
+                "    print(json.dumps({'status': 'SUCCESS', 'structured_output': {'ok': True},\n"
+                "                      'conversation_id': 'c-1', 'cost_usd': 0.1,\n"
+                "                      'usage': {'input_tokens': 50, 'cache_read_tokens': 10, 'output_tokens': 15}}))\n"
+            )
+        os.chmod(fake_agy, 0o755)
+        schema = os.path.join(p.tmp, "s.json")
+        with open(schema, "w") as f:
+            f.write('{"type":"object"}\n')
+        raw = os.path.join(p.tmp, "out.json")
+        env = dict(p.env, PATH=f"{fake_bin}:{p.env['PATH']}", JKS_PLUGIN_ROOT=PLUGIN, CALLS_FILE=calls_file)
+        script = f'. "{PLUGIN}/lib/common.sh"; agy_run reviewer m "hello" "{raw}" "{schema}" "c-0"'
+
+        r = subprocess.run(["bash", "-c", script], cwd=p.repo, env=env, capture_output=True, text=True)
+
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(calls_file) as f:
+            calls = [json.loads(ln) for ln in f]
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["convs"], ["c-0"])
+        self.assertEqual(calls[1]["convs"], ["c-1"])
+        with open(raw) as f:
+            out = json.load(f)
+        self.assertEqual(out["structured_output"], {"ok": True})
+        self.assertAlmostEqual(out["cost_usd"], 0.5)
+        self.assertEqual(out["tokens_in"], 180)
+        self.assertEqual(out["tokens_out"], 45)
+
+    def test_tui_sanitizes_terminal_escapes_across_helpers_and_confirm_bar(self):
+        from overview import App, emit
+        from overview_data import Store, clean, parse_options, trunc, wrap
+
+        evil = "ok \x1b]52;c;SGVsbG8=\x07[1] safe \x1b[2K\x9b31m\x08opt1 [2] opt2\r\nline2"
+        for text in (clean(evil), trunc(evil, 200), " ".join(wrap(evil, 40)), emit([(evil,)], 80)):
+            self.assertNotIn("\x1b", text)
+            self.assertNotIn("\x07", text)
+            self.assertNotIn("\x9b", text)
+            self.assertNotIn("\x08", text)
+            self.assertNotIn("\r", text)
+            self.assertNotIn("SGVsbG8=", text)
+
+        opts = parse_options(evil)
+        self.assertEqual(opts[0][0], "1")
+        self.assertNotIn("\x1b", opts[0][1])
+
+        app = App(Store(os.path.join(self.project().tmp, "missing.db")))
+        app.confirm(["answer", 1, "--text", evil], None, "回答 proj/T-1")
+        rendered = "\n".join(app.bottom_lines(100, 3))
+        self.assertNotIn("SGVsbG8=", rendered)
+        self.assertNotIn("\x1b]52", rendered)
+        self.assertNotIn("\x1b[2K", rendered)
+
+    def test_overview_review_excludes_paused_and_interrupted_from_failed_and_handles_dst(self):
+        from overview_data import Store
+
+        p = self.project()
+        p.jks("task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        p.jks("task", "add", "--project", "proj", "--task", "T-2", "--repo-dir", p.repo)
+        db = sqlite3.connect(os.path.join(p.home, "state.db"))
+        now = int(time.time())
+        rows = [
+            ("proj", "T-1", "worker", "pipeline", 1, "paused", now - 600, now, now - 500, "paused", 0.40),
+            ("proj", "T-1", "worker", "pipeline", 1, "interrupted", now - 400, now, now - 300, "lease expired", 0.20),
+            ("proj", "T-1", "worker", "pipeline", 1, "done", now - 200, now, now - 100, "approved", 0.50),
+            ("proj", "T-2", "worker", "pipeline", 1, "done", now - 150, now, now - 50, "needs_human", 0.30),
+        ]
+        db.executemany(
+            "INSERT INTO runs(project, task, role, kind, round, state, started_at, lease_until, ended_at, result, cost_usd)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        db.commit()
+        db.close()
+
+        st = Store(os.path.join(p.home, "state.db"))
+        st.reload()
+        rv = st.review(now - 3600, now)
+        _, projs = st.projects(("1", []), 10, 0, now)
+        st.close()
+
+        self.assertEqual(rv["tot"]["done"], 1)
+        self.assertEqual(rv["tot"]["failed"], 1)
+        self.assertAlmostEqual(rv["tot"]["cost"], 1.40)
+        self.assertEqual((projs[0]["first"], projs[0]["ended"]), (1, 2))
+
+        # DST spring-forward check in America/New_York: 2026-03-08 02:00 jumps to 03:00 (23h day).
+        # 2026-03-07 23:30 EST (1772944200) is only 23h before 2026-03-08 23:30 EDT (1773027000)
+        # but must fall in yesterday's bucket daily[-2], not today's daily[-1].
+        dst_db = os.path.join(p.tmp, "dst.db")
+        code = (
+            f"import json, sqlite3, sys; sys.path.insert(0, {os.path.join(PLUGIN, 'lib')!r}); "
+            "from overview_data import Store; "
+            f"db = sqlite3.connect({dst_db!r}); "
+            "db.execute('CREATE TABLE runs(project TEXT, task TEXT, role TEXT, kind TEXT, round INT, state TEXT, "
+            "started_at INT, lease_until INT, ended_at INT, result TEXT, cost_usd REAL)'); "
+            "db.execute(\"INSERT INTO runs VALUES ('p','T-1','w','p',1,'done',1772944000,1772944200,1772944200,'approved',0.1)\"); "
+            "db.commit(); db.close(); "
+            f"s = Store({dst_db!r}); s.reload(); rv = s.review(1772000000, 1773027000); s.close(); "
+            "print(json.dumps(rv['daily']))"
+        )
+        env = dict(os.environ, TZ="America/New_York")
+        daily = json.loads(subprocess.check_output([sys.executable, "-c", code], env=env, text=True))
+        self.assertEqual(daily[-2:], [1, 0])
+
+    def test_install_sh_validates_herdr_app_work_body_and_resolves_relative_home(self):
+        p = self.project()
+        inst = os.path.join(ROOT, "herdr-app", "install.sh")
+        app = os.path.join(p.tmp, "herdr-app-home")
+        os.makedirs(os.path.join(app, "layouts"))
+        fake_bin = os.path.join(p.tmp, "bin")
+        os.makedirs(fake_bin)
+        fake_ha = os.path.join(fake_bin, "herdr-app")
+        with open(fake_ha, "w") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                "case $1 in\n"
+                "  --version) [ \"${FAIL_VER:-}\" = 1 ] && exit 1; echo 'herdr-app 1.2.3' ;;\n"
+                "  check) [ \"${FAIL_CHK:-}\" = 1 ] && exit 1; exit 0 ;;\n"
+                "esac\n"
+            )
+        os.chmod(fake_ha, 0o755)
+        env = dict(p.env, PATH=f"{fake_bin}:{p.env['PATH']}", HERDR_APP_HOME=app)
+
+        # Missing work-body fails and does not print installed or create jks.json.
+        with open(os.path.join(app, "layouts", "main.json"), "w") as f:
+            json.dump({"id": "root", "children": []}, f)
+        r1 = subprocess.run(["bash", inst, "--repo", p.repo, "--home", "./rel-home"],
+                            cwd=p.tmp, env=env, capture_output=True, text=True)
+        self.assertNotEqual(r1.returncode, 0)
+        self.assertNotIn("installed", r1.stdout)
+        self.assertFalse(os.path.exists(os.path.join(app, "layouts", "jks.json")))
+
+        # Valid main.json with failing herdr-app --version or check fails without writing jks.json.
+        with open(os.path.join(app, "layouts", "main.json"), "w") as f:
+            json.dump({"id": "root", "children": [{"id": "work-body", "children": []}]}, f)
+        r2 = subprocess.run(["bash", inst, "--repo", p.repo, "--home", "./rel-home"],
+                            cwd=p.tmp, env=dict(env, FAIL_VER="1"), capture_output=True, text=True)
+        self.assertNotEqual(r2.returncode, 0)
+        self.assertNotIn("installed", r2.stdout)
+        r3 = subprocess.run(["bash", inst, "--repo", p.repo, "--home", "./rel-home"],
+                            cwd=p.tmp, env=dict(env, FAIL_CHK="1"), capture_output=True, text=True)
+        self.assertNotEqual(r3.returncode, 0)
+        self.assertNotIn("installed", r3.stdout)
+        self.assertFalse(os.path.exists(os.path.join(app, "layouts", "jks.json")))
+
+        # Valid install resolves relative --home to an absolute path.
+        r4 = subprocess.run(["bash", inst, "--repo", p.repo, "--home", "./rel-home"],
+                            cwd=p.tmp, env=env, capture_output=True, text=True)
+        self.assertEqual(r4.returncode, 0, r4.stderr)
+        self.assertIn("installed", r4.stdout)
+        with open(os.path.join(app, "layouts", "jks.json")) as f:
+            layout = json.load(f)
+        centre = layout["children"][0]["children"][0]
+        self.assertEqual(os.path.realpath(centre["content"]["props"]["env"]["JKS_HOME"]),
+                         os.path.realpath(os.path.join(p.tmp, "rel-home")))
+        self.assertTrue(os.path.isabs(centre["content"]["props"]["env"]["JKS_HOME"]))
+
+
 class GuideTicketFile(unittest.TestCase):
     def test_guide_says_task_json_comes_from_the_main_checkout(self):
         with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md")) as f:
