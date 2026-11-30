@@ -8,7 +8,6 @@
       "Bash(git blame:*)",
       "Bash(python3 -m unittest:*)",
       "Bash(python3 tests/test_gates.py:*)",
-      "Bash(python3 tests/test_kb.py:*)",
       "Bash(/bin/bash -n:*)",
       "Bash(bash -n:*)",
       "Bash(bash tests/try-jks.sh:*)",

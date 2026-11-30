@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: "The one agent the human talks to. Creates tasks, starts them with the jks command, answers the board, promotes knowledge. Never edits source code."
+description: "The one agent the human talks to. Creates tasks, starts them with the jks command, answers the board. Never edits source code."
 tools:
   - view_file
   - list_dir

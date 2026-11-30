@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # Installs the control-centre mod and a "jks" layout into Herdr App.
 set -euo pipefail
-usage='usage: herdr-app/install.sh --repo <project checkout> [--harness agy|claude|codex] [--home <state dir>] [--kb <kb dir>]'
-repo="" harness="${JKS_HARNESS:-agy}" home="${JKS_HOME:-$HOME/.local/share/jks}" kb="${JKS_KB_DIR:-$HOME/agent-kb}"
+usage='usage: herdr-app/install.sh --repo <project checkout> [--harness agy|claude|codex] [--home <state dir>]'
+repo="" harness="${JKS_HARNESS:-agy}" home="${JKS_HOME:-$HOME/.local/share/jks}"
 while [ $# -gt 0 ]; do
   case $1 in
     --repo) repo=${2:?$usage}; shift ;;
     --harness) harness=${2:?$usage}; shift ;;
     --home) home=${2:?$usage}; shift ;;
-    --kb) kb=${2:?$usage}; shift ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
   shift
@@ -45,7 +44,7 @@ app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 
 mkdir -p "$app/mods/jks-centre"
 cp "$here/mods/jks-centre/main.js" "$here/mods/jks-centre/mod.json" "$app/mods/jks-centre/"
-jq --arg jks "$jks" --arg home "$home" --arg kb "$kb" --arg repo "$(cd "$repo" && pwd)" \
+jq --arg jks "$jks" --arg home "$home" --arg repo "$(cd "$repo" && pwd)" \
    --arg harness "$harness" --arg wm "$wm" --arg rm "$rm" --arg we "$we" --arg re "$re" \
    --arg path "$gui_path" --arg ver "$(herdr-app --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" '
   .cloned_from = {name: "main", version: $ver}
@@ -53,7 +52,7 @@ jq --arg jks "$jks" --arg home "$home" --arg kb "$kb" --arg repo "$(cd "$repo" &
       id: "jks-centre", type: "block", size: {px: 440}, min: 340, max: 760, radius: 10,
       border: {width: 1, color: "border"}, background: "chrome",
       content: {mod: "jks-centre", props: {jks: $jks, repo: $repo,
-        env: {PATH: $path, JKS_HOME: $home, JKS_KB_DIR: $kb, JKS_HARNESS: $harness,
+        env: {PATH: $path, JKS_HOME: $home, JKS_HARNESS: $harness,
               JKS_WORKER_MODEL: $wm, JKS_REVIEWER_MODEL: $rm,
               JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}}}}])' \
   "$app/layouts/main.json" > "$app/layouts/jks.json.tmp"

@@ -29,7 +29,6 @@ case $cmd in
   orch)     exec bash "$root/lib/orch.sh" "$@" ;;
   state)    state "$@" ;;
   task)     state task "$@" ;;
-  kb)       exec python3 "$root/lib/jks_kb.py" "$@" ;;
   board|report|answer) state "$cmd" "$@" ;;
   queue)    r=$(ref "${1:-}"); state task set "$r" --status queued ;;
   cancel)   r=$(ref "${1:-}"); state task set "$r" --status cancelled ;;
@@ -82,7 +81,6 @@ usage: jks <command>
   role <plan|investigate|design> <task-id|feature>   run an optional role once
   board | report [--hours N]          what is running, what is waiting for you
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it
-  kb <add|search|show|context|index|sync>
   state <...>                         low-level state commands
 <ref> is <project>/<task>, or just <task> inside the project's repo.
 Ticket status: draft, queued, running, needs_you, review (approved, not merged), done, cancelled.

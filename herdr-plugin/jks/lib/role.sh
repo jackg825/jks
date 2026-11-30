@@ -18,16 +18,14 @@ esac
 model=$(need_model "$role") || exit 2
 check_mode "$role" || exit 2
 [ -e "$dir/$out" ] && mv "$dir/$out" "$dir/$(date +%Y%m%dT%H%M%S)-$out"
-kb context --project "$project" --task-file "$dir/$input" > "$dir/kb.md" 2>/dev/null || true
-hint=""; [ -s "$dir/kb.md" ] && hint=" $dir/kb.md has notes from earlier work; verify them before relying on them."
 
 if [ "$kind" = design ]; then
-  adapter_run "$role" "$model" "Read $dir/$input and write $dir/design.md.$hint" "$dir/$kind.raw.json" || exit 1
+  adapter_run "$role" "$model" "Read $dir/$input and write $dir/design.md." "$dir/$kind.raw.json" || exit 1
   adapter_ok "$dir/$kind.raw.json" && [ -s "$dir/design.md" ] || { echo needs_human; exit 0; }
   head -n 1 "$dir/design.md" | grep -q '^BLOCKED:' && { echo needs_human; exit 0; }
   echo ready; exit 0
 fi
-adapter_run "$role" "$model" "Read $dir/$input and act as '$role'.$hint" "$dir/$kind.raw.json" \
+adapter_run "$role" "$model" "Read $dir/$input and act as '$role'." "$dir/$kind.raw.json" \
   "$JKS_PLUGIN_ROOT/schemas/$kind.schema.json" || exit 1
 adapter_structured "$dir/$kind.raw.json" > "$dir/$out" || exit 1
 case $kind in

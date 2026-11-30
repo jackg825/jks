@@ -422,7 +422,6 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `jks feature snapshot <功能> <檔案或資料夾>...` | 取代契約快照並記下雜湊 |
 | `jks feature show <功能>` / `jks feature list` | 功能的狀態、契約、成員 / 所有功能 |
 | `jks feature close <功能>` | `ready` 的功能結案 |
-| `jks kb search <關鍵字>` | 查筆記 |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處寫 `<專案>/<票號>`。
 
@@ -448,4 +447,3 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 - **排程是手動觸發**：`jks tick` 一次啟動一張，沒有常駐的排程器。
 - **幾項關卡只用假模型測過**：花費上限、金鑰掃描、同樣失敗兩次的處理。
 - **worktree 與分支不會自動清除**。
-- **kb 還沒接上自動寫入**：工作者提出的心得目前只顯示在回顧頁。
