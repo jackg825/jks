@@ -33,7 +33,7 @@ class Project:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("JKS_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
         env.update(PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}", JKS_HOME=self.home,
-                   JKS_KB_DIR=os.path.join(self.tmp, "kb"), JKS_HARNESS="claude", JKS_WORKER_MODEL="stub-worker",
+                   JKS_HARNESS="claude", JKS_WORKER_MODEL="stub-worker",
                    JKS_REVIEWER_MODEL="stub-reviewer", STUB_DIR=self.stub, GIT_CONFIG_GLOBAL=gitconfig,
                    GIT_CONFIG_NOSYSTEM="1")
         self.env = env
@@ -817,13 +817,12 @@ class Repeats(Base):
 
 
 class CommandName(Base):
-    SUBCOMMANDS = ("start|run-task|role|new|tick|orch|state|task|kb|board|report|answer|queue|cancel|close|prio|"
+    SUBCOMMANDS = ("start|run-task|role|new|tick|orch|state|task|board|report|answer|queue|cancel|close|prio|"
                    "note|retry|review|tidy|show|ui")
 
     def run_cli(self, argv, home, cwd=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("JKS_", "TRY_JKS_"))}
-        env.update(JKS_HOME=home, JKS_KB_DIR=os.path.join(home, "kb"), TRY_JKS_HOME=home,
-                   TRY_JKS_KB_DIR=os.path.join(home, "kb"))
+        env.update(JKS_HOME=home, TRY_JKS_HOME=home)
         return subprocess.run(argv, cwd=cwd or ROOT, env=env, capture_output=True, text=True, timeout=60)
 
     def tmpdir(self):
@@ -858,6 +857,15 @@ class CommandName(Base):
             self.assertEqual((g.returncode, g.stdout, g.stderr), (e.returncode, e.stdout, e.stderr))
         self.assertIn("ACTIVE RUNS", expected[0].stdout)
         self.assertFalse(os.path.exists(os.path.join(PLUGIN, "bin", "team")))
+
+    def test_kb_subcommand_is_removed(self):
+        home = self.tmpdir()
+
+        r = self.run_cli(JKS + ["kb", "search", "foo"], home)
+
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("kb <", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(PLUGIN, "lib", "jks_kb.py")))
 
     def test_messages_and_documents_name_jks(self):
         import glob

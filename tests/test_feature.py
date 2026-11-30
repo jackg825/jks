@@ -28,7 +28,7 @@ class Repos:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("JKS_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
         env.update(PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}", JKS_HOME=self.home,
-                   JKS_KB_DIR=os.path.join(self.tmp, "kb"), JKS_HARNESS="claude", JKS_WORKER_MODEL="stub-worker",
+                   JKS_HARNESS="claude", JKS_WORKER_MODEL="stub-worker",
                    JKS_REVIEWER_MODEL="stub-reviewer", STUB_DIR=self.stub, GIT_CONFIG_GLOBAL=gitconfig,
                    GIT_CONFIG_NOSYSTEM="1")
         self.env = env

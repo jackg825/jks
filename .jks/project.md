@@ -16,7 +16,7 @@ jks is the harness itself: a `jks` CLI (bash + python) that runs tickets through
 
 ## Layout
 
-- `herdr-plugin/jks/bin/jks` is the entry point; `lib/` holds the pipeline (`run-task.sh`, `checks.sh`, `review.sh`), state (`jks_state.py`) and the knowledge base (`jks_kb.py`); `adapters/` has one file per harness.
+- `herdr-plugin/jks/bin/jks` is the entry point; `lib/` holds the pipeline (`run-task.sh`, `checks.sh`, `review.sh`) and state (`jks_state.py`); `adapters/` has one file per harness.
 - `project-template/` is what a project copies. This repo's `.agents` is a symlink to `project-template/.agents`, so role prompts are edited there.
 - `tests/test_gates.py` runs the real scripts against `tests/fixtures/bin/claude`, a fake model whose behaviour each test plans.
 

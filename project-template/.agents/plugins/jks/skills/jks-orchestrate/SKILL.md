@@ -2,7 +2,7 @@
 name: jks-orchestrate
 description: >-
   Use when acting as the jks orchestrator: to create and start tasks, read the
-  board, handle escalations, produce the daily report and promote notes into the knowledge base.
+  board, handle escalations and produce the daily report.
 ---
 
 # jks orchestration
@@ -27,7 +27,6 @@ or the round limit is reached. You write tickets, queue them and handle what com
 | Task changes what users see | `jks role design <task-id>` before `jks start` |
 | Answer an escalation | `jks answer <id> --text "..."` (becomes a note; the ticket is queued again) |
 | Daily report | `jks report --hours 24` |
-| Search earlier knowledge | `jks kb search <words> --repo <name>`, `jks kb map <repo>` |
 
 ## Writing a task
 
@@ -52,13 +51,10 @@ For choices that are reversible and inside the brief, decide and record one line
 Ask the human only for: irreversible actions (merge, deploy, delete, migrations), an open question
 that changes scope, anything touching credentials or permissions, or a `needs_human` result.
 
-## Knowledge base
+## Turning lessons into structure
 
-After an approved task, read `.jks/tasks/<id>/learned.md` in its worktree if the board shows a
-`kb-proposal`. Promote only facts a future task could not see from the code:
-`jks kb add --type <pitfall|contract|flow|decision|runbook> --repos <a,b> --modules <repo/path,...>
---title "<fact>" --source <task-id> --status confirmed --verified "<how it was checked>" < note.md`.
-A fact about how two repos talk to each other is a `contract` and lists both repos.
-Notes from tasks that were not approved are not promoted.
-A lesson that can be expressed as a command is proposed to the human as a `.jks/checks.json` entry,
-not only written down.
+jks has no separate knowledge base. Lessons from `## Learned` in `impl-notes.md` appear on the
+review page as `lesson` events. When a fact matters across future tickets:
+- Machine-checkable rule: propose a `.jks/checks.json` entry to the human.
+- Cross-repo interface agreement: put it in contract files snapshotted with `jks feature snapshot`.
+- Short project constraint not visible from code: add a line to `.jks/project.md` (keep it short).

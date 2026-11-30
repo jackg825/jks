@@ -767,7 +767,7 @@ class App:
                     add((f" {name} ", "d"), (trunc(r["name"], max(10, lw - 14)), "yellow"), (f"  {r['tickets']} 張", "d"))
         les = rv.get("lessons") or []
         add()
-        add((" 心得", "d", "b"), (f" {len(les)}", "d"), ("   工作者完成時提出，尚未寫入 kb", "d"))
+        add((" 心得", "d", "b"), (f" {len(les)}", "d"), ("   工作者完成時提出", "d"))
         if not les:
             add((" 這段期間沒有提出心得。", "d"))
         for e in les:

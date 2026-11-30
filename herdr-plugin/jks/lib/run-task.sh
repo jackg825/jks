@@ -77,9 +77,7 @@ human() {  # human <question>
   exit 4
 }
 
-stage prepare "kb context, $(harness_of worker) $wmodel"
-kb context --project "$project" --task-file "$JKS_TASK_FILE" > "$dir/kb.md" 2>/dev/null || true
-[ -s "$dir/kb.md" ] || mv "$dir/kb.md" "$dir/kb.empty" 2>/dev/null
+stage prepare "$(harness_of worker) $wmodel"
 hnote=$(st task show "$project/$task" --json 2>/dev/null | jq -r '.task.note // empty')
 if [ -n "$hnote" ]; then
   printf '# Guidance from the human\n\n%s\n' "$hnote" > "$dir/human-note.md"
@@ -146,7 +144,6 @@ while [ "$round" -le "$max" ]; do
   [ -e "$dir/impl-notes.md" ] && mv "$dir/impl-notes.md" "$dir/impl-notes.r$((round - 1)).md"
   msg="Task $task, round $round of $max. Read $dir/task.json."
   [ "$layout" = outside ] && msg="$msg $(outside_hint "$task")"
-  [ -s "$dir/kb.md" ] && msg="$msg $dir/kb.md has notes from earlier work; verify them before relying on them."
   [ -s "$dir/design.md" ] && msg="$msg Follow $dir/design.md."
   [ -n "$cfeat" ] && msg="$msg $dir/contract/ holds the contract of feature $cfeat (hash ${chash:0:12}), the interface agreement this ticket shares with tickets in other repositories: your work must conform to it. It is a read-only copy; do not edit, move or delete it."
   [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
@@ -230,8 +227,6 @@ while [ "$round" -le "$max" ]; do
     approve)
       head=$(git rev-parse --short HEAD)
       sed -n '/^## Learned/,/^## /p' "$dir/impl-notes.md" | sed '1d;/^## /d' > "$dir/learned.md"
-      [ -s "$dir/learned.md" ] && st event --project "$project" --task "$task" --type kb-proposal \
-          --detail "worker proposed notes" --evidence "$PWD/$dir/learned.md"
       awk '/^[[:space:]]*$/ { next }
            /^[[:space:]]+[^-*[:space:]]/ && n { sub(/^[[:space:]]+/, ""); line[n] = line[n] " " $0; next }
            { sub(/^[[:space:]]*[-*][[:space:]]+/, ""); line[++n] = $0 }

@@ -23,8 +23,8 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 
 | Path | What it is |
 |---|---|
-| `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline, state and kb |
-| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), kb (`jks_kb.py`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
+| `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline and state |
+| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
 | `herdr-plugin/jks/adapters/` | one adapter per harness |
 | `herdr-app/` | control-centre mod for Herdr App and its installer |
 | `project-template/` | files a project needs: `.jks/` and the role definitions under `.agents/` |

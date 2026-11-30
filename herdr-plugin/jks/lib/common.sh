@@ -1,6 +1,5 @@
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 st() { python3 "$here/jks_state.py" "$@"; }
-kb() { python3 "$here/jks_kb.py" "$@"; }
 role_var() {  # role_var <role> <SUFFIX>: task.json .agents.<role>.<suffix> first, then JKS_<ROLE>_<SUFFIX>
   local v
   if [ "$1" = worker ] && [ "$2" = EFFORT ] && [ -n "${JKS_ROUND_EFFORT:-}" ]; then

@@ -437,19 +437,6 @@ class Store:
                 out["rework"][r["type"]] = r["n"]
             rows = self.q("SELECT at, project, task, detail FROM main.events WHERE type = 'lesson' AND at >= ? "
                           "ORDER BY at DESC, id DESC LIMIT ?", args + [lessons])
-            have = {(r["project"], r["task"]) for r in rows}
-            for e in self.q("SELECT at, project, task, evidence FROM main.events WHERE type = 'kb-proposal' "
-                            "AND at >= ? ORDER BY at DESC LIMIT ?", args + [lessons]):
-                if (e["project"], e["task"]) not in have:
-                    try:
-                        with open(e["evidence"], encoding="utf-8") as f:
-                            for line in f.read(4000).splitlines():
-                                line = line.strip().lstrip("-* ").strip()
-                                if line:
-                                    rows.append({"at": e["at"], "project": e["project"], "task": e["task"], "detail": line})
-                    except (OSError, TypeError):
-                        pass
-            rows.sort(key=lambda r: -(r["at"] or 0))
             out["lessons"] = rows[:lessons]
             seen = {"checks": {}, "files": {}}
             for e in self.q("SELECT project, task, type, detail FROM main.events WHERE at >= ? AND type IN "
