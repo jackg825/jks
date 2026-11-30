@@ -262,6 +262,162 @@ class DurablePauseResume(Base):
         self.assertIsNone(task["conv_harness"])
         self.assertIsNone(task["conv_round"])
 
+    def test_pause_persists_cost_and_resume_enforces_max_cost_without_double_counting(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 3, "max_cost_usd": 0.9})
+        p.plan(
+            worker={
+                "1": {"session_id": "sess-r1", "cost": 0.5, "dirty": ["src/untracked.tmp"]},
+                "2": {"session_id": "sess-r2", "sleep": 30},
+            }
+        )
+
+        proc = subprocess.Popen(
+            JKS + ["start", "T-1"], cwd=p.repo, env=p.env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        try:
+            ready = wait_until(lambda: any(
+                r["state"] == "active" and r["round"] == 2 and r["pid"]
+                for r in p.rows("SELECT state, round, pid FROM runs")
+            ))
+            self.assertTrue(ready, p.rows("SELECT * FROM runs"))
+            p.jks("pause", "T-1", "cost check")
+            out, _ = proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        self.assertEqual(proc.returncode, 7, out)
+        paused_run = p.rows("SELECT state, cost_usd, tokens_in, tokens_out FROM runs")[0]
+        self.assertEqual(paused_run["state"], "paused")
+        self.assertAlmostEqual(paused_run["cost_usd"], 0.5)
+        self.assertEqual((paused_run["tokens_in"], paused_run["tokens_out"]), (100, 50))
+
+        os.remove(os.path.join(p.wt(), "src", "untracked.tmp"))
+        p.plan(worker={"default": {"session_id": "sess-r1", "cost": 0.5}})
+        p.jks("resume", "T-1")
+        tick_out = p.jks("tick")
+
+        self.assertIn("tick: proj/T-1 exited 4", tick_out)
+        show = json.loads(p.jks("show", "T-1", "--json"))
+        self.assertEqual(show["task"]["status"], "needs_you")
+        self.assertIn("cost cap reached: $1.00 of $0.9", show["escalation"]["question"])
+        total_cost = sum(r["cost_usd"] or 0.0 for r in p.rows("SELECT cost_usd FROM runs"))
+        self.assertAlmostEqual(total_cost, 1.0)
+
+        # Retry starts a fresh run budget rather than inheriting prior_cost from a finished run.
+        p.plan(worker={"default": {"cost": 0.2}}, reviewer={"default": {"cost": 0.2}})
+        p.jks("retry", "T-1")
+        retry_out = p.jks("tick")
+        self.assertIn("APPROVED jks/T-1", retry_out)
+
+    def test_failed_worker_turn_still_records_cost_and_tokens(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 1})
+        p.plan(worker={"default": {"is_error": True, "cost": 0.42}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        run = p.rows("SELECT state, result, cost_usd, tokens_in, tokens_out FROM runs")[0]
+        self.assertEqual((run["state"], run["result"]), ("done", "needs_human"))
+        self.assertAlmostEqual(run["cost_usd"], 0.42)
+        self.assertEqual((run["tokens_in"], run["tokens_out"]), (100, 50))
+
+    def test_run_finish_requires_active_and_live_interrupted_run_blocks_restart(self):
+        p = self.project()
+        p.task(limits={"max_rounds": 2})
+        p.plan(worker={"1": {"sleep": 2}})
+        env = dict(p.env, JKS_TASK_LEASE="1")
+
+        proc = subprocess.Popen(
+            JKS + ["start", "T-1"], cwd=p.repo, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        try:
+            started = wait_until(lambda: any(
+                r["state"] == "active" and r["pid"] for r in p.rows("SELECT state, pid FROM runs")
+            ))
+            self.assertTrue(started)
+            rid = p.rows("SELECT id FROM runs")[0]["id"]
+            # Force lease expiry while the worker process is still alive.
+            db = sqlite3.connect(os.path.join(p.home, "state.db"))
+            db.execute("UPDATE runs SET lease_until=1 WHERE id=?", (rid,))
+            db.commit()
+            db.close()
+            p.jks("state", "reconcile")
+
+            # Direct run finish on the interrupted run must be refused.
+            fin = subprocess.run(
+                JKS + ["state", "run", "finish", str(rid), "--result", "approved"],
+                cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(fin.returncode, 2, fin.stdout + fin.stderr)
+
+            # Starting a second run while the interrupted run-task PID is still alive must be refused.
+            dup = subprocess.run(
+                JKS + ["state", "run", "start", "--project", "proj", "--task", "T-1",
+                       "--role", "worker", "--kind", "pipeline", "--worktree", p.repo],
+                cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(dup.returncode, 5, dup.stdout + dup.stderr)
+            self.assertIn("CLAIMED", dup.stderr)
+
+            out, _ = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        self.assertEqual(proc.returncode, 1, out)
+        self.assertIn("STOPPED proj/T-1", out)
+        run = p.rows("SELECT state, result FROM runs WHERE id=?", (rid,))[0]
+        self.assertEqual((run["state"], run["result"]), ("interrupted", "lease expired"))
+        self.assertEqual(p.status(), "needs_you")
+
+    def test_run_start_and_adopt_reject_cancelled_and_done_tickets(self):
+        p = self.project()
+        p.task()
+        p.jks("task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        p.jks("cancel", "T-1")
+
+        r1 = subprocess.run(
+            JKS + ["state", "run", "start", "--project", "proj", "--task", "T-1",
+                   "--role", "worker", "--kind", "pipeline", "--worktree", p.repo],
+            cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(r1.returncode, 2, r1.stdout + r1.stderr)
+        self.assertEqual(p.status(), "cancelled")
+
+        p.jks("task", "set", "T-1", "--force", "--status", "done")
+        r2 = subprocess.run(
+            JKS + ["state", "run", "start", "--project", "proj", "--task", "T-1",
+                   "--role", "worker", "--kind", "pipeline", "--worktree", p.repo],
+            cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(r2.returncode, 2, r2.stdout + r2.stderr)
+        self.assertEqual(p.status(), "done")
+        self.assertEqual(p.rows("SELECT COUNT(*) AS n FROM runs WHERE state='active'")[0]["n"], 0)
+
+    def test_unpause_preserves_review_resume_at_unless_fresh(self):
+        p = self.project()
+        p.task()
+        rc, out = p.start()
+        self.assertEqual(rc, 0, out)
+        p.jks("review", "T-1")
+
+        p.jks("resume", "T-1")
+        self.assertEqual(p.rows("SELECT resume_at FROM tasks WHERE task='T-1'")[0]["resume_at"], "review")
+
+        p.jks("pause", "T-1")
+        p.jks("resume", "T-1")
+        self.assertEqual(p.rows("SELECT resume_at FROM tasks WHERE task='T-1'")[0]["resume_at"], "review")
+
+        p.jks("resume", "T-1", "--fresh")
+        self.assertIsNone(p.rows("SELECT resume_at FROM tasks WHERE task='T-1'")[0]["resume_at"])
+
 
 @unittest.skipUnless(NODE, "node is needed to load the panel module")
 class PanelPauseResume(Base):

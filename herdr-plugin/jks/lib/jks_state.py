@@ -233,6 +233,10 @@ def cmd_run_adopt(db, a):
         db.execute("ROLLBACK")
         print(f"PAUSED {a.project}/{a.task} (run {a.id})", file=sys.stderr)
         return 7
+    if t and t["status"] in ("cancelled", "done"):
+        db.execute("ROLLBACK")
+        print(f"{a.project}/{a.task} is {t['status']}; cannot adopt run {a.id}", file=sys.stderr)
+        return 2
     if r["state"] != "active":
         db.execute("ROLLBACK")
         print(f"RUN_NOT_ACTIVE {a.id} ({r['state']})", file=sys.stderr)
@@ -1453,10 +1457,11 @@ def cmd_feature_snapshot(db, a):
             os.rename(tmp, dest)
             shutil.rmtree(old, ignore_errors=True)
             db.execute("BEGIN IMMEDIATE")
+            prev_hash = db.execute("SELECT hash FROM features WHERE id=?", (f["id"],)).fetchone()["hash"]
             db.execute("UPDATE features SET hash=?, sources=?, snapshot_at=?, updated_at=? WHERE id=?",
                        (digest, json.dumps([s for s, _ in srcs]), now(), now(), f["id"]))
             members = feature_members(db, f)
-            unchanged = digest == f["hash"]
+            unchanged = digest == prev_hash
             if not unchanged:
                 for t in members:
                     add_event(db, t["project"], t["task"], "contract", f"{name} snapshot {digest[:12]}")

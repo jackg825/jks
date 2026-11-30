@@ -541,6 +541,45 @@ class TwoRepositories(FeatureBase):
         r.ok("feature", "close", "F-1")
         self.assertEqual(r.show()["status"], "done")
 
+    def test_concurrent_snapshot_and_contract_copy_stay_consistent(self):
+        import threading
+
+        r = self.repos()
+        api = r.ticket("api")
+        r.ok("feature", "new", "lock test")
+        r.ok("feature", "add", "F-1", api)
+        v1 = r.contract("v1", {"api.json": '{"v": 1}\n'})
+        v2 = r.contract("v2", {"api.json": '{"v": 2}\n'})
+        r.ok("feature", "snapshot", "F-1", v1)
+        errors = []
+        stop = threading.Event()
+
+        def writer():
+            for i in range(15):
+                rc, out = r.run("feature", "snapshot", "F-1", v2 if i % 2 else v1)
+                if rc != 0:
+                    errors.append(f"snapshot failed: {out}")
+            stop.set()
+
+        def reader():
+            dst = os.path.join(r.tmp, "copied-contract")
+            while not stop.is_set():
+                rc, out = r.run("state", "feature", "contract", api, "--copy", dst)
+                if rc != 0:
+                    errors.append(f"copy failed: {out}")
+                    break
+                want = json.loads(out)["hash"]
+                got = r.ok("state", "feature", "hash", dst).strip()
+                if got != want:
+                    errors.append(f"hash mismatch: {got} != {want}")
+                    break
+
+        t1, t2 = threading.Thread(target=writer), threading.Thread(target=reader)
+        t1.start(); t2.start()
+        t1.join(timeout=30); t2.join(timeout=30)
+
+        self.assertEqual(errors, [])
+
 
 class Docs(unittest.TestCase):
     def test_guide_describes_features_and_the_design_names_the_implemented_phase(self):

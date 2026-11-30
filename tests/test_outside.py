@@ -489,10 +489,13 @@ class ExternalGuardPlugin(OutsideBase):
             out = self.invoke({"toolCall": {"name": tool, "args": {}}, "cwd": p.repo}, role="reviewer")
             self.assertEqual(out, "", tool)
         for bad_cmd in ("sed -i 's/a/b/' src/a.txt", "cat src/a.txt > src/b.txt", "echo x>src/b.txt",
-                        "echo x > /dev/null.txt", "sh -c 'echo x > src/b.txt'", "rm -f src/a.txt", "git commit -m x"):
+                        "echo x > /dev/null.txt", "sh -c 'echo x > src/b.txt'", "rm -f src/a.txt", "git commit -m x",
+                        "python3 -c 'open(\"x\",\"w\").write(\"1\")'", "git -C repo reset --hard",
+                        "git branch -D main", "git update-ref HEAD HEAD~1", "git config user.name x"):
             out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": bad_cmd}}, "cwd": p.repo}, role="reviewer")
             self.assertIn('"decision": "deny"', out, bad_cmd)
         for ok_cmd in ("git diff main...HEAD", "git diff 2>/dev/null", "git log -n 5 --stat",
+                       "git diff -- config.py", "git branch -a",
                        'grep -n "a > b" src/a.txt', 'grep "rm " src/a.txt',
                        "bash .agents/plugins/jks/bin/run.sh tests"):
             out = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": ok_cmd}}, "cwd": p.repo}, role="reviewer")
@@ -529,6 +532,10 @@ class ExternalGuardPlugin(OutsideBase):
         log = os.path.join(p.tmp, "cmds.log")
         self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo},
                     role="worker", extra_env={"JKS_LAYOUT": "repo", "JKS_CMD_LOG": log})
+        self.assertFalse(os.path.exists(log))
+        repo_deny = self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git push origin main"}}, "cwd": p.repo},
+                                role="worker", extra_env={"JKS_LAYOUT": "repo", "JKS_CMD_LOG": log})
+        self.assertIn('"decision": "deny"', repo_deny)
         self.assertFalse(os.path.exists(log))
         self.invoke({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo},
                     role="worker", extra_env={"JKS_LAYOUT": "outside", "JKS_CMD_LOG": log})

@@ -11,7 +11,7 @@ from test_gates import JKS, PLUGIN, ROOT, Base, sh  # noqa: E402
 
 MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jks-centre", "main.js")
 GUIDE = os.path.join(ROOT, "docs", "GUIDE.zh-TW.md")
-NODE = shutil.which("node")
+NODE = shutil.which("node") or next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.exists(p)), None)
 
 UI_STUB = r"""
 export const chain = () => {
@@ -269,6 +269,55 @@ console.log(JSON.stringify({ found: Boolean(btn), runs }));
         out = json.loads(r.stdout)
         self.assertTrue(out["found"])
         self.assertEqual(out["runs"], [{"name": "tab.new", "args": {"name": "T-1 review", "folder": wt, "focus": True}}])
+
+    def test_create_ignores_busy_and_refresh_drops_stale_responses(self):
+        p = self.project()
+        d = os.path.join(p.tmp, "panel-race")
+        for name, src in STUBS.items():
+            os.makedirs(os.path.join(d, "node_modules", name))
+            with open(os.path.join(d, "node_modules", name, "package.json"), "w") as f:
+                json.dump({"name": name, "type": "module", "main": "index.js"}, f)
+            with open(os.path.join(d, "node_modules", name, "index.js"), "w") as f:
+                f.write(src)
+        with open(os.path.join(d, "package.json"), "w") as f:
+            json.dump({"type": "module"}, f)
+        shutil.copy(MAIN_JS, os.path.join(d, "main.js"))
+        driver = r"""
+import JksCentre from "./main.js";
+import { state } from "herdr";
+const deferred = [];
+state.props = { jks: "jks", repo: "/tmp", env: {} };
+state.reply = (args) => new Promise((resolve) => deferred.push({ args, resolve }));
+const pending = [];
+const cx = { notify() {}, stop_propagation() {}, spawn: (f) => pending.push(f(cx)) };
+const view = new JksCentre();
+view.init({}, cx);
+let cleared = 0;
+view.newInput.set_value = () => { cleared += 1; };
+view.busy = true;
+view.title = "keep me";
+view.create(cx);
+const busyResult = { title: view.title, cleared };
+view.busy = false;
+view.win = 1;
+view.refresh(cx);
+view.win = 2;
+view.refresh(cx);
+deferred[1].resolve({ code: 0, stdout: JSON.stringify({ ready: true, window: "30d", counts: { needs: 0 }, sections: {} }) });
+await pending[1];
+deferred[0].resolve({ code: 0, stdout: JSON.stringify({ ready: true, window: "7d", counts: { needs: 0 }, sections: {} }) });
+await pending[0];
+console.log(JSON.stringify({ busyResult, finalWindow: view.snap?.window }));
+"""
+        with open(os.path.join(d, "driver_race.js"), "w") as f:
+            f.write(driver)
+
+        r = subprocess.run([NODE, "driver_race.js"], cwd=d, capture_output=True, text=True, timeout=30)
+
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["busyResult"], {"title": "keep me", "cleared": 0})
+        self.assertEqual(out["finalWindow"], "30d")
 
 
 class GuidePanelProjects(unittest.TestCase):

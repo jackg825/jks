@@ -46,7 +46,7 @@ if [ -n "$claimed_rid" ]; then
 else
   rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline --pid "$$" \
           --worktree "$PWD" --pane "${HERDR_PANE_ID:-${HC_TERMINAL_ID:-}}" --harness "$(harness_of worker)" --model "$wmodel" \
-          --lease-sec "${JKS_TASK_LEASE:-14400}") || exit $?
+          --claim-task --lease-sec "${JKS_TASK_LEASE:-14400}") || exit $?
 fi
 
 child_pid=""
@@ -91,7 +91,6 @@ run_interruptible() {
 
 ticket() { st task set "$project/$task" --force --status "$@" 2>/dev/null || true; }
 check_paused
-ticket running --detail "run $rid"
 
 round=1 conv="" cost=0 tin=0 tout=0 nocost=0
 prior_cost=$(st run prior-cost "$rid" 2>/dev/null || echo 0)
