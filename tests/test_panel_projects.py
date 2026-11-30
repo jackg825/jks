@@ -307,7 +307,11 @@ deferred[1].resolve({ code: 0, stdout: JSON.stringify({ ready: true, window: "30
 await pending[1];
 deferred[0].resolve({ code: 0, stdout: JSON.stringify({ ready: true, window: "7d", counts: { needs: 0 }, sections: {} }) });
 await pending[0];
-console.log(JSON.stringify({ busyResult, finalWindow: view.snap?.window }));
+console.log(JSON.stringify({
+  busyResult,
+  finalWindow: view.snap?.window,
+  reqWins: deferred.map((d) => d.args.slice(d.args.indexOf("jks") + 1)),
+}));
 """
         with open(os.path.join(d, "driver_race.js"), "w") as f:
             f.write(driver)
@@ -318,6 +322,7 @@ console.log(JSON.stringify({ busyResult, finalWindow: view.snap?.window }));
         out = json.loads(r.stdout)
         self.assertEqual(out["busyResult"], {"title": "keep me", "cleared": 0})
         self.assertEqual(out["finalWindow"], "30d")
+        self.assertEqual(out["reqWins"], [["ui", "snapshot", "1", "--repo", "/tmp"], ["ui", "snapshot", "2", "--repo", "/tmp"]])
 
 
 class GuidePanelProjects(unittest.TestCase):

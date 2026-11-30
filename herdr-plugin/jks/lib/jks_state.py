@@ -234,7 +234,12 @@ def cmd_run_adopt(db, a):
         print(f"PAUSED {a.project}/{a.task} (run {a.id})", file=sys.stderr)
         return 7
     if t and t["status"] in ("cancelled", "done"):
-        db.execute("ROLLBACK")
+        if r["state"] == "active":
+            db.execute("UPDATE runs SET state='interrupted', ended_at=?, result=? WHERE id=?",
+                       (now(), f"task {t['status']}", a.id))
+            db.execute("COMMIT")
+        else:
+            db.execute("ROLLBACK")
         print(f"{a.project}/{a.task} is {t['status']}; cannot adopt run {a.id}", file=sys.stderr)
         return 2
     if r["state"] != "active":
@@ -1451,13 +1456,17 @@ def cmd_feature_snapshot(db, a):
         digest = contract_hash(tmp)
         old = dest + ".old"
         with feature_lock(parent, exclusive=True):
+            cur_f = db.execute("SELECT closed, hash FROM features WHERE id=?", (f["id"],)).fetchone()
+            if cur_f["closed"]:
+                print(f"{name} is closed", file=sys.stderr)
+                return 3
             shutil.rmtree(old, ignore_errors=True)
             if os.path.exists(dest):
                 os.rename(dest, old)
             os.rename(tmp, dest)
             shutil.rmtree(old, ignore_errors=True)
             db.execute("BEGIN IMMEDIATE")
-            prev_hash = db.execute("SELECT hash FROM features WHERE id=?", (f["id"],)).fetchone()["hash"]
+            prev_hash = cur_f["hash"]
             db.execute("UPDATE features SET hash=?, sources=?, snapshot_at=?, updated_at=? WHERE id=?",
                        (digest, json.dumps([s for s, _ in srcs]), now(), now(), f["id"]))
             members = feature_members(db, f)

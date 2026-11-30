@@ -329,7 +329,7 @@ class DurablePauseResume(Base):
     def test_run_finish_requires_active_and_live_interrupted_run_blocks_restart(self):
         p = self.project()
         p.task(limits={"max_rounds": 2})
-        p.plan(worker={"1": {"sleep": 2}})
+        p.plan(worker={"1": {"sleep": 4}})
         env = dict(p.env, JKS_TASK_LEASE="1")
 
         proc = subprocess.Popen(
@@ -338,9 +338,10 @@ class DurablePauseResume(Base):
         )
         try:
             started = wait_until(lambda: any(
-                r["state"] == "active" and r["pid"] for r in p.rows("SELECT state, pid FROM runs")
+                r["state"] == "active" and r["stage"] == "worker" and r["pid"]
+                for r in p.rows("SELECT state, stage, pid FROM runs")
             ))
-            self.assertTrue(started)
+            self.assertTrue(started, p.rows("SELECT * FROM runs"))
             rid = p.rows("SELECT id FROM runs")[0]["id"]
             # Force lease expiry while the worker process is still alive.
             db = sqlite3.connect(os.path.join(p.home, "state.db"))
@@ -400,6 +401,25 @@ class DurablePauseResume(Base):
         self.assertEqual(r2.returncode, 2, r2.stdout + r2.stderr)
         self.assertEqual(p.status(), "done")
         self.assertEqual(p.rows("SELECT COUNT(*) AS n FROM runs WHERE state='active'")[0]["n"], 0)
+
+        # Claimed run adopted after the ticket is cancelled or closed must fail and release the active slot.
+        for final_status in ("cancelled", "done"):
+            p.jks("task", "set", "T-1", "--force", "--status", "queued")
+            rid = p.jks("state", "run", "start", "--project", "proj", "--task", "T-1",
+                        "--role", "worker", "--kind", "pipeline", "--worktree", p.repo, "--claim-task").strip()
+            p.jks("task", "set", "T-1", "--force", "--status", final_status)
+
+            ra = subprocess.run(
+                JKS + ["state", "run", "adopt", rid, "--project", "proj", "--task", "T-1",
+                       "--pid", "12345", "--worktree", p.repo],
+                cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+            )
+
+            self.assertEqual(ra.returncode, 2, ra.stdout + ra.stderr)
+            self.assertEqual(p.status(), final_status)
+            self.assertEqual(p.rows("SELECT COUNT(*) AS n FROM runs WHERE state='active'")[0]["n"], 0)
+            row = p.rows("SELECT state, result FROM runs WHERE id=?", (int(rid),))[0]
+            self.assertEqual((row["state"], row["result"]), ("interrupted", f"task {final_status}"))
 
     def test_unpause_preserves_review_resume_at_unless_fresh(self):
         p = self.project()
