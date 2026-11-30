@@ -230,7 +230,7 @@
 
           <rect x="520" y="226" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
           <text x="534" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">Decision 5: Patch jks-centre instead of redesigning it</text>
-          <text x="534" y="261" font-size="10.5" fill="var(--muted)">Interactive force_ask vs background deny; defer Decisions API (#1)</text>
+          <text x="534" y="261" font-size="10.5" fill="var(--muted)">Interactive force_ask (destructive only) vs background deny; Issue #1</text>
 
           <line x1="440" y1="40" x2="516" y2="40" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
           <line x1="440" y1="92" x2="516" y2="92" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#re-arr)"/>
@@ -332,8 +332,8 @@
               <td>Unattended workers over-escalate due to Axiom 4, or disabling axioms shows no qualitative drop</td>
             </tr>
             <tr>
-              <th scope="row">Interactive <code>force_ask</code> vs background <code>deny</code></th>
-              <td>Background roles never push/merge/deploy; interactive sessions prompt every time via <code>force_ask</code></td>
+              <th scope="row">Interactive destructive-only <code>force_ask</code> vs background <code>deny</code></th>
+              <td>Background roles never push/merge/deploy; interactive sessions allow routine push/PR and reserve <code>force_ask</code> for destructive/deploy/bypass commands</td>
               <td>Depends on adapters always setting <code>JKS_ROLE</code> for unattended roles</td>
               <td>Any background path executes without <code>JKS_ROLE</code> → revert to unconditional <code>deny</code></td>
             </tr>

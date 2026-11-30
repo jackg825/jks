@@ -737,7 +737,7 @@ jks feature show F-1</code></pre>
           <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）；<code>jks role</code> 在外部版面尚未實測。</li>
           <li><code>silencers.sh</code> 僅針對程式碼行內消音，不會抓設定檔放寬（如 <code>.json</code>、<code>analysis_options.yaml</code>、<code>pyproject.toml</code>、<code>.eslintrc.yml</code>）；設定檔改動由審查者與人類把關。</li>
           <li>預設 harness 為 <code>agy</code>，而 <code>JKS_MAX_COST_USD</code> 對訂閱制的 <code>agy</code> 無效（僅記錄 <code>cost-unknown</code>，目前尚無 token 上限開關）；但 <code>tokens_in</code>／<code>tokens_out</code> 已完整記錄於 <code>state.db</code> 與回顧頁。</li>
-          <li><code>jks</code> 背景任務角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）於專案內版面改為 <code>force_ask</code> 逐次徵求你確認後才執行（外部版面由全域規則先徵求確認）。worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。執行 <code>herdr-app/install.sh</code> 或已存在 <code>plugins/</code> 時執行 <code>jks setup</code> 會自動同步穩定外掛副本。</li>
+          <li><code>jks</code> 背景任務角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）於專案內版面放行常規 <code>git push</code> 與 <code>gh pr create/merge/close</code>，僅對破壞性／上線／繞過防線指令（<code>push --force/-f</code>、<code>reset --hard</code>、<code>deploy</code>、<code>sudo</code>、<code>--no-verify</code>）觸發 <code>force_ask</code>。worktree 與分支不會自動清除，排程為手動觸發 <code>jks tick</code>（同時最多 3 張）。執行 <code>herdr-app/install.sh</code> 或已存在 <code>plugins/</code> 時執行 <code>jks setup</code> 會自動同步穩定外掛副本。</li>
           <li><code>herdr-app</code> GUI 內點擊「開 worktree」與背景開分頁已通過 <code>herdr-app check</code> 與 Node mock 測試，尚未於視窗內實點驗證。</li>
         </ul>
       </div>

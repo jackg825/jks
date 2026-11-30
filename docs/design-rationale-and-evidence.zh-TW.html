@@ -238,7 +238,7 @@
 
           <rect x="520" y="226" width="440" height="44" rx="7" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
           <text x="534" y="245" font-size="11.5" font-weight="700" fill="var(--accent)">結論 5：不重寫面板，只補 token/PATH/orch/自動發現/開 worktree</text>
-          <text x="534" y="261" font-size="10.5" fill="var(--muted)">互動 push 改 force_ask，背景角色維持硬 deny；Decisions API 開 Issue #1 暫緩</text>
+          <text x="534" y="261" font-size="10.5" fill="var(--muted)">互動僅破壞性彈 force_ask，背景角色維持硬 deny；Decisions API 開 Issue #1 暫緩</text>
 
           <!-- Arrows -->
           <line x1="440" y1="40" x2="516" y2="40" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#r-arr)"/>
@@ -343,8 +343,8 @@
               <td>實戰發現無人值守 worker 因公理 4 過度保守頻頻中斷，或關掉公理後品質無差異</td>
             </tr>
             <tr>
-              <th scope="row">互動 <code>force_ask</code> vs 背景 <code>deny</code></th>
-              <td>背景管線絕不能自推遠端；互動時你在場，逐次 <code>force_ask</code> 兼顧安全與省事</td>
+              <th scope="row">互動僅破壞性 <code>force_ask</code> vs 背景 <code>deny</code></th>
+              <td>背景管線絕不能自推遠端；互動時放行常規 push／PR、只對破壞性（<code>--force</code>／<code>reset --hard</code>／<code>deploy</code>／<code>--no-verify</code>）彈 <code>force_ask</code></td>
               <td>須靠 <code>JKS_ROLE</code> 環境變數區分兩者（背景管線由 <code>agy.sh</code>/<code>claude.sh</code>/<code>codex.sh</code> 自動注入）</td>
               <td>任何背景管線未設 <code>JKS_ROLE</code> 就跑起來 → 立刻改回全面 <code>deny</code></td>
             </tr>
