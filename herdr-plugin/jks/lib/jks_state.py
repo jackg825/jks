@@ -7,6 +7,7 @@ import re
 import shutil
 import signal
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -141,9 +142,29 @@ def expire(db):
     return rows
 
 
+def pid_is_jks(pid):
+    if not pid or pid <= 1 or pid == os.getpid():
+        return False
+    try:
+        r = subprocess.run(["ps", "-p", str(pid), "-o", "stat=,command="], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if r.returncode != 0:
+        return False
+    parts = r.stdout.strip().split(None, 1)
+    if len(parts) < 2 or parts[0].startswith("Z"):
+        return False
+    return "run-task" in parts[1]
+
+
 def cmd_run_start(db, a):
     db.execute("BEGIN IMMEDIATE")
     expire(db)
+    t = db.execute("SELECT status FROM tasks WHERE project=? AND task=?", (a.project, a.task)).fetchone()
+    if t and t["status"] == "paused":
+        db.execute("ROLLBACK")
+        print(f"PAUSED {a.project}/{a.task}; resume it with 'jks resume {a.project}/{a.task}' first", file=sys.stderr)
+        return 7
     busy = db.execute(
         "SELECT id, role FROM runs WHERE state='active' AND project=? AND task=?",
         (a.project, a.task),
@@ -151,6 +172,14 @@ def cmd_run_start(db, a):
     if busy:
         db.execute("ROLLBACK")
         print(f"CLAIMED by run {busy['id']} ({busy['role']})", file=sys.stderr)
+        return 5
+    prev = db.execute(
+        "SELECT id, pid FROM runs WHERE state='paused' AND project=? AND task=? ORDER BY id DESC LIMIT 1",
+        (a.project, a.task),
+    ).fetchone()
+    if prev and prev["pid"] and pid_is_jks(prev["pid"]):
+        db.execute("ROLLBACK")
+        print(f"CLAIMED by stopping paused run {prev['id']} (pid {prev['pid']}); retry in a moment", file=sys.stderr)
         return 5
     active = db.execute("SELECT COUNT(*) FROM runs WHERE state='active'").fetchone()[0]
     if active >= MAX_ACTIVE:
@@ -610,6 +639,8 @@ def cmd_task_set(db, a):
             print(err, file=sys.stderr)
             return 3
         set_status(db, t, a.status, a.detail)
+        if a.status in ("cancelled", "done"):
+            db.execute("UPDATE tasks SET conv_id=NULL, conv_harness=NULL, conv_round=NULL WHERE id=?", (t["id"],))
         if a.status in ("cancelled", "running", "review") or (a.status == "queued" and t["status"] == "needs_you"):
             close_escalations(db, t, {"cancelled": "cancelled", "running": "superseded by a new run",
                                       "review": "superseded by an approval"}.get(a.status, "queued again"))
@@ -719,7 +750,7 @@ def cmd_task_pause(db, a):
     signaled = []
     for r in active:
         pid = r["pid"]
-        if pid and pid > 1 and pid != os.getpid():
+        if pid_is_jks(pid):
             try:
                 os.kill(pid, signal.SIGTERM)
                 signaled.append(pid)

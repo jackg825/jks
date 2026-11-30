@@ -42,13 +42,13 @@ case $cmd in
             esac ;;
   retry)    r=$(ref "${1:-}"); shift || true; fresh=""; text=""
             for arg in "$@"; do
-              case $arg in --fresh) fresh=1 ;; *) text=$arg ;; esac
+              case $arg in --fresh) fresh=1 ;; *) text="${text:+$text }$arg" ;; esac
             done
             if [ -n "$text" ]; then state task retry "$r" --text "$text" ${fresh:+--fresh}; else state task retry "$r" ${fresh:+--fresh}; fi ;;
   pause)    r=$(ref "${1:-}"); if [ -n "${2:-}" ]; then state task pause "$r" --reason "$2"; else state task pause "$r"; fi ;;
   resume)   r=$(ref "${1:-}"); shift || true; fresh=""; text=""
             for arg in "$@"; do
-              case $arg in --fresh) fresh=1 ;; *) text=$arg ;; esac
+              case $arg in --fresh) fresh=1 ;; *) text="${text:+$text }$arg" ;; esac
             done
             if [ -n "$text" ]; then state task unpause "$r" --text "$text" ${fresh:+--fresh}; else state task unpause "$r" ${fresh:+--fresh}; fi ;;
   review)   r=$(ref "${1:-}"); state task retry "$r" --review ;;

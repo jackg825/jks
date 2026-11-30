@@ -167,6 +167,101 @@ class DurablePauseResume(Base):
         events = [e["type"] for e in json.loads(p.jks("show", "T-1", "--json"))["events"]]
         self.assertIn("fresh-session", events)
 
+    def test_start_and_run_start_reject_paused_ticket_without_overwriting_status(self):
+        p = self.project()
+        p.task()
+        p.jks("task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
+        p.jks("queue", "T-1")
+        p.jks("pause", "T-1")
+
+        rc, out = p.start()
+        self.assertEqual(rc, 2, out)
+        self.assertIn("paused", out)
+        self.assertEqual(p.status(), "paused")
+
+        r = subprocess.run(
+            JKS + ["state", "run", "start", "--project", "proj", "--task", "T-1",
+                   "--role", "worker", "--kind", "pipeline", "--worktree", p.repo],
+            cwd=p.repo, env=p.env, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(r.returncode, 7, r.stdout + r.stderr)
+        self.assertEqual(p.status(), "paused")
+        self.assertEqual(p.rows("SELECT COUNT(*) AS n FROM runs WHERE state='active'")[0]["n"], 0)
+
+    def test_pause_interrupts_long_running_checks_promptly(self):
+        p = self.project(checks=[{"name": "slow", "run": "sleep 30"}])
+        p.task()
+        p.plan(worker={"default": {"session_id": "sess-before-checks"}})
+
+        proc = subprocess.Popen(
+            JKS + ["start", "T-1"], cwd=p.repo, env=p.env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        try:
+            in_checks = wait_until(lambda: any(
+                r["state"] == "active" and r["stage"] == "checks" and r["pid"]
+                for r in p.rows("SELECT state, stage, pid FROM runs")
+            ))
+            self.assertTrue(in_checks, p.rows("SELECT * FROM runs"))
+
+            t0 = time.time()
+            p.jks("pause", "T-1", "pause during checks")
+            out, _ = proc.communicate(timeout=10)
+            elapsed = time.time() - t0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        self.assertEqual(proc.returncode, 7, out)
+        self.assertIn("PAUSED proj/T-1", out)
+        self.assertLess(elapsed, 8.0)
+        show = json.loads(p.jks("show", "T-1", "--json"))
+        self.assertEqual(show["task"]["status"], "paused")
+        self.assertEqual(show["task"]["conv_id"], "sess-before-checks")
+
+    def test_worker_failure_on_resumed_session_clears_conv_id(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"session_id": "sess-bad", "notes": "BLOCKED: wait\n"}})
+
+        rc, _ = p.start()
+        self.assertEqual(rc, 4)
+        self.assertEqual(json.loads(p.jks("show", "T-1", "--json"))["task"]["conv_id"], "sess-bad")
+
+        p.jks("resume", "T-1", "try again")
+        p.plan(worker={"default": {"crash": True}})
+        tick_fail = p.jks("tick")
+        self.assertIn("tick: proj/T-1 exited 4", tick_fail)
+
+        show = json.loads(p.jks("show", "T-1", "--json"))
+        self.assertEqual(show["task"]["status"], "needs_you")
+        self.assertIsNone(show["task"]["conv_id"])
+        self.assertIn("cleared saved session", show["escalation"]["question"])
+
+        p.jks("retry", "T-1", "continue cleanly")
+        p.plan(worker={"default": {"session_id": "sess-good"}})
+        tick_out = p.jks("tick")
+        self.assertIn("APPROVED jks/T-1", tick_out)
+        worker_calls = [c for c in p.calls() if c["role"] == "worker"]
+        self.assertIsNone(worker_calls[-1]["resume"])
+
+    def test_cancel_clears_saved_session_checkpoint(self):
+        p = self.project()
+        p.task()
+        p.plan(worker={"default": {"session_id": "sess-cancel", "notes": "BLOCKED: hold\n"}})
+
+        rc, _ = p.start()
+        self.assertEqual(rc, 4)
+        self.assertEqual(json.loads(p.jks("show", "T-1", "--json"))["task"]["conv_id"], "sess-cancel")
+
+        p.jks("cancel", "T-1")
+        task = json.loads(p.jks("show", "T-1", "--json"))["task"]
+        self.assertEqual(task["status"], "cancelled")
+        self.assertIsNone(task["conv_id"])
+        self.assertIsNone(task["conv_harness"])
+        self.assertIsNone(task["conv_round"])
+
 
 @unittest.skipUnless(NODE, "node is needed to load the panel module")
 class PanelPauseResume(Base):

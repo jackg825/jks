@@ -168,7 +168,7 @@ def age_of(row, now):
         ts = row.get("stage_at") or row.get("run_started") or row.get("updated_at")
     elif st == "needs_you":
         ts = row.get("esc_at") or row.get("updated_at")
-    elif st in ("draft", "queued", "paused"):
+    elif st in ("draft", "queued"):
         ts = row.get("created_at") or row.get("updated_at")
     else:
         ts = row.get("updated_at")
