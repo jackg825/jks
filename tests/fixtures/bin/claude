@@ -60,6 +60,10 @@ if reviewer:
     plan = load("reviewer.json")
     calls = plan.get("calls", [])
     step = calls[n] if n < len(calls) else plan.get("default", {})
+    if step.get("stderr"):
+        sys.stderr.write(step["stderr"])
+    if step.get("crash"):
+        sys.exit(3)
     with open(os.path.join(taskdir, "task.json")) as f:
         task = json.load(f)
     status = step.get("status", {})
@@ -79,6 +83,8 @@ else:
     step = dict(plan.get("default", {}), **plan.get(rnd, {}))
     if step.get("sleep"):
         time.sleep(float(step["sleep"]))
+    if step.get("stderr"):
+        sys.stderr.write(step["stderr"])
     if step.get("crash"):
         sys.exit(3)
     for p in step.get("commit", ["src/app.txt"]):

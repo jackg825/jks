@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# run.sh [--tail N] <name> [args...]    Run a command named in .jks/checks.json (commands or exercise.commands)
-# from the worktree root. The args reach it as "$@". Prints its output, then "exit status: N", and exits with N.
+# run.sh [--tail N | --full] <name> [args...]    Run a command named in .jks/checks.json (commands or exercise.commands)
+# from the worktree root. The args reach it as "$@". Prints its output (capped at JKS_RUN_MAX_LINES=200 by default,
+# with full output saved to a log file when truncated), then "exit status: N", and exits with N.
 set -uo pipefail
 tail_n=""
+full=0
 while [ $# -gt 0 ]; do
   case $1 in
     --tail) tail_n=${2:--}; shift; [ $# -gt 0 ] && shift ;;
     --tail=*) tail_n=${1#--tail=}; shift ;;
+    --full) full=1; shift ;;
     --) shift; break ;;
     *) break ;;
   esac
 done
 if [ -n "$tail_n" ] && ! [[ $tail_n =~ ^[1-9][0-9]*$ ]]; then
   echo "run.sh: --tail needs a positive line count, got '$tail_n'" >&2
+  exit 2
+fi
+max_lines=${JKS_RUN_MAX_LINES:-200}
+if ! [[ $max_lines =~ ^[0-9]+$ ]]; then
+  echo "run.sh: JKS_RUN_MAX_LINES needs a non-negative integer, got '$max_lines'" >&2
   exit 2
 fi
 
@@ -48,6 +56,25 @@ if [ -n "$tail_n" ]; then
   status=$?
   tail -n "$tail_n" "$out"
   rm -f "$out"
+elif [ "$full" = 0 ] && [ "$max_lines" -gt 0 ]; then
+  out=$(mktemp)
+  bash -c "$cmd" "$name" "$@" > "$out" 2>&1
+  status=$?
+  total=$(awk 'END { print NR }' "$out")
+  if [ "$total" -le "$max_lines" ]; then
+    cat "$out"
+    rm -f "$out"
+  else
+    safe=$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_')
+    log=".jks/tasks/.run-logs/${safe}-$(date +%Y%m%d-%H%M%S)-$$.log"
+    if mkdir -p .jks/tasks/.run-logs 2>/dev/null && cp "$out" "$log" 2>/dev/null; then
+      rm -f "$out"
+    else
+      log=$out
+    fi
+    echo "... (showing last $max_lines of $total lines; full output: $log)"
+    tail -n "$max_lines" "$log"
+  fi
 else
   bash -c "$cmd" "$name" "$@" 2>&1
   status=$?

@@ -24,9 +24,10 @@ You own one task from start to finish. How you get there is up to you.
 - Every criterion in `task.json.acceptance` is met and has a test that would fail without your change.
 - Every command in `.jks/checks.json` passes. Run them yourself before you stop, each as
   `bash .agents/plugins/jks/bin/run.sh <name>`.
-- Your work is committed on the current branch. Nothing is left uncommitted.
 - `.jks/tasks/<id>/impl-notes.md` exists and says what changed, how you verified it (commands and
   results), and what you did not verify.
+- Unless the prompt says the pipeline commits for you, commit your work on the current branch with
+  nothing left uncommitted.
 
 ## Boundaries
 

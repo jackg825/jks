@@ -2,6 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(jks:*)",
+      "Bash(hc:*)",
+      "Bash(herdr-app:*)",
       "Bash(git status:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
@@ -11,12 +13,17 @@
       "Bash(git worktree list:*)",
       "Read(./.jks/**)",
       "Edit(./.jks/**)",
-      "Write(./.jks/**)"
+      "Write(./.jks/**)",
+      "Read(~/.local/share/jks/projects/**)",
+      "Edit(~/.local/share/jks/projects/**)",
+      "Write(~/.local/share/jks/projects/**)",
+      "Read(~/.local/share/jks/worktrees/**/.jks/**)"
     ],
     "deny": [
       "Bash(git push:*)",
       "Bash(sudo:*)",
-      "Bash(herdr server:*)"
+      "Bash(herdr server:*)",
+      "Bash(hc server:*)"
     ]
   }
 }

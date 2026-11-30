@@ -240,14 +240,16 @@ herdr-app do layout.switch --name jks
 
 ### 啟動與追蹤
 
-- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑。
-- `jks board`：現在在跑的、等你的。
-- `jks show <票>`：狀態、每輪結果、最近事件。
+- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
+- `jks board`：現在在跑的、等你的（附失敗分類標籤）。
+- `jks watch [--since <事件編號>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
+- `jks show <票> [--json]`：狀態、每輪結果、最近事件，以及失敗分類（`kind`）與遮蔽金鑰後的診斷摘錄（`diagnostic`）。
+- 在 Herdr App（`hc`）或 `herdr` 內啟動 `jks orch` 會自動把終端機／窗格註冊進 `state.db`，票結束或轉入 `needs_you` 時會透過 `hc send` 或 `herdr agent prompt` 喚醒協調者進行有界分診。
 - 完整輸出在 `.jks/tasks/<票號>/run.log`。
 
 ### 處理「待你」
 
-`jks show <票>` 或面板會寫卡在哪裡。
+`jks show <票>` 或面板會寫卡在哪裡，並自動分類 `kind`（`quota_rate_limit`、`harness_config`、`permission_denied`、`gate_misconfig`、`check_failed`、`worker_blocked`、`review_failed`、`cost_cap`、`interrupted`）與保存最多 20 行診斷摘錄；協調者分診過程會記錄 `triage-attempted`、`triage-resolved`、`triage-escalated` 事件供 `jks report` 與面板回顧頁追蹤。
 
 | 情況 | 做法 |
 |---|---|
@@ -355,7 +357,7 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 
 | `acceptance[].id` / `text` | 驗收條件，必填 |
 | `acceptance[].exercise: true` | 這條必須實際跑過產品才算通過 |
 | `limits.max_rounds` | 最多幾輪，預設 3 |
-| `limits.max_cost_usd` | 這次執行的花費上限，到了就停下來問你。只有 Claude Code 回報花費；Codex 與 agy 會記一筆 `cost-unknown` 事件，不會擋 |
+| `limits.max_cost_usd` | 這次執行的花費上限，到了就停下來問你（暫停後繼續會接續累計，重試重新起算）。只有 Claude Code 回報花費；Codex 與 agy 會記一筆 `cost-unknown` 事件，不會擋 |
 | `agents.worker.harness` / `model` / `effort` | 這張票的工作者用誰 |
 | `agents.worker.models` / `efforts` | 每輪用不同模型或思考深度，例如 `"a,a,b"`，最後一個會重複 |
 | `agents.reviewer.*` | 審查者用誰。想讓不同廠商互相檢查時在這裡換 |
@@ -378,13 +380,13 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 
 工作者與審查者跑 `checks.json` 裡定義的任何指令，都透過同一支腳本：
 
 ```bash
-bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
+bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 ```
 
 - 依名稱在主 checkout 那份 `.jks/checks.json`（外部版面是 `$JKS_HOME/projects/<專案>/checks.json`）的 `commands`、再到 `exercise.commands` 裡找，所以票的分支改不到實際執行的內容。
 - 不管從 worktree 的哪個子目錄呼叫，都以 worktree 根目錄為工作目錄，用 `bash -c` 執行。
 - 後面的參數以位置參數交給指令：在 `run` 裡需要的地方寫 `"$@"`（或 `$1`、`"${@:-預設值}"`），例如 `"run": "bash tests/try-jks.sh \"$@\""`。參數是分開傳的，裡面就算有 `$(…)` 或 `;` 也不會被腳本執行。
-- 先印出指令的輸出，最後一行是 `exit status: N`，並以 N 結束。加 `--tail N` 只印輸出的最後 N 行，再接同樣的狀態行。
+- 先印出指令的輸出，最後一行是 `exit status: N`，並以 N 結束。輸出超過 `JKS_RUN_MAX_LINES`（預設 `200` 行，設 `0` 關閉）時，會將完整輸出寫入 `.jks/tasks/.run-logs/`（唯讀環境改寫暫存檔）並只印出路徑與最後 N 行；加 `--tail N` 只印輸出的最後 N 行再接狀態行；加 `--full` 印出全部輸出。
 - 沒給名稱或名稱不存在時，列出所有定義的名稱，什麼都不跑，以非零結束。
 
 工作者與審查者的設定已經放行這支腳本，所以 `checks.json` 裡定義的指令不必再各自加進允許清單，角色也不用自己組 `cd … &&`、管線或 `echo $?`。
@@ -401,6 +403,8 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `JKS_HOME` | 狀態、worktree 與外部版面專案目錄（`projects/`）的位置 | `~/.local/share/jks` |
 | `JKS_TEMPLATE` | 外部版面用的專案範本（`jks setup` 的來源與角色檔） | jks 安裝目錄的 `project-template/` |
 | `JKS_AGY_DEFAULT_AGENT` | 設為 `1` 時連專案內版面也不傳 `--agent`，改由外部注入角色 | 未設 |
+| `JKS_FRESH_REWORK` | 設為 `1` 時每一輪退回都開新對話並參考上輪 `impl-notes`；未設時僅在連續兩輪相同失敗自動重開新對話 | 未設 |
+| `JKS_RUN_MAX_LINES` | `run.sh` 預設最多印出幾行，超過則截斷並將完整輸出寫入 log 檔（`0` 表示不限制） | `200` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 
 ## 指令速查
@@ -421,8 +425,9 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `jks note <票> "…"` | 留給下一輪的備註，接在既有備註之後；加 `--replace` 則整段取代（終端機介面與面板編輯備註時用這個） |
 | `jks prio <票> <1\|2\|3>` | 改優先度，1 最高 |
 | `jks close <票>` / `jks cancel <票>` | 合併後結案 / 取消 |
-| `jks board` / `jks report` | 現況 / 摘要 |
-| `jks orch` | 啟動協調者 |
+| `jks board` / `jks report` | 現況 / 摘要（含失敗分類與分診統計） |
+| `jks watch [--since <ID>] [--json] [--once]` | 依游標串流或讀取 SQLite 事件 |
+| `jks orch` | 啟動協調者（在 Herdr App / `herdr` 內會自動註冊喚醒目標） |
 | `jks role <plan\|investigate\|design> <票或功能>` | 單次執行選用的角色 |
 | `jks tidy` | 關掉已結束的票留下的分頁 |
 | `jks feature new "<標題>"` | 開功能 `F-<n>` |

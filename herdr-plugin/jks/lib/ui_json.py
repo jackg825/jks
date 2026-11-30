@@ -18,8 +18,8 @@ def slim(r, now):
         "ref": ref_of(r), "project": r.get("project"), "task": r.get("task"), "title": r.get("title") or "",
         "status": r.get("status"), "priority": r.get("priority") or 2, "stage": stage_text(r), "age": age_of(r, now),
         "round": r.get("round"), "max_rounds": r.get("max_rounds"), "question": r.get("question"),
-        "esc_id": r.get("esc_id"), "note": r.get("note"), "repo_dir": r.get("repo_dir"), "result": r.get("result"),
-        "state": r.get("state"), "pane": r.get("pane"),
+        "esc_id": r.get("esc_id"), "esc_kind": r.get("esc_kind"), "note": r.get("note"), "repo_dir": r.get("repo_dir"),
+        "result": r.get("result"), "state": r.get("state"), "pane": r.get("pane"),
     }
 
 
@@ -94,7 +94,8 @@ def detail(ref):
     now = int(time.time())
     out = slim(d, now)
     out.update(cost=d.get("cost_total"), events=d.get("events") or [], worktree=d.get("worktree"),
-               model=d.get("model"), harness=d.get("harness"), task_file=d.get("task_file"))
+               model=d.get("model"), harness=d.get("harness"), task_file=d.get("task_file"),
+               esc_diagnostic=d.get("esc_diagnostic"), esc_artifact=d.get("esc_artifact"))
     return out
 
 

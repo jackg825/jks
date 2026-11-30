@@ -4,22 +4,26 @@ import re
 import sqlite3
 import time
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from jks_paths import ticket_file
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+ESC_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|[P_^X][^\x1b]*\x1b\\|\[[0-?]*[ -/]*[@-~]|[@-Z\\-_])")
+CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+LINE_SPACE = {9: 32, 10: 32, 13: 32}
 ELLIPSIS = "…"
 
 TASK_COLS = ["id", "project", "task", "title", "status", "priority", "repo_dir", "note", "created_at", "updated_at", "seen_at"]
 RUN_COLS = ["id", "project", "task", "role", "kind", "round", "state", "pane", "worktree", "harness", "model",
             "started_at", "lease_until", "ended_at", "result", "cost_usd", "stage", "stage_at"]
-ESC_COLS = ["id", "at", "project", "task", "question", "answer", "answered_at"]
+ESC_COLS = ["id", "at", "project", "task", "question", "answer", "answered_at", "kind", "diagnostic", "artifact_path"]
 
 ROW_COLS = ("t.id, t.project, t.task, t.title, t.status, t.priority, t.repo_dir, t.note, t.created_at, t.updated_at, "
             "t.seen_at, r.id AS run_id, r.stage, r.stage_at, r.round, r.state AS run_state, r.result, r.harness, "
             "r.model, r.worktree, r.started_at AS run_started, r.ended_at AS run_ended, r.lease_until, "
-            "e.id AS esc_id, e.at AS esc_at, e.question")
+            "e.id AS esc_id, e.at AS esc_at, e.question, e.kind AS esc_kind, e.diagnostic AS esc_diagnostic, "
+            "e.artifact_path AS esc_artifact")
 REF = "t.project || '/' || t.task"
 FINISHED = ("done", "cancelled")
 
@@ -36,12 +40,16 @@ def width(text):
     return sum(char_width(c) for c in ANSI_RE.sub("", text))
 
 
+def sanitize(text):
+    return CTRL_RE.sub("", ESC_RE.sub("", str(text if text is not None else "")))
+
+
 def clean(text):
-    return " ".join(str(text if text is not None else "").split())
+    return " ".join(sanitize(text).split())
 
 
 def trunc(text, w):
-    text = re.sub(r"[\r\n\t]", " ", str(text if text is not None else ""))
+    text = sanitize(text).translate(LINE_SPACE)
     if w <= 0:
         return ""
     if width(text) <= w:
@@ -65,7 +73,7 @@ def fit(text, w, align="<"):
 def wrap(text, w):
     w = max(1, w)
     out = []
-    for para in str(text if text is not None else "").splitlines() or [""]:
+    for para in sanitize(text).splitlines() or [""]:
         tokens = []
         for word in re.findall(r"\S+\s*", " ".join(para.split())):
             buf = ""
@@ -162,7 +170,7 @@ def parse_filter(text):
 
 
 def parse_options(question):
-    q = question or ""
+    q = sanitize(question)
     pats = [r"\[(\w{1,2})\]\s*", r"(?:(?<=\s)|^)\((\w)\)\s*", r"(?:(?<=\s)|^)(\d{1,2})[).]\s+"]
     for pat in pats:
         marks = list(re.finditer(pat, q, re.M))
@@ -375,7 +383,7 @@ class Store:
                                          (project, task)).get("c")
         row["events"] = []
         if self.has("events", "project") and self.has("events", "task"):
-            sel = self.sel("events", ["id", "at", "type", "detail"])
+            sel = self.sel("events", ["id", "at", "type", "detail", "kind"])
             row["events"] = self.q(f"SELECT {sel} FROM main.events WHERE project = ? AND task = ? "
                                    "ORDER BY rowid DESC LIMIT 8", (project, task))
         return row
@@ -394,7 +402,7 @@ class Store:
         if rows and self.has("runs", "result"):
             names = [r["project"] for r in rows]
             ph = ", ".join("?" for _ in names)
-            ended = "state <> 'active'" if self.has("runs", "state") else "result IS NOT NULL"
+            ended = "state = 'done'" if self.has("runs", "state") else "result IS NOT NULL"
             rnd = "round" if self.has("runs", "round") else "1"
             tcol = "COALESCE(ended_at, started_at)" if self.has("runs", "ended_at") else "started_at"
             cost = f"SUM(CASE WHEN {tcol} >= ? THEN cost_usd END)" if self.has("runs", "cost_usd") else "NULL"
@@ -408,7 +416,8 @@ class Store:
         return total, rows
 
     def review(self, since, now, recent=50, lessons=30):
-        out = {"tot": {}, "durs": [], "projects": [], "rework": {}, "recent": [], "lessons": [], "daily": [],
+        out = {"tot": {}, "durs": [], "projects": [], "rework": {}, "failures": {}, "triage": {},
+               "recent": [], "lessons": [], "daily": [],
                "cancelled": 0, "asked": 0, "has_tokens": False, "repeats": {"checks": [], "files": []}}
         if not self.ready or not self.has("runs", "result"):
             return out
@@ -421,10 +430,11 @@ class Store:
         tout = "tokens_out" if has("tokens_out") else "NULL"
         out["has_tokens"] = has("tokens_in")
         ended = "state <> 'active'" if has("state") else "result IS NOT NULL"
+        failed = "state = 'done' AND result <> 'approved'" if has("state") else "result <> 'approved'"
         where, args = f"{ended} AND {end} >= ?", [since or 0]
         agg = (f"SUM(result = 'approved') AS done, SUM(result = 'approved' AND {rnd} = 1) AS first, "
                f"AVG(CASE WHEN result = 'approved' THEN {rnd} END) AS rounds, COUNT(*) AS runs, "
-               f"SUM(result <> 'approved') AS failed, SUM({cost}) AS cost, SUM({dur}) AS secs, "
+               f"SUM({failed}) AS failed, SUM({cost}) AS cost, SUM({dur}) AS secs, "
                f"SUM({tin}) AS tin, SUM({tout}) AS tout")
         out["tot"] = self.one(f"SELECT {agg} FROM main.runs WHERE {where}", args)
         out["durs"] = sorted(r["d"] for r in self.q(
@@ -435,6 +445,9 @@ class Store:
             for r in self.q("SELECT type, COUNT(*) AS n FROM main.events WHERE at >= ? AND type IN "
                             "('checks-failed', 'changes-requested', 'harness-error', 'interrupted') GROUP BY type", args):
                 out["rework"][r["type"]] = r["n"]
+            for r in self.q("SELECT type, COUNT(*) AS n FROM main.events WHERE at >= ? AND type IN "
+                            "('triage-attempted', 'triage-resolved', 'triage-escalated') GROUP BY type", args):
+                out["triage"][r["type"]] = r["n"]
             rows = self.q("SELECT at, project, task, detail FROM main.events WHERE type = 'lesson' AND at >= ? "
                           "ORDER BY at DESC, id DESC LIMIT ?", args + [lessons])
             out["lessons"] = rows[:lessons]
@@ -449,6 +462,10 @@ class Store:
                                         key=lambda r: (-r["tickets"], r["name"])) for k, v in seen.items()}
         if self.has("escalations", "at"):
             out["asked"] = self.one("SELECT COUNT(*) AS n FROM main.escalations WHERE at >= ?", args).get("n") or 0
+            if self.has("escalations", "kind"):
+                for r in self.q("SELECT kind, COUNT(*) AS n FROM main.escalations WHERE at >= ? AND kind IS NOT NULL "
+                                "AND kind <> '' GROUP BY kind ORDER BY n DESC, kind", args):
+                    out["failures"][r["kind"]] = r["n"]
         if self.mode == "tasks" and self.has("tasks", "updated_at"):
             out["cancelled"] = self.one("SELECT COUNT(*) AS n FROM main.tasks WHERE status = 'cancelled' "
                                         "AND updated_at >= ?", args).get("n") or 0
@@ -458,11 +475,12 @@ class Store:
             f"SELECT project, task, {title} AS title, {rnd} AS round, {dur} AS secs, {cost} AS cost, {tin} AS tin, "
             f"{tout} AS tout, {end} AS at FROM main.runs r WHERE {where} AND result = 'approved' "
             f"ORDER BY {end} DESC LIMIT ?", args + [recent])
-        m = midnight(now)
+        today = datetime.fromtimestamp(now).date()
+        start_ts = int(datetime.combine(today - timedelta(days=13), datetime.min.time()).timestamp())
         days = {r["d"]: r["n"] for r in self.q(
-            f"SELECT CAST(({end} - ?) / 86400.0 + 1000 AS INTEGER) - 1000 AS d, COUNT(*) AS n FROM main.runs "
-            f"WHERE result = 'approved' AND {end} >= ? GROUP BY d", [m, m - 13 * 86400])}
-        out["daily"] = [days.get(i, 0) for i in range(-13, 1)]
+            f"SELECT date({end}, 'unixepoch', 'localtime') AS d, COUNT(*) AS n FROM main.runs "
+            f"WHERE result = 'approved' AND {end} >= ? GROUP BY d", [start_ts])}
+        out["daily"] = [days.get((today + timedelta(days=i)).isoformat(), 0) for i in range(-13, 1)]
         return out
 
     def repos(self):

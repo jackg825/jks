@@ -111,13 +111,21 @@ without escalating, keeping its worktree and saved agent session (`conversation_
 queues it again with the saved session (pass `--fresh` to drop the session and continue from the branch).
 `jks review <ref>` reruns only the reviewer.
 
+When a run escalates (`needs_you`), `run-task.sh` classifies the failure `kind` (`quota_rate_limit`,
+`harness_config`, `permission_denied`, `gate_misconfig`, `check_failed`, `worker_blocked`, `review_failed`,
+`cost_cap`, `interrupted`) and stores a redacted, bounded diagnostic excerpt in `state.db` (`jks show <ref> --json`).
+In Herdr App (`hc`) and `herdr` modes, `jks orch` registers its terminal/pane in `state.db` so `tell()` wakes
+the orchestrator on `needs_you` and `approved`; `jks watch [--since <id>] [--json] [--once]` streams new events
+from a cursor. `jks start` claims the ticket synchronously before async tab/pane launch so back-to-back
+`jks tick` calls never double-start the same ticket.
+
 ## Gates
 
 Optional fields; a ticket without them runs as before.
 
 | Field | Effect |
 |---|---|
-| `limits.max_cost_usd` in task.json (default `JKS_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost counts within one run only. Codex and agy report no cost: with a cap set, a run on them records one `cost-unknown` event and continues |
+| `limits.max_cost_usd` in task.json (default `JKS_MAX_COST_USD`) | escalates once this run's cost reaches it; no worker or reviewer call starts past it. Cost carries across pause/resume; `retry` starts fresh. Codex and agy report no cost: with a cap set, a run on them records one `cost-unknown` event and continues |
 | `agents.worker.models` (`"a,b"`) | model per round, the last one repeats; falls back to `agents.worker.model` / `JKS_WORKER_MODEL` |
 | `"tests": {"paths": ["tests/"], "run": "pytest {files}"}` in `.jks/checks.json` | fail-first check: changed test files are run on the base commit; the outcome (`fails_on_base`, `passes_on_base`, `no_test_changes`, `not_configured`) is in `fail-first.json`, never fails the gate |
 | `verify.fail_first: false` in task.json | skips the fail-first check for that ticket |
@@ -126,7 +134,9 @@ Optional fields; a ticket without them runs as before.
 | `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
 Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
-listed in `unproven.md` and on the ticket. Two rounds failing the same way ask the worker for a
+listed in `unproven.md` and on the ticket. Two rounds failing the same way clear the worker's saved
+session for a fresh rework round (also opt-in for every rework round via `JKS_FRESH_REWORK=1`, recorded
+as `fresh-rework`), point the worker at the branch diff and prior `impl-notes`, and ask for a
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
@@ -145,7 +155,7 @@ or anything under `.agents/plugins/jks/`; in the outside layout, any path under 
 Workers and reviewers run every command defined in `.jks/checks.json` through one script:
 
 ```bash
-bash .agents/plugins/jks/bin/run.sh [--tail N] <name> [arguments]
+bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <name> [arguments]
 ```
 
 - It looks `<name>` up in `commands` and then `exercise.commands` of the main checkout's
@@ -155,8 +165,10 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <name> [arguments]
 - Further arguments reach the command as positional parameters: write `"$@"` (or `$1`, `"${@:-default}"`)
   in `run` where they belong, for example `"run": "bash tests/try-jks.sh \"$@\""`. They are passed as
   separate arguments, so `$(…)` or `;` inside one is not executed by the script.
-- It prints the command output, then `exit status: N`, and exits with N. `--tail N` keeps only the last
-  N lines of output before that status line.
+- It prints the command output, then `exit status: N`, and exits with N. Output longer than
+  `JKS_RUN_MAX_LINES` (default `200`, `0` disables) is truncated to the last N lines and the full output
+  is saved to `.jks/tasks/.run-logs/` (falling back to a temp file when read-only) with its path printed.
+  `--tail N` keeps only the last N lines before that status line; `--full` prints all lines.
 - With no name, or a name that is not defined, it lists the defined names, runs nothing and exits 2.
 
 The worker and reviewer settings allow this script, so a command defined in `checks.json`

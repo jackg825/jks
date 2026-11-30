@@ -3,11 +3,15 @@
     "allow": [
       "command(jks)",
       "command(herdr)",
-      "write_file(.jks/)"
+      "command(hc)",
+      "command(herdr-app)",
+      "write_file(.jks/)",
+      "write_file(~/.local/share/jks/projects/)"
     ],
     "deny": [
       "command(git push)",
-      "command(herdr server stop)"
+      "command(herdr server stop)",
+      "command(hc server stop)"
     ]
   }
 }
