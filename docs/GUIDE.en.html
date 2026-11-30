@@ -354,7 +354,7 @@ jks feature show F-1</code></pre>
         <ul class="clean">
           <li><code>silencers.sh</code> catches inline code directives only—not config files (<code>analysis_options.yaml</code>, <code>pyproject.toml</code>, <code>.eslintrc.*</code>, <code>tsconfig.json</code>).</li>
           <li><code>JKS_MAX_COST_USD</code> does not cap subscription <code>agy</code> runs (tokens are tracked in <code>state.db</code> and the Review tab; no token cap yet).</li>
-          <li>Background <code>jks</code> roles (<code>JKS_ROLE</code> set) strictly <code>deny</code> push/PR/merge/deploy; interactive sessions (<code>JKS_ROLE</code> unset) use <code>force_ask</code> confirmation in in-repo layout.</li>
+          <li>Background <code>jks</code> roles (<code>JKS_ROLE</code> set) strictly <code>deny</code> push/PR/merge/deploy; interactive sessions (<code>JKS_ROLE</code> unset) allow routine push &amp; PR create/merge/close without extra popups and reserve <code>force_ask</code> for destructive/deploy/bypass commands (<code>push --force/-f</code>, <code>reset --hard</code>, <code>deploy</code>, <code>sudo</code>, <code>--no-verify</code>).</li>
           <li>Outside-layout real-model E2E is verified on <code>agy</code> (fake stubs for Claude/Codex); Herdr App GUI actions are verified via <code>herdr-app check</code> and Node tests.</li>
         </ul>
       </div>

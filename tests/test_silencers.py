@@ -231,9 +231,28 @@ class PretoolBypassGuard(unittest.TestCase):
         ):
             self.assertEqual(self.guard(ok), "", ok)
 
-    def test_interactive_session_without_jks_role_prompts_instead_of_denying(self):
-        for cmd in ("git push origin main", "gh pr create --fill", "git reset --hard HEAD"):
+    def test_interactive_session_prompts_only_for_destructive_commands_while_roles_deny_all(self):
+        for cmd in (
+            "git push --force origin main",
+            "git push -f origin feat",
+            "git push --force-with-lease origin feat",
+            "git push origin +main",
+            "git reset --hard HEAD",
+            "git commit --no-verify -m x",
+            "firebase deploy",
+            "sudo ls",
+        ):
             self.assertIn('"decision": "force_ask"', self.guard(cmd, role=None), cmd)
+            self.assertIn('"decision": "deny"', self.guard(cmd, role="worker"), cmd)
+        for cmd in (
+            "git push -u origin feat/branch",
+            "git push origin main",
+            "git push --follow-tags origin main",
+            "gh pr create --fill",
+            "gh pr merge 2 --squash --delete-branch",
+            "gh pr close 2",
+        ):
+            self.assertEqual(self.guard(cmd, role=None), "", cmd)
             self.assertIn('"decision": "deny"', self.guard(cmd, role="worker"), cmd)
         for ok in ("jks board", "git commit -m 'interactive commit'"):
             self.assertEqual(self.guard(ok, role=None), "", ok)

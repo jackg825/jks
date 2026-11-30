@@ -626,7 +626,7 @@
           <rect x="680" y="185" width="280" height="135" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
           <text x="696" y="209" font-size="13" font-weight="700" fill="var(--warn)">⑥ 人類終極邊界</text>
           <text x="696" y="232" font-size="11" fill="var(--ink)">• 審 diff、review.json 與 unproven.md</text>
-          <text x="696" y="252" font-size="11" fill="var(--ink)">• 背景角色死擋 push/PR；互動須 force_ask 確認</text>
+          <text x="696" y="252" font-size="11" fill="var(--ink)">• 背景死擋 push/PR；互動僅破壞性彈 force_ask</text>
           <text x="696" y="272" font-size="11" fill="var(--ink)">• 審查 .json linter 設定檔的規則放寬</text>
           <text x="696" y="294" font-size="11" fill="var(--muted)">• 跑完 5–10 票再用數據決定要不要減法</text>
 
@@ -702,7 +702,7 @@
           <text x="34" y="310" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--warn)">L3 獨立驗收（review.sh + run-task.sh）</tspan>：要求 exercise 實跑證據、無 command 的發現歸 unproven.md、事後核對 reviewer 未動 HEAD/tracked/untracked</text>
 
           <rect x="20" y="336" width="940" height="44" rx="8" fill="var(--danger-soft)" stroke="var(--danger)"/>
-          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 人類把關（高風險確認）</tspan>：背景 jks 角色死擋 push/PR/merge/deploy；互動對話（無 JKS_ROLE）觸發 force_ask 確認，並把關 lint 設定檔放寬</text>
+          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 人類把關（高風險確認）</tspan>：背景 jks 角色死擋 push/PR/merge/deploy；互動僅破壞性／上線／繞過防線彈 force_ask，並把關 lint 設定檔放寬</text>
         </svg>
         <figcaption>圖 2：上方為每張票的實際狀態機，下方誠實標出四層各自擋得住與擋不住的邊界（公理本身屬模型自律，不算硬防線）。</figcaption>
       </figure>

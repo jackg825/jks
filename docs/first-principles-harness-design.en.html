@@ -337,7 +337,7 @@
           <rect x="680" y="185" width="280" height="135" rx="10" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8"/>
           <text x="696" y="209" font-size="13" font-weight="700" fill="var(--warn)">⑥ Human Boundary</text>
           <text x="696" y="232" font-size="11" fill="var(--ink)">• Inspect diff, review.json &amp; unproven.md</text>
-          <text x="696" y="252" font-size="11" fill="var(--ink)">• Background denies push/PR; interactive force_ask</text>
+          <text x="696" y="252" font-size="11" fill="var(--ink)">• Background denies push/PR; interactive destructive-only</text>
           <text x="696" y="272" font-size="11" fill="var(--ink)">• Reviews linter config changes (.json/.yaml)</text>
           <text x="696" y="294" font-size="11" fill="var(--muted)">• Qualitative observation over 5–10 real tickets</text>
 
@@ -407,7 +407,7 @@
           <text x="34" y="310" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--warn)">L3 Independent Verification (review.sh + run-task.sh)</tspan>: Exercised evidence check, unproven findings split, post-review HEAD/tracked/untracked audit</text>
 
           <rect x="20" y="336" width="940" height="44" rx="8" fill="var(--danger-soft)" stroke="var(--danger)"/>
-          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 Human Boundary</tspan>: Background roles strictly deny push/PR/merge/deploy; interactive sessions use force_ask; human reviews config relaxations</text>
+          <text x="34" y="362" font-size="11.5" fill="var(--ink)"><tspan font-weight="700" fill="var(--danger)">L4 Human Boundary</tspan>: Background roles deny push/PR/merge/deploy; interactive reserves force_ask for destructive/deploy/bypass; human reviews config changes</text>
         </svg>
         <figcaption>Figure 2: Pipeline state machine and honest enforcement boundaries (axioms are model guidance, not hard enforcement).</figcaption>
       </figure>
