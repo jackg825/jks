@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>jks Documentation｜Operational Guide, Architecture &amp; Design Evidence</title>
+  <style>
+    :root {
+      --bg-light: #f6f5f0; --bg-dark: #0f1413;
+      --surface-light: #ffffff; --surface-dark: #161e1c;
+      --surface-alt-light: #eaefe9; --surface-alt-dark: #1e2926;
+      --ink-light: #162421; --ink-dark: #e6efec;
+      --muted-light: #4a5e58; --muted-dark: #9cb2ab;
+      --line-light: #cad4cc; --line-dark: #2c3d38;
+      --accent-light: #145a4b; --accent-dark: #63d4ba;
+      --accent-soft-light: #e1f0ec; --accent-soft-dark: #16332c;
+      --blue-light: #1d4d78; --blue-dark: #7ab8f5;
+      --blue-soft-light: #e4eef9; --blue-soft-dark: #192b3d;
+      --focus-light: #b86c00; --focus-dark: #ffd166;
+      --thumb-light: #637670; --thumb-dark: #809690;
+      --track-light: #e6ebe5; --track-dark: #18211f;
+
+      --bg: var(--bg-light); --surface: var(--surface-light); --surface-alt: var(--surface-alt-light);
+      --ink: var(--ink-light); --muted: var(--muted-light); --line: var(--line-light);
+      --accent: var(--accent-light); --accent-soft: var(--accent-soft-light);
+      --blue: var(--blue-light); --blue-soft: var(--blue-soft-light);
+      --focus: var(--focus-light); --thumb: var(--thumb-light); --track: var(--track-light);
+
+      --sans: "Inter", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      --serif: Georgia, "Noto Serif TC", "Times New Roman", serif;
+      --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--thumb) var(--track);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --surface: var(--surface-dark); --surface-alt: var(--surface-alt-dark);
+        --ink: var(--ink-dark); --muted: var(--muted-dark); --line: var(--line-dark);
+        --accent: var(--accent-dark); --accent-soft: var(--accent-soft-dark);
+        --blue: var(--blue-dark); --blue-soft: var(--blue-soft-dark);
+        --focus: var(--focus-dark); --thumb: var(--thumb-dark); --track: var(--track-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --blue: light-dark(var(--blue-light), var(--blue-dark));
+        --blue-soft: light-dark(var(--blue-soft-light), var(--blue-soft-dark));
+        --focus: light-dark(var(--focus-light), var(--focus-dark));
+        --thumb: light-dark(var(--thumb-light), var(--thumb-dark));
+        --track: light-dark(var(--track-light), var(--track-dark));
+      }
+    }
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: var(--thumb); }
+      ::-webkit-scrollbar-track { background: var(--track); }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.65; }
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important;
+      width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important;
+      border: 0 !important; white-space: nowrap !important;
+    }
+    .skip-link:focus {
+      position: fixed; inset-block-start: 1rem; inset-inline-start: 1rem; z-index: 100;
+      padding: 0.65rem 1rem; background: var(--surface); color: var(--ink);
+      border: 2px solid var(--focus); border-radius: 0.5rem; font-weight: 700; text-decoration: none;
+    }
+    :where(a:any-link):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .container { max-inline-size: 64rem; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem); }
+    header.site-header { background: var(--surface); border-block-end: 1px solid var(--line); padding-block: clamp(1.75rem, 4vw, 2.75rem) 1.6rem; }
+    .eyebrow { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-block-end: 0.8rem; }
+    .pill { font-size: 0.78rem; font-weight: 600; padding: 0.2rem 0.62rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-alt); }
+    .pill.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .pill.blue { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+    h1 { font-family: var(--serif); font-size: clamp(1.75rem, 3.4vw, 2.45rem); line-height: 1.22; margin: 0 0 0.65rem; }
+    .lead { color: var(--muted); max-inline-size: 62ch; margin: 0; }
+    main { padding-block: 2rem 3.5rem; }
+    h2 { font-family: var(--serif); font-size: clamp(1.25rem, 2vw, 1.55rem); margin: 0 0 1rem; padding-block-end: 0.4rem; border-block-end: 2px solid var(--line); }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-block-end: 2rem; }
+    article.card {
+      display: grid; grid-template-rows: auto 1fr auto; gap: 0.65rem;
+      background: var(--surface); border: 1px solid var(--line); border-inline-start: 4px solid var(--accent);
+      border-radius: 0.75rem; padding: 1.05rem 1.2rem;
+    }
+    article.card.blue { border-inline-start-color: var(--blue); }
+    article.card h3 { margin: 0; font-size: 1.08rem; }
+    article.card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    article.card footer { display: flex; flex-wrap: wrap; gap: 0.55rem; padding-block-start: 0.35rem; }
+    .doc-link {
+      display: inline-flex; align-items: center; min-block-size: 2.25rem;
+      padding: 0.35rem 0.8rem; border-radius: 0.45rem; font-size: 0.88rem; font-weight: 600;
+      text-decoration: none; border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+    }
+    .doc-link:hover { background: var(--accent); color: var(--surface); }
+    .doc-link.secondary { border-color: var(--line); color: var(--ink); background: var(--surface-alt); }
+    .doc-link.secondary:hover { border-color: var(--accent); color: var(--accent); }
+    code { font-family: var(--mono); font-size: 0.88em; background: var(--surface-alt); padding: 0.08rem 0.34rem; border-radius: 0.28rem; border: 1px solid var(--line); }
+    footer.site-footer { border-block-start: 1px solid var(--line); background: var(--surface); padding-block: 1.3rem 2rem; color: var(--muted); font-size: 0.88rem; }
+    footer.site-footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="eyebrow">
+        <span class="pill accent">jks Documentation</span>
+        <span class="pill blue">agy · Claude Code · Codex</span>
+        <span class="pill">MIT License</span>
+      </div>
+      <h1 id="main-content" tabindex="-1">jks Harness Documentation</h1>
+      <p class="lead">
+        A small coding-ticket harness running a worker, a deterministic script gate, and one fresh-context reviewer, with state stored in SQLite and git. Bilingual documentation in English and <span lang="zh-Hant-TW">繁體中文</span>.
+      </p>
+    </div>
+  </header>
+
+  <main class="container">
+    <h2>Guides &amp; Architecture</h2>
+    <div class="card-grid">
+      <article class="card">
+        <h3>Operational Guide</h3>
+        <p>First-time setup, outside-layout isolation, dual-track Herdr workflow, gates, cross-repo contracts, and CLI cheat sheet.</p>
+        <footer>
+          <a class="doc-link" href="./GUIDE.en.html">English <span class="visually-hidden">Operational Guide</span></a>
+          <a class="doc-link secondary" href="./GUIDE.zh-TW.html" lang="zh-Hant-TW">繁體中文 <span class="visually-hidden">操作指南</span></a>
+        </footer>
+      </article>
+
+      <article class="card blue">
+        <h3>Architecture Overview</h3>
+        <p>Physical folder trees, personal/work isolation topology, 4-layer enforcement boundaries, worked examples, and the 5 O(1) axioms.</p>
+        <footer>
+          <a class="doc-link" href="./first-principles-harness-design.en.html">English <span class="visually-hidden">Architecture Overview</span></a>
+          <a class="doc-link secondary" href="./first-principles-harness-design.zh-TW.html" lang="zh-Hant-TW">繁體中文 <span class="visually-hidden">架構總覽</span></a>
+        </footer>
+      </article>
+
+      <article class="card">
+        <h3>Design Rationale &amp; Evidence</h3>
+        <p>Every major architectural decision mapped to local measurements, 5 falsified assumptions, revisit triggers, and open blind spots.</p>
+        <footer>
+          <a class="doc-link" href="./design-rationale-and-evidence.en.html">English <span class="visually-hidden">Design Rationale and Evidence</span></a>
+          <a class="doc-link secondary" href="./design-rationale-and-evidence.zh-TW.html" lang="zh-Hant-TW">繁體中文 <span class="visually-hidden">推導與證據手冊</span></a>
+        </footer>
+      </article>
+
+      <article class="card blue">
+        <h3>Design Evolution Journey</h3>
+        <p>Chronological record of how the design evolved across 12 turning points, three red-team reviews, and live end-to-end tests.</p>
+        <footer>
+          <a class="doc-link" href="./harness-design-journey.en.html">English <span class="visually-hidden">Design Evolution Journey</span></a>
+          <a class="doc-link secondary" href="./harness-design-journey.zh-TW.html" lang="zh-Hant-TW">繁體中文 <span class="visually-hidden">設計演進紀錄</span></a>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>
+        Repository: <a href="https://github.com/jackg825/jks">github.com/jackg825/jks</a> ·
+        Markdown Guide (<span lang="zh-Hant-TW">繁體中文</span>): <a href="https://github.com/jackg825/jks/blob/main/docs/GUIDE.zh-TW.md">docs/GUIDE.zh-TW.md</a> ·
+        License: <a href="https://github.com/jackg825/jks/blob/main/LICENSE">MIT</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

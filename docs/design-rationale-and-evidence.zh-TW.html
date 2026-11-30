@@ -165,7 +165,7 @@
         <div class="eyebrow">
           <span class="pill accent">推導與證據手冊</span>
           <span class="pill danger">歡迎反駁與糾錯</span>
-          <span class="pill">2026-11-30 · 170 tests OK</span>
+          <span class="pill">2026-11-30 · 168 tests OK</span>
         </div>
         <a class="lang-link" href="./design-rationale-and-evidence.en.html" lang="en">English Version</a>
       </div>
@@ -370,7 +370,7 @@
           </ul>
         </li>
         <li><strong>最終版真實模型 E2E（<code>matcher:"*"</code>＋<code>finish</code> 補齊後）</strong>：於零 <code>.jks/</code> 暫存 repo 跑 <code>jks start T-1</code>（<code>gemini-4-neon-medium</code>）→ Round 1 gate 抓 <code>uncommitted __pycache__/</code> → Round 2 嚴守 <code>scope.paths</code> 自癒 → Reviewer 首輪吐合法 <code>review.json</code>（<code>exercised 1, test 1, none 0</code>）→ <code>APPROVED jks/T-1 @ 345d467</code>，累計 <code>tokens_in: 705707</code>、<code>tokens_out: 11915</code>，三份 <code>.err</code> 全為 0 bytes，主 repo <code>porcelain=""</code>。</li>
-        <li><strong>自動化測試套件</strong>：<code>bash .agents/plugins/jks/bin/run.sh tests</code>（含 Node）→ <strong><code>Ran 170 tests in 201.902s — OK</code>（0 skipped）</strong>；<code>syntax</code>、<code>json</code>、<code>silencers.sh --staged</code>、<code>herdr-app check</code>、<code>agy plugin validate</code>、HTML/SVG 嚴格 XML 驗證皆通過。</li>
+        <li><strong>自動化測試套件</strong>：<code>bash .agents/plugins/jks/bin/run.sh tests</code>（含 Node）→ 移除棄用 <code>kb</code> 後 <strong><code>168 tests OK (0 skipped)</code></strong>（移除前為 170）；<code>syntax</code>、<code>json</code>、<code>silencers.sh --staged</code>、<code>herdr-app check</code>、<code>agy plugin validate</code>、HTML/SVG 嚴格 XML 驗證皆通過。</li>
       </ul>
     </section>
 
@@ -397,12 +397,14 @@
   <footer class="site-footer">
     <div class="container">
       <p>
-        其他文件：<a href="./first-principles-harness-design.zh-TW.html">架構總覽（中文）</a> ·
+        其他文件：<a href="./index.html">文件首頁</a> ·
+        <a href="./first-principles-harness-design.zh-TW.html">架構總覽（中文）</a> ·
         <a href="./GUIDE.zh-TW.html">操作指南（中文）</a> ·
         <a href="./harness-design-journey.zh-TW.html">演進紀錄（中文）</a> ·
-        <a href="./design-rationale-and-evidence.en.html" lang="en">English Version</a>
+        <a href="./design-rationale-and-evidence.en.html" lang="en">English Version</a> ·
+        <a href="https://github.com/jackg825/jks">GitHub</a>
       </p>
-      <p>2026-11-30｜與 <code>jks</code> 實作同步（170 tests OK, 0 skipped）。</p>
+      <p>2026-11-30｜與 <code>jks</code> 實作同步（168 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>

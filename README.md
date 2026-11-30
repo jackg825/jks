@@ -10,12 +10,14 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 
 ## Documentation
 
-| Topic | English (HTML) | 繁體中文 (HTML) | Markdown |
+HTML guides are hosted via [GitHub Pages](https://jackg825.github.io/jks/) (or open `docs/*.html` locally after cloning):
+
+| Topic | English (Web) | 繁體中文 (Web) | Markdown |
 |---|---|---|---|
-| Operational guide (`jks` + Herdr + work-machine isolation) | [docs/GUIDE.en.html](docs/GUIDE.en.html) | [docs/GUIDE.zh-TW.html](docs/GUIDE.zh-TW.html) | [docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md) |
-| Final harness architecture overview (trees, diagrams, axioms) | [docs/first-principles-harness-design.en.html](docs/first-principles-harness-design.en.html) | [docs/first-principles-harness-design.zh-TW.html](docs/first-principles-harness-design.zh-TW.html) | — |
-| Design rationale, falsified assumptions & evidence brief | [docs/design-rationale-and-evidence.en.html](docs/design-rationale-and-evidence.en.html) | [docs/design-rationale-and-evidence.zh-TW.html](docs/design-rationale-and-evidence.zh-TW.html) | — |
-| Design evolution record (turning points & 3 red-team reviews) | [docs/harness-design-journey.en.html](docs/harness-design-journey.en.html) | [docs/harness-design-journey.zh-TW.html](docs/harness-design-journey.zh-TW.html) | — |
+| Operational guide (`jks` + Herdr + work-machine isolation) | [GUIDE.en.html](https://jackg825.github.io/jks/GUIDE.en.html) | [GUIDE.zh-TW.html](https://jackg825.github.io/jks/GUIDE.zh-TW.html) | [docs/GUIDE.zh-TW.md](docs/GUIDE.zh-TW.md) |
+| Final harness architecture overview (trees, diagrams, axioms) | [first-principles-harness-design.en.html](https://jackg825.github.io/jks/first-principles-harness-design.en.html) | [first-principles-harness-design.zh-TW.html](https://jackg825.github.io/jks/first-principles-harness-design.zh-TW.html) | — |
+| Design rationale, falsified assumptions & evidence brief | [design-rationale-and-evidence.en.html](https://jackg825.github.io/jks/design-rationale-and-evidence.en.html) | [design-rationale-and-evidence.zh-TW.html](https://jackg825.github.io/jks/design-rationale-and-evidence.zh-TW.html) | — |
+| Design evolution record (turning points & 3 red-team reviews) | [harness-design-journey.en.html](https://jackg825.github.io/jks/harness-design-journey.en.html) | [harness-design-journey.zh-TW.html](https://jackg825.github.io/jks/harness-design-journey.zh-TW.html) | — |
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
 
@@ -24,15 +26,17 @@ Status: experimental. Claude Code, Codex, and `agy` have each run a whole ticket
 | Path | What it is |
 |---|---|
 | `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline and state |
-| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
-| `herdr-plugin/jks/adapters/` | one adapter per harness |
-| `herdr-app/` | control-centre mod for Herdr App and its installer |
-| `project-template/` | files a project needs: `.jks/` and the role definitions under `.agents/` |
+| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), silencer scanner (`silencers.sh`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
+| `herdr-plugin/jks/adapters/` | one adapter per harness (`agy`, `claude`, `codex`) |
+| `plugins/` | standalone global `agy` plugins: `jks-guard` (default-deny role guard) and `first-principles` (5 axioms + interactive `record-decision` skill) |
+| `herdr-app/` | control-centre mod for [Herdr App](https://herdr.dev) (currently Traditional Chinese UI) and its installer |
+| `project-template/` | starter files a project copies (ships with a Flutter example to replace with your project's commands): `.jks/` and role definitions under `.agents/` |
+| `docs/` | bilingual HTML/Markdown guides, architecture diagrams, and GitHub Pages entry (`index.html`) |
+| `tests/` | stub-driven Python `unittest` suite and fake harness binaries |
 
 ## Requirements
 
-`bash`, `git`, `jq`, `python3` (standard library only), and at least one harness CLI. For the panel:
-Herdr App.
+macOS or Linux (`bash` 3.2+, `git`, `jq`, `python3` standard library only), plus at least one supported harness CLI: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). For the optional control-centre panel: [Herdr App](https://herdr.dev). Note: this repository's `.agents` is a symlink to `project-template/.agents`.
 
 ## Set up a project
 
@@ -164,3 +168,7 @@ python3 -m unittest discover -s tests
 
 Runs `tests/test_gates.py` (pipeline with a fake `claude`), `tests/test_run_script.py` (the run script)
 and the other `tests/test_*.py` modules.
+
+## License
+
+[MIT](LICENSE)

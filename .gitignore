@@ -7,3 +7,4 @@ __pycache__/
 .env
 .trial/
 /archive/
+gpui-kit.d.ts

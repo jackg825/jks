@@ -188,26 +188,26 @@
       <p>Prerequisites: <code>bash</code>, <code>git</code>, <code>jq</code>, <code>python3</code>, at least one harness CLI (<code>agy</code>, <code>claude</code>, or <code>codex</code>), and optionally <code>herdr-app</code>.</p>
 
       <h3>Step 1: Put <code>jks</code> on PATH and mount stable global plugins</h3>
-      <pre class="code-block"><code>export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
+      <pre class="code-block"><code>export PATH="/path/to/jks/herdr-plugin/jks/bin:$PATH"
 
 # Copy self-contained plugins out of the dev checkout (auto-synced later by install.sh / jks setup)
 mkdir -p ~/.local/share/jks/plugins
-cp -R ~/Workspace/GitHub/jks/plugins/jks-guard \
-      ~/Workspace/GitHub/jks/plugins/first-principles \
+cp -R /path/to/jks/plugins/jks-guard \
+      /path/to/jks/plugins/first-principles \
       ~/.local/share/jks/plugins/</code></pre>
-      <p>Configure <code>~/.gemini/config/plugins.json</code> using an <strong>absolute path</strong> (<code>agy 1.5.20</code> does not expand <code>~/</code>):</p>
+      <p>Configure <code>~/.gemini/config/plugins.json</code> using an <strong>absolute path</strong> (<code>agy 1.5.20</code> does not expand <code>~/</code>; on Linux use <code>/home/&lt;you&gt;</code>):</p>
       <pre class="code-block"><code>{
   "entries": [
     { "path": "/Users/&lt;you&gt;/.local/share/jks/plugins" }
   ]
 }</code></pre>
       <div class="callout">
-        <strong>Toggle axioms independently</strong>: Add <code>"exclude": ["first-principles"]</code> to the entry above to disable the 5 axioms while keeping <code>jks-guard</code> active. Outside <code>jks</code> runs (<code>JKS_ROLE</code> unset), <code>jks-guard</code> is dormant.
+        <strong>Toggle axioms independently</strong>: Add <code>"exclude": ["first-principles"]</code> to the entry above to disable the 5 axioms and interactive <code>record-decision</code> skill while keeping <code>jks-guard</code> active. Outside <code>jks</code> runs (<code>JKS_ROLE</code> unset), <code>jks-guard</code> is dormant.
       </div>
 
       <h3>Step 2: Install the Herdr App Control Centre (optional, recommended)</h3>
       <pre class="code-block"><code># Defaults to agy (injects GUI PATH with agy/jq/herdr-app and syncs ~/.local/share/jks/plugins)
-~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
+/path/to/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
 herdr-app do layout.switch --name jks   # Ctrl-Shift-L returns to main layout</code></pre>
 
       <h3>Step 3: Initialize target repos in Outside Layout (zero repo pollution)</h3>
@@ -248,7 +248,7 @@ herdr-app do layout.switch --name jks   # Ctrl-Shift-L returns to main layout</c
           <text x="50" y="98" font-size="11" fill="var(--muted)">5 axioms active; jks-guard dormant</text>
           <rect x="328" y="58" width="275" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
           <text x="340" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">2. Explore, align specs, ship small fixes</text>
-          <text x="340" y="98" font-size="11" fill="var(--muted)">herdr-agent-state.sh updates sidebar</text>
+          <text x="340" y="98" font-size="11" fill="var(--muted)">record-decision routes rules by tier</text>
           <rect x="648" y="58" width="294" height="56" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
           <text x="660" y="79" font-size="11.5" font-weight="700" fill="var(--accent)">3. Optional pre-commit silencer check</text>
           <text x="660" y="98" font-size="11" fill="var(--muted)">silencers.sh --staged blocks inline hacks</text>
@@ -277,7 +277,7 @@ herdr-app do layout.switch --name jks   # Ctrl-Shift-L returns to main layout</c
           <line x1="485" y1="217" x2="513" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#ge-b)"/>
           <line x1="722" y1="217" x2="750" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#ge-b)"/>
         </svg>
-        <figcaption>Figure 1: Both tracks share one stable plugin directory. For multi-machine setups (MBP ↔ Mac mini), use native Herdr Tailscale <code>machine add</code>—never sync <code>state.db</code>.</figcaption>
+        <figcaption>Figure 1: Both tracks share one stable plugin directory. For multi-machine setups, use native Herdr remote machines (<code>machine add</code>)—never sync <code>state.db</code>.</figcaption>
       </figure>
     </section>
 
@@ -364,13 +364,14 @@ jks feature show F-1</code></pre>
   <footer class="site-footer">
     <div class="container">
       <p>
-        Related docs: <a href="./first-principles-harness-design.en.html">Architecture Overview (EN)</a> ·
+        Related docs: <a href="./index.html">Docs Home</a> ·
+        <a href="./first-principles-harness-design.en.html">Architecture Overview (EN)</a> ·
         <a href="./design-rationale-and-evidence.en.html">Rationale &amp; Evidence (EN)</a> ·
         <a href="./harness-design-journey.en.html">Design Journey (EN)</a> ·
         <a href="./GUIDE.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a> ·
-        <a href="../README.md">README</a>
+        <a href="https://github.com/jackg825/jks">GitHub</a>
       </p>
-      <p>2026-11-30 · Aligned with <code>jks</code> (170 tests OK, 0 skipped).</p>
+      <p>2026-11-30 · Aligned with <code>jks</code> (168 tests OK, 0 skipped).</p>
     </div>
   </footer>
 </body>

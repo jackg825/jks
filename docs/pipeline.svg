@@ -30,7 +30,7 @@
 
     <rect x="320" y="290" width="280" height="76" rx="6" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
     <text x="460" y="314" font-weight="600">腳本關卡</text>
-    <text x="460" y="335" font-size="13">範圍 · 受保護檔案 · 金鑰</text>
+    <text x="460" y="335" font-size="13">範圍 · 受保護檔案 · 金鑰 · 消音 · 契約</text>
     <text x="460" y="354" font-size="13">checks.json 的指令</text>
 
     <rect x="320" y="406" width="280" height="60" rx="6" fill="#ffffff" stroke="#1a7f37" stroke-width="1.5" stroke-dasharray="5 4"/>

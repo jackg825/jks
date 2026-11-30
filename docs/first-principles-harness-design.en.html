@@ -190,7 +190,7 @@
       </p>
 
       <div class="kpi-grid">
-        <div class="kpi"><div class="num">170 / 170</div><div class="label">Tests passing (<code>0 skipped</code>, incl. Node UI)</div></div>
+        <div class="kpi"><div class="num">168 / 168</div><div class="label">Tests passing (<code>0 skipped</code>, incl. Node UI)</div></div>
         <div class="kpi"><div class="num">5 + 1</div><div class="label">Axioms + Plain &amp; Concise (<code>exclude</code> toggle)</div></div>
         <div class="kpi"><div class="num">0 files</div><div class="label">Repo pollution in outside layout</div></div>
         <div class="kpi"><div class="num">APPROVED</div><div class="label">Real <code>agy</code> E2E under final <code>matcher:"*"</code></div></div>
@@ -225,7 +225,8 @@
 │   │   └── hooks/pretool-guard.sh
 │   └── first-principles/         #   Zero custom agents, exclude-able
 │       ├── plugin.json
-│       └── rules/AGENTS.md       #   5 axioms + Plain &amp; Concise
+│       ├── rules/AGENTS.md       #   5 axioms + Plain &amp; Concise
+│       └── skills/record-decision/SKILL.md  # Interactive 4-tier routing
 ├── herdr-plugin/jks/             # Pipeline, adapters &amp; external gates
 │   ├── bin/jks
 │   ├── adapters/{agy,claude,codex}.sh
@@ -242,7 +243,7 @@
           <div class="meta">Stays on the machine; on work machines optionally version only <code>projects/</code></div>
           <pre class="code-block"><code>~/.gemini/config/
 ├── plugins.json                  # Absolute path → ~/.local/share/jks/plugins
-└── hooks.json                    # Existing herdr-agent-state.sh (coexists)
+└── hooks.json                    # Existing global hooks (coexist)
 
 ~/.local/share/jks/               # Default $JKS_HOME
 ├── plugins/                      # Stable copy (auto-synced by install/setup)
@@ -492,7 +493,7 @@
             </tr>
             <tr>
               <th scope="row">Full test suite</th>
-              <td><code>170 tests OK (0 skipped)</code> + <code>syntax</code> / <code>json</code> / <code>herdr-app check</code> / <code>agy plugin validate</code></td>
+              <td><code>168 tests OK (0 skipped)</code> + <code>syntax</code> / <code>json</code> / <code>herdr-app check</code> / <code>agy plugin validate</code></td>
               <td>Covers UTF-8 renames, Dart skips, fail-closed bounds, parity, untracked files, tokens, Node UI</td>
               <td><span class="badge ok">Verified</span></td>
             </tr>
@@ -522,13 +523,14 @@
   <footer class="site-footer">
     <div class="container">
       <p>
-        Docs: <a href="./GUIDE.en.html">Operational Guide (EN)</a> ·
+        Docs: <a href="./index.html">Docs Home</a> ·
+        <a href="./GUIDE.en.html">Operational Guide (EN)</a> ·
         <a href="./design-rationale-and-evidence.en.html">Rationale &amp; Evidence (EN)</a> ·
         <a href="./harness-design-journey.en.html">Design Journey (EN)</a> ·
         <a href="./first-principles-harness-design.zh-TW.html" lang="zh-Hant-TW">繁體中文版</a> ·
-        <a href="../README.md">README</a>
+        <a href="https://github.com/jackg825/jks">GitHub</a>
       </p>
-      <p>2026-11-30 · Aligned with <code>jks</code> (170 tests OK, 0 skipped).</p>
+      <p>2026-11-30 · Aligned with <code>jks</code> (168 tests OK, 0 skipped).</p>
     </div>
   </footer>
 </body>

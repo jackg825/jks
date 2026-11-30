@@ -440,15 +440,15 @@
 
       <h3>步驟 1：把 <code>jks</code> 加入 PATH，並將自包含外掛複製到穩定路徑</h3>
       <pre class="code-block"><code># 加入 PATH（建議寫進 ~/.zshrc）
-export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
+export PATH="/path/to/jks/herdr-plugin/jks/bin:$PATH"
 
 # 複製自包含外掛到穩定目錄（避免切換 jks 分支影響全域 agy hook）
 mkdir -p ~/.local/share/jks/plugins
-cp -R ~/Workspace/GitHub/jks/plugins/jks-guard \
-      ~/Workspace/GitHub/jks/plugins/first-principles \
+cp -R /path/to/jks/plugins/jks-guard \
+      /path/to/jks/plugins/first-principles \
       ~/.local/share/jks/plugins/</code></pre>
 
-      <p>編輯 <code>~/.gemini/config/plugins.json</code>（<strong>實測 <code>agy 1.5.20</code> 必須寫絕對路徑，不會展開 <code>~/</code></strong>）：</p>
+      <p>編輯 <code>~/.gemini/config/plugins.json</code>（<strong>實測 <code>agy 1.5.20</code> 必須寫絕對路徑，不會展開 <code>~/</code></strong>；Linux 請改用 <code>/home/&lt;你的帳號&gt;</code>）：</p>
       <pre class="code-block"><code>{
   "entries": [
     {
@@ -457,12 +457,12 @@ cp -R ~/Workspace/GitHub/jks/plugins/jks-guard \
   ]
 }</code></pre>
       <div class="callout">
-        <strong>A/B 對照開關</strong>：要暫時關閉 5 條第一性原理公理（保留 <code>jks-guard</code> 保護）時，於該 entry 加上 <code>"exclude": ["first-principles"]</code> 即可；<code>jks-guard</code> 在非 <code>jks</code> 對話（未設 <code>JKS_ROLE</code>）時完全靜默。
+        <strong>A/B 對照開關</strong>：要暫時關閉 5 條第一性原理公理與互動專用 <code>record-decision</code> skill（保留 <code>jks-guard</code> 保護）時，於該 entry 加上 <code>"exclude": ["first-principles"]</code> 即可；<code>jks-guard</code> 在非 <code>jks</code> 對話（未設 <code>JKS_ROLE</code>）時完全靜默。
       </div>
 
       <h3>步驟 2：安裝 Herdr App 控制中心面板（選用，推薦）</h3>
       <pre class="code-block"><code># 預設 harness 為 agy（自動寫入含 agy/jq/herdr-app 的 GUI PATH 與預設模型）
-~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
+/path/to/jks/herdr-app/install.sh --repo /path/to/default-project --harness agy
 
 # 切到控制中心版面（Ctrl-Shift-L 隨時切回 main 版面）
 herdr-app do layout.switch --name jks</code></pre>
@@ -473,7 +473,7 @@ jks setup --repo /path/to/project</code></pre>
       <p>
         這會在 <code>~/.local/share/jks/projects/&lt;專案&gt;/</code> 建立 <code>checks.json</code>、<code>project.md</code>、<code>settings/</code> 與 <code>repo.path</code>，並且<strong>自動出現在 Herdr App 面板的專案切換選單</strong>（不需先開第一張票）。填入該專案的檢查指令與簡短慣例後即可開票。
       </p>
-      <p>若為個人專案且希望將檢查規則跟著程式碼進版控，亦可改用<strong>專案內版面</strong>：<code>cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/</code>。</p>
+      <p>若為個人專案且希望將檢查規則跟著程式碼進版控，亦可改用<strong>專案內版面</strong>：<code>cp -R /path/to/jks/project-template/.jks /path/to/jks/project-template/.agents /path/to/project/</code>。</p>
 
       <h3>公司電腦部署與積累方式（兩階段，免過早多管一個 Repo）</h3>
       <div class="card-grid">
@@ -515,7 +515,7 @@ jks setup --repo /path/to/project</code></pre>
 
           <rect x="328" y="58" width="275" height="56" rx="8" fill="var(--surface)" stroke="var(--line)"/>
           <text x="340" y="79" font-size="11.5" font-weight="700" fill="var(--ink)">2. 探索、對齊 Spec、小改直接做完</text>
-          <text x="340" y="98" font-size="11" fill="var(--muted)">herdr-agent-state.sh 回報左側 agents 狀態</text>
+          <text x="340" y="98" font-size="11" fill="var(--muted)">record-decision 四層分流落盤決策</text>
 
           <rect x="648" y="58" width="294" height="56" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
           <text x="660" y="79" font-size="11.5" font-weight="700" fill="var(--accent)">3. 選配 pre-commit 消音檢查</text>
@@ -552,7 +552,7 @@ jks setup --repo /path/to/project</code></pre>
           <line x1="485" y1="217" x2="513" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#g-b)"/>
           <line x1="722" y1="217" x2="750" y2="217" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#g-b)"/>
         </svg>
-        <figcaption>圖 1：兩種工作軌跡共用同一套穩定外掛與 Herdr App 介面；跨機（MBP ↔ Mac mini）透過 Herdr 原生 Tailscale <code>machine add</code> 切換操作。</figcaption>
+        <figcaption>圖 1：兩種工作軌跡共用同一套穩定外掛與 Herdr App 介面；跨機作業可透過 Herdr 原生遠端主機（<code>machine add</code>）切換，切勿同步 <code>state.db</code>。</figcaption>
       </figure>
 
       <div class="card-grid">
@@ -747,14 +747,15 @@ jks feature show F-1</code></pre>
   <footer class="site-footer">
     <div class="container">
       <p>
-        延伸閱讀：<a href="./first-principles-harness-design.zh-TW.html">第一性原理 Harness 最終架構總覽（HTML）</a> ·
+        延伸閱讀：<a href="./index.html">文件首頁</a> ·
+        <a href="./first-principles-harness-design.zh-TW.html">第一性原理 Harness 最終架構總覽（HTML）</a> ·
         <a href="./design-rationale-and-evidence.zh-TW.html">設計結論推導與證據手冊（HTML）</a> ·
         <a href="./harness-design-journey.zh-TW.html">設計演進完整紀錄（HTML）</a> ·
         <a href="./GUIDE.en.html" lang="en">English Version</a> ·
-        <a href="./GUIDE.zh-TW.md">Markdown 原檔</a> ·
-        <a href="../README.md">README</a>
+        <a href="https://github.com/jackg825/jks/blob/main/docs/GUIDE.zh-TW.md">Markdown 原檔</a> ·
+        <a href="https://github.com/jackg825/jks">GitHub</a>
       </p>
-      <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（170 tests OK, 0 skipped）。</p>
+      <p>更新日期：2026-11-30｜對應 <code>jks</code> 最新實作（168 tests OK, 0 skipped）。</p>
     </div>
   </footer>
 </body>

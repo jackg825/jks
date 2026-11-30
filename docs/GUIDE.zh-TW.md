@@ -71,6 +71,7 @@ jks close T-1
 - 改到 `scope.paths` 之外的檔案
 - 改到定義或放行檢查的檔案：`.jks/checks.json`、`.jks/settings/`、`.agents/plugins/jks/` 底下任何檔案；外部版面的專案則是 `.jks/` 底下任何檔案
 - 新增的內容看起來像金鑰或權杖
+- 新增的程式碼行（含改名檔 `AMR` 與 UTF-8 檔名）引入行內 lint／型別／跳測消音（`eslint-disable`、`@ts-ignore`、`// ignore:`、`# noqa`、`# type: ignore`、`pylint: disable`、`@SuppressWarnings`、`pytest.mark.skip/xfail`、`@unittest.skip(`、Dart `@Skip(`／`skip: true`、`it.skip(`、`t.Skip(`、`//nolint`、`#[allow(`；不掃設定檔與既有舊債；可另透過 `herdr-plugin/jks/lib/silencers.sh --staged` 掛進 git `pre-commit`）
 - `checks.json` 的 `commands` 裡任何一個指令失敗
 - 票屬於某個功能時，票資料夾裡的契約副本 `contract/` 跟功能的快照不一樣（失敗名稱 `contract`，見「跨 repo 的功能」）
 
@@ -134,7 +135,7 @@ jks close T-1
 **1. 把 `jks` 放進 PATH，設定預設模型**
 
 ```bash
-export PATH="$HOME/Workspace/GitHub/jks/herdr-plugin/jks/bin:$PATH"
+export PATH="/path/to/jks/herdr-plugin/jks/bin:$PATH"
 ```
 
 ```bash
@@ -153,7 +154,7 @@ export JKS_HARNESS=claude JKS_WORKER_MODEL=claude-opus-5-5 JKS_REVIEWER_MODEL=cl
 專案內版面：
 
 ```bash
-cp -R ~/Workspace/GitHub/jks/project-template/.jks ~/Workspace/GitHub/jks/project-template/.agents /path/to/project/
+cp -R /path/to/jks/project-template/.jks /path/to/jks/project-template/.agents /path/to/project/
 ```
 
 外部版面：
@@ -194,7 +195,7 @@ jks setup --repo /path/to/project
 **3. 裝控制中心面板（選用）**
 
 ```bash
-~/Workspace/GitHub/jks/herdr-app/install.sh --repo /path/to/project --harness agy
+/path/to/jks/herdr-app/install.sh --repo /path/to/project --harness agy
 ```
 
 `--harness` 預設為 `agy`（可選 `agy`、`claude`、`codex`，自動帶入對應預設模型並寫入包含 CLI 路徑的 `PATH` 給 Herdr App 背景分頁使用）。
@@ -359,12 +360,14 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 
 | `agents.reviewer.*` | 審查者用誰。想讓不同廠商互相檢查時在這裡換 |
 | `agents.<角色>.mode` | 交給 harness 的權限模式。agy 可設 `unattended`。所選 harness 不認得的值會在呼叫模型前被拒絕 |
 | `verify.fail_first: false` | 關掉「新測試在舊程式上跑一次」 |
+| `verify.allow_silencers: true` | 單票允許行內 lint／型別／跳測消音 |
 
 ### checks.json
 
 | 欄位 | 作用 |
 |---|---|
 | `commands[]`（`name`、`run`） | 腳本關卡依序執行，任何一個失敗就退回 |
+| `silencers: false` | 關閉此專案的行內消音關卡（預設開啟） |
 | `tests.paths` | 哪些路徑算測試檔。用於既有測試變更的追蹤 |
 | `tests.run` | 怎麼跑指定的測試檔，`{files}` 會被換成檔名。用於在舊程式上試跑新測試 |
 | `exercise.commands[]`、`exercise.notes` | 關卡不跑。交給審查者，當作允許用來實際操作產品的方式，透過下面的執行腳本跑 |
@@ -390,11 +393,13 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | 變數 | 作用 | 預設 |
 |---|---|---|
 | `JKS_HARNESS` | 預設的 harness | `agy` |
+| `JKS_ORCHESTRATOR_HARNESS` / `JKS_ORCHESTRATOR_MODEL` | `jks orch` 專用 harness（`agy`／`claude`）與預設模型 | 沿用 `JKS_HARNESS` 與對應預設模型 |
 | `JKS_WORKER_MODEL`、`JKS_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
 | `JKS_WORKER_EFFORT`、`JKS_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
 | `JKS_MAX_COST_USD` | 預設花費上限 | 無 |
 | `JKS_HOME` | 狀態、worktree 與外部版面專案目錄（`projects/`）的位置 | `~/.local/share/jks` |
 | `JKS_TEMPLATE` | 外部版面用的專案範本（`jks setup` 的來源與角色檔） | jks 安裝目錄的 `project-template/` |
+| `JKS_AGY_DEFAULT_AGENT` | 設為 `1` 時連專案內版面也不傳 `--agent`，改由外部注入角色 | 未設 |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 
 ## 指令速查
@@ -438,7 +443,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 
 - **各 harness 的驗證程度不同**。Claude Code、Codex 與 agy 皆有用真實模型跑完過整張票（含退回重做與審查者結構化輸出）；agy 外部版面另以 `gemini-4-neon-medium` 實跑通過一張完整票據。
 - **外部版面實測範圍**：Claude Code、Codex 與 agy 的轉接層各用假的 `claude`、`codex`、`agy` 跑完過整張票（工作者、腳本關卡、審查者、判定）；真實模型目前僅驗證過 `agy` 一張完整票據，Claude Code 與 Codex 尚未在外部版面用真實模型跑過。選用角色（`jks role`）與 `jks orch` 在外部版面沒有測過；選用角色的提示會寫到 `$JKS_HOME/projects/` 底下的絕對路徑，Claude Code 可能要你另外允許寫到 repository 以外。
-- **agy 外部版面需掛載全域保護外掛**：外部版面下工作區只放 `bin/run.sh`（不放 `plugin.json`），`agy.sh` 直接從外部注入角色提示與 `rules/AGENTS.md` 且不帶 `--agent`。請在 `~/.gemini/config/plugins.json` 以**絕對路徑**指向穩定的 `plugins` 目錄（實測 `agy 1.5.20` 不展開 `~/`；若常在 `jks` checkout 切換分支，建議複製到 `~/.local/share/jks/plugins` 等穩定路徑）以載入 `plugins/jks-guard`（僅在 `JKS_ROLE` 有值時啟用，對角色採工具預設拒絕白名單、路徑邊界與 shell 防護，不影響非 jks 對話）。`plugins/first-principles` 可一併載入或在 `plugins.json` 以 `"exclude": ["first-principles"]` 關閉（已實測驗證）。
+- **agy 外部版面需掛載全域保護外掛**：外部版面下工作區只放 `bin/run.sh`（不放 `plugin.json`），`agy.sh` 直接從外部注入角色提示與 `rules/AGENTS.md` 且不帶 `--agent`。請在 `~/.gemini/config/plugins.json` 以**絕對路徑**指向穩定的 `plugins` 目錄（實測 `agy 1.5.20` 不展開 `~/`；若常在 `jks` checkout 切換分支，建議複製到 `~/.local/share/jks/plugins` 等穩定路徑）以載入 `plugins/jks-guard`（僅在 `JKS_ROLE` 有值時啟用，對角色採工具預設拒絕白名單、路徑邊界與 shell 防護，不影響非 jks 對話）。`plugins/first-principles`（含 5 條工程公理與互動專用 `record-decision` 四層分流 skill）可一併載入或在 `plugins.json` 以 `"exclude": ["first-principles"]` 關閉（已實測驗證）。
 - **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。 主 checkout 的 `checks.json`、設定與票只擋得住分支上與 worktree 內的修改；工作者查得到主 checkout 的路徑，刻意去改並不會被擋。
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
 - **agy 只要有一個指令不在允許清單，那一輪就沒有輸出**。轉接層會回報成失敗，並在 `.err` 檔寫出是哪個指令。
