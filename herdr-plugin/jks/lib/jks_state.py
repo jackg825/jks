@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import sys
 import tempfile
@@ -46,23 +47,26 @@ CREATE TABLE IF NOT EXISTS features (
   hash TEXT, sources TEXT, snapshot_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 """
-STATUSES = ("draft", "queued", "running", "needs_you", "review", "done", "cancelled")
+STATUSES = ("draft", "queued", "running", "paused", "needs_you", "review", "done", "cancelled")
 TRANSITIONS = {
     "draft": {"queued", "cancelled"},
-    "queued": {"draft", "cancelled", "running"},
-    "running": {"needs_you", "review", "queued", "cancelled"},
+    "queued": {"draft", "paused", "cancelled", "running"},
+    "running": {"needs_you", "review", "queued", "paused", "cancelled"},
+    "paused": {"queued", "cancelled"},
     "needs_you": {"queued", "cancelled"},
     "review": {"done", "queued", "cancelled"},
     "done": {"cancelled"},
     "cancelled": {"draft"},
 }
-STATUS_EVENT = {"queued": "queued", "cancelled": "cancelled", "done": "closed"}
+STATUS_EVENT = {"queued": "queued", "paused": "paused", "cancelled": "cancelled", "done": "closed"}
 MIGRATE = {
-    "runs": (("stage", "TEXT"), ("stage_at", "INTEGER"), ("tokens_in", "INTEGER"), ("tokens_out", "INTEGER")),
+    "runs": (("stage", "TEXT"), ("stage_at", "INTEGER"), ("tokens_in", "INTEGER"), ("tokens_out", "INTEGER"),
+             ("pid", "INTEGER"), ("conversation_id", "TEXT")),
     "tasks": (("title", "TEXT NOT NULL DEFAULT ''"), ("status", "TEXT NOT NULL DEFAULT 'draft'"),
               ("priority", "INTEGER NOT NULL DEFAULT 2"), ("repo_dir", "TEXT"), ("note", "TEXT"),
               ("created_at", "INTEGER NOT NULL DEFAULT 0"), ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
-              ("seen_at", "INTEGER"), ("resume_at", "TEXT"), ("feature", "TEXT"), ("approved_hash", "TEXT")),
+              ("seen_at", "INTEGER"), ("resume_at", "TEXT"), ("feature", "TEXT"), ("approved_hash", "TEXT"),
+              ("conv_id", "TEXT"), ("conv_harness", "TEXT"), ("conv_round", "INTEGER")),
 }
 
 
@@ -154,14 +158,39 @@ def cmd_run_start(db, a):
         print(f"AT_CAPACITY {active}/{MAX_ACTIVE} runs active", file=sys.stderr)
         return 6
     cur = db.execute(
-        "INSERT INTO runs(project, task, role, kind, round, pane, worktree, harness, model, started_at, lease_until)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (a.project, a.task, a.role, a.kind, a.round, a.pane, a.worktree, a.harness, a.model,
+        "INSERT INTO runs(project, task, role, kind, round, pane, worktree, harness, model, pid, started_at, lease_until)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (a.project, a.task, a.role, a.kind, a.round, a.pane, a.worktree, a.harness, a.model, a.pid,
          now(), now() + a.lease_sec),
     )
     add_event(db, a.project, a.task, "started", f"{a.role} {a.kind} round {a.round}")
     db.execute("COMMIT")
     print(cur.lastrowid)
+    return 0
+
+
+def cmd_run_checkpoint(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    r = db.execute("SELECT * FROM runs WHERE id=?", (a.id,)).fetchone()
+    if not r:
+        db.execute("ROLLBACK")
+        return 2
+    db.execute("UPDATE runs SET conversation_id=?, round=COALESCE(?, round) WHERE id=?",
+               (a.conversation, a.round, a.id))
+    db.execute(
+        "UPDATE tasks SET conv_id=?, conv_harness=COALESCE(?, conv_harness),"
+        " conv_round=COALESCE(?, conv_round), updated_at=? WHERE project=? AND task=?",
+        (a.conversation, a.harness or r["harness"], a.round or r["round"], now(), r["project"], r["task"]),
+    )
+    db.execute("COMMIT")
+    return 0
+
+
+def cmd_run_status(db, a):
+    r = db.execute("SELECT state FROM runs WHERE id=?", (a.id,)).fetchone()
+    if not r:
+        return 2
+    print(r["state"])
     return 0
 
 
@@ -636,11 +665,99 @@ def cmd_task_retry(db, a):
     if a.text and a.text.strip():
         append_note(db, t, a.text)
     resume = "review" if a.review else None
-    db.execute("UPDATE tasks SET status='queued', resume_at=?, updated_at=? WHERE id=?", (resume, now(), t["id"]))
+    if getattr(a, "fresh", False):
+        db.execute("UPDATE tasks SET status='queued', resume_at=?, conv_id=NULL, conv_harness=NULL, conv_round=NULL,"
+                   " updated_at=? WHERE id=?", (resume, now(), t["id"]))
+    else:
+        db.execute("UPDATE tasks SET status='queued', resume_at=?, updated_at=? WHERE id=?", (resume, now(), t["id"]))
     close_escalations(db, t, "re-review requested" if a.review else "retried")
-    add_event(db, t["project"], t["task"], "retry", f"{t['status']} -> queued" + (", review only" if a.review else ""))
+    detail = f"{t['status']} -> queued" + (", review only" if a.review else "") + (", fresh session" if getattr(a, "fresh", False) else "")
+    add_event(db, t["project"], t["task"], "retry", detail)
     db.execute("COMMIT")
     print(f"{t['project']}/{t['task']}: queued for " + ("review only" if a.review else "another run"))
+    return 0
+
+
+def cmd_task_checkpoint(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    out = {"conv_id": t["conv_id"], "conv_harness": t["conv_harness"], "conv_round": t["conv_round"]}
+    if a.clear and (t["conv_id"] or t["conv_harness"] or t["conv_round"]):
+        db.execute("UPDATE tasks SET conv_id=NULL, conv_harness=NULL, conv_round=NULL, updated_at=? WHERE id=?",
+                   (now(), t["id"]))
+    db.execute("COMMIT")
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_task_pause(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    if t["status"] == "paused":
+        db.execute("COMMIT")
+        print(f"{ref_of(t)}: already paused")
+        return 0
+    if t["status"] not in ("running", "queued"):
+        db.execute("ROLLBACK")
+        print(f"{ref_of(t)}: cannot pause from {t['status']} (only running or queued tickets can be paused)", file=sys.stderr)
+        return 3
+    active = db.execute(
+        "SELECT id, pid FROM runs WHERE state='active' AND project=? AND task=?",
+        (t["project"], t["task"]),
+    ).fetchall()
+    for r in active:
+        db.execute("UPDATE runs SET state='paused', ended_at=?, result='paused' WHERE id=?", (now(), r["id"]))
+    set_status(db, t, "paused", a.reason or None)
+    db.execute("COMMIT")
+    signaled = []
+    for r in active:
+        pid = r["pid"]
+        if pid and pid > 1 and pid != os.getpid():
+            try:
+                os.kill(pid, signal.SIGTERM)
+                signaled.append(pid)
+            except (ProcessLookupError, PermissionError):
+                pass
+    extra = f" (signaled pid {', '.join(str(p) for p in signaled)})" if signaled else ""
+    print(f"{ref_of(t)}: paused{extra}")
+    return 0
+
+
+def cmd_task_unpause(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    t = find_task(db, a.ref)
+    if not t:
+        db.execute("ROLLBACK")
+        return 2
+    if t["status"] not in ("paused", "needs_you", "queued"):
+        db.execute("ROLLBACK")
+        print(f"{ref_of(t)}: cannot resume from {t['status']} (expected paused or needs_you)", file=sys.stderr)
+        return 3
+    err = no_snapshot(db, t) or task_file_error(t)
+    if err:
+        db.execute("ROLLBACK")
+        print(err, file=sys.stderr)
+        return 3
+    if a.text and a.text.strip():
+        append_note(db, t, a.text)
+    if a.fresh:
+        db.execute("UPDATE tasks SET status='queued', resume_at=NULL, conv_id=NULL, conv_harness=NULL, conv_round=NULL,"
+                   " updated_at=? WHERE id=?", (now(), t["id"]))
+    else:
+        db.execute("UPDATE tasks SET status='queued', resume_at=NULL, updated_at=? WHERE id=?", (now(), t["id"]))
+    close_escalations(db, t, "resumed")
+    note = ", fresh session" if a.fresh else (", keeping saved session" if t["conv_id"] else "")
+    add_event(db, t["project"], t["task"], "resumed", f"{t['status']} -> queued{note}")
+    db.execute("COMMIT")
+    print(f"{ref_of(t)}: queued to resume" + (" (fresh session)" if a.fresh else (" (with saved session)" if t["conv_id"] else "")))
     return 0
 
 
@@ -748,6 +865,8 @@ def cmd_task_show(db, a):
     print(f"{ref_of(t)}  {t['status']}  P{t['priority']}  {t['title']}")
     print(f"  repo {t['repo_dir'] or '-'}  created {ts(t['created_at'])}  updated {ts(t['updated_at'])}")
     print(f"  ticket {task_file(t) or '-'}")
+    if t["conv_id"]:
+        print(f"  session {t['conv_id']} ({t['conv_harness'] or '?'}, r{t['conv_round'] or '?'})")
     if t["note"]:
         print("  pending note:\n" + "\n".join("    " + line for line in t["note"].splitlines()))
     if esc:
@@ -1065,8 +1184,18 @@ def main():
     s.add_argument("--round", type=int, default=1)
     for name in ("pane", "worktree", "harness", "model"):
         s.add_argument(f"--{name}")
+    s.add_argument("--pid", type=int)
     s.add_argument("--lease-sec", type=int, default=900)
     s.set_defaults(fn=cmd_run_start)
+    s = run.add_parser("checkpoint")
+    s.add_argument("id", type=int)
+    s.add_argument("--conversation", required=True)
+    s.add_argument("--harness")
+    s.add_argument("--round", type=int)
+    s.set_defaults(fn=cmd_run_checkpoint)
+    s = run.add_parser("status")
+    s.add_argument("id", type=int)
+    s.set_defaults(fn=cmd_run_status)
     s = run.add_parser("finish")
     s.add_argument("id", type=int)
     s.add_argument("--result", required=True)
@@ -1144,7 +1273,21 @@ def main():
     s.add_argument("ref")
     s.add_argument("--text")
     s.add_argument("--review", action="store_true")
+    s.add_argument("--fresh", action="store_true")
     s.set_defaults(fn=cmd_task_retry)
+    s = task.add_parser("checkpoint")
+    s.add_argument("ref")
+    s.add_argument("--clear", action="store_true")
+    s.set_defaults(fn=cmd_task_checkpoint)
+    s = task.add_parser("pause")
+    s.add_argument("ref")
+    s.add_argument("--reason")
+    s.set_defaults(fn=cmd_task_pause)
+    s = task.add_parser("unpause")
+    s.add_argument("ref")
+    s.add_argument("--text")
+    s.add_argument("--fresh", action="store_true")
+    s.set_defaults(fn=cmd_task_unpause)
     s = task.add_parser("resume")
     s.add_argument("ref")
     s.add_argument("--clear", action="store_true")

@@ -8,7 +8,9 @@ stub = os.environ["STUB_DIR"]
 argv = sys.argv[1:]
 assert argv[0] == "exec", argv
 argv = argv[1:]
+resumed = None
 if argv and argv[0] == "resume":
+    resumed = argv[1]
     argv = argv[2:]
 opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("-")}
 prompt = argv[-1]
@@ -17,7 +19,7 @@ taskdir = re.search(r"Read (\S+)/task\.json", prompt).group(1)
 
 with open(os.path.join(stub, "calls.jsonl"), "a") as f:
     f.write(json.dumps({"role": "reviewer" if reviewer else "worker", "harness": "codex", "model": opt.get("-m"),
-                        "prompt": prompt, "sandbox": opt.get("-c")}) + "\n")
+                        "resume": resumed, "prompt": prompt, "sandbox": opt.get("-c")}) + "\n")
 
 if reviewer:
     with open(os.path.join(taskdir, "task.json")) as f:

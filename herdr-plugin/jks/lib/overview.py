@@ -22,7 +22,7 @@ ESC_KEYS = {b"[A": "up", b"OA": "up", b"[B": "down", b"OB": "down", b"[C": "righ
             b"[1~": "home", b"[7~": "home", b"[F": "end", b"OF": "end", b"[4~": "end", b"[8~": "end",
             b"[Z": "btab", b"[3~": "del"}
 ABBR = {"prepare": "prep", "worker": "work", "checks": "chk", "review": "rev", "approved": "appr", "needs_human": "ask"}
-STATUS_ZH = {"needs_you": "待你", "running": "執行中", "review": "待審", "done": "完成", "cancelled": "已取消",
+STATUS_ZH = {"needs_you": "待你", "running": "執行中", "paused": "已暫停", "review": "待審", "done": "完成", "cancelled": "已取消",
              "draft": "草稿", "queued": "已排隊"}
 VIEWS = {1: "總覽", 2: "待辦", 3: "歷史", 4: "專案", 5: "回顧"}
 REWORK = [("checks-failed", "檢查未通過"), ("changes-requested", "審查要求修改"), ("harness-error", "執行工具錯誤"),
@@ -140,6 +140,8 @@ def glyph(row, now):
         if row.get("run_state") == "interrupted" or (row.get("lease_until") and row["lease_until"] < now):
             return "!", "red"
         return "▶", "b"
+    if st == "paused":
+        return "⏸", "yellow"
     if st == "review":
         return "✓", "green"
     if st == "done":
@@ -166,7 +168,7 @@ def age_of(row, now):
         ts = row.get("stage_at") or row.get("run_started") or row.get("updated_at")
     elif st == "needs_you":
         ts = row.get("esc_at") or row.get("updated_at")
-    elif st in ("draft", "queued"):
+    elif st in ("draft", "queued", "paused"):
         ts = row.get("created_at") or row.get("updated_at")
     else:
         ts = row.get("updated_at")
@@ -253,10 +255,10 @@ class App:
                         ["-COALESCE(t.updated_at, 0)", REF], cap=3),
             ]
         if self.view == 2:
-            order = ["COALESCE(t.priority, 2)", "CASE t.status WHEN 'queued' THEN 0 ELSE 1 END", "COALESCE(t.created_at, 0)", REF]
+            order = ["COALESCE(t.priority, 2)", "CASE t.status WHEN 'queued' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END", "COALESCE(t.created_at, 0)", REF]
             if self.grouped:
                 order = ["t.project"] + order
-            return [Section("backlog", "待辦", "t.status IN ('draft', 'queued')", [], order, grouped=self.grouped)]
+            return [Section("backlog", "待辦", "t.status IN ('draft', 'queued', 'paused')", [], order, grouped=self.grouped)]
         if self.view == 3:
             cond, args = "t.status IN ('done', 'cancelled')", []
             win = HIST_WINDOW[self.hwin][0]

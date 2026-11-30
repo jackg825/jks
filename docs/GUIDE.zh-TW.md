@@ -107,7 +107,8 @@ jks close T-1
 |---|---|---|
 | `draft` | 草稿 | 補上驗收條件與範圍 |
 | `queued` | 排隊中 | 無，或 `jks tick` |
-| `running` | 執行中 | 無 |
+| `running` | 執行中 | 無（或 `jks pause` 暫停） |
+| `paused` | 已暫停（保留 worktree 與對話 ID） | `jks resume` 恢復排隊 |
 | `needs_you` | 卡住，等你 | 回答，或改票後重跑 |
 | `review` | 已核准，還沒合併 | 看過後合併，再結案 |
 | `done` / `cancelled` | 結束 | 無 |
@@ -413,7 +414,9 @@ bash .agents/plugins/jks/bin/run.sh [--tail N] <名稱> [參數…]
 | `jks start <票號>` | 立刻執行指定的票 |
 | `jks show <票>` | 狀態、執行紀錄、最近事件 |
 | `jks answer <提問編號> --text "…"` | 回答並重新排隊 |
-| `jks retry <票> ["指示"]` | 整個重跑 |
+| `jks retry <票> ["指示"] [--fresh]` | 重新排隊續跑（加 `--fresh` 捨棄先前的對話 ID 重開新對話） |
+| `jks pause <票> ["原因"]` | 暫停執行中或排隊中的票，保留 worktree 與已存對話 ID（不觸發 `needs_you`） |
+| `jks resume <票> ["指示"] [--fresh]` | 恢復已暫停或等待中的票（預設沿用對話 ID；加 `--fresh` 開新對話） |
 | `jks review <票>` | 只重跑審查 |
 | `jks note <票> "…"` | 留給下一輪的備註，接在既有備註之後；加 `--replace` 則整段取代（終端機介面與面板編輯備註時用這個） |
 | `jks prio <票> <1\|2\|3>` | 改優先度，1 最高 |

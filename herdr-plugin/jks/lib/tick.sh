@@ -20,7 +20,7 @@ cd "$repo" || park "cannot cd to $repo"
 echo "tick: starting $ref in $repo"
 bash "$JKS_PLUGIN_ROOT/bin/jks" start "$task"; rc=$?
 case $rc in
-  0|4) echo "tick: $ref exited $rc" ;;
+  0|4|7) echo "tick: $ref exited $rc" ;;
   5|6) echo "tick: $ref not started (exit $rc: claimed or at capacity)" ;;
   2) park "jks start refused it (exit 2), see the output above" ;;
   *) echo "tick: $ref exited $rc" >&2; exit "$rc" ;;
