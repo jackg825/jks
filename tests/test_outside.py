@@ -434,14 +434,29 @@ class Agy(OutsideBase):
         for call in (worker, reviewer):
             self.assertIn("Run one plain command per call", call["prompt"], call["role"])
             self.assertIn("BLOCKED:", call["prompt"], call["role"])
+            self.assertIn("Never run git -C", call["prompt"], call["role"])
         self.assertEqual(worker["settings"], os.path.join(p.pdir, "settings", "worker.json"))
         self.assertEqual(reviewer["settings"], os.path.join(p.pdir, "settings", "reviewer.json"))
+        self.assertEqual(worker["jks_settings"], worker["settings"])
+        self.assertEqual(reviewer["jks_settings"], reviewer["settings"])
         self.assertFalse(os.path.exists(os.path.join(p.wt(), ".agents", "plugins", "jks", "plugin.json")))
         self.assertTrue(os.path.isfile(os.path.join(p.wt(), ".agents", "plugins", "jks", "bin", "run.sh")))
         self.assertEqual(git(p.repo, "diff", "--name-only", "main...jks/T-1").split(), ["src/app.txt"])
         self.assertEqual(p.porcelain(), "")
         run = json.loads(p.ok("show", "proj/T-1", "--json"))["runs"][0]
         self.assertEqual((run["tokens_in"], run["tokens_out"]), (300, 75))
+
+    def test_agy_omits_jks_settings_in_unattended_mode(self):
+        p = self.outside(harness="agy")
+        p.env["JKS_WORKER_MODE"] = "unattended"
+        p.ticket()
+
+        rc, out = p.run("start", "T-1")
+
+        self.assertEqual(rc, 0, out)
+        worker, reviewer = p.calls()
+        self.assertIsNone(worker["jks_settings"])
+        self.assertEqual(reviewer["jks_settings"], reviewer["settings"])
 
     def test_agy_orch_runs_in_outside_and_repo_layouts(self):
         p = self.outside(harness="agy")
@@ -597,6 +612,92 @@ class ExternalGuardPlugin(OutsideBase):
                 denied = '"decision": "deny"' in r.stdout or '"decision":"deny"' in r.stdout
                 self.assertEqual(denied, want_deny, (name, role, cmd, r.stdout))
 
+    def test_git_outside_worktree_denied_across_both_guards(self):
+        p = self.outside()
+        sibling = os.path.join(p.tmp, "sibling")
+        os.makedirs(sibling)
+        template_guard = os.path.join(ROOT, "project-template", ".agents", "plugins", "jks", "hooks", "pretool-guard.sh")
+        cases = (
+            ("reviewer", f"git -C {sibling} log -n 5", True),
+            ("reviewer", "git -C ../sibling log -n 5", True),
+            ("worker", f"git -C{sibling} status", True),
+            ("reviewer", f"git --git-dir={sibling}/.git status", True),
+            ("reviewer", f"git --work-tree={sibling} status", True),
+            ("reviewer", "git -C . status", False),
+            ("worker", 'git commit -m "avoid git -C outside worktree"', False),
+            ("orchestrator", f"git -C {sibling} status", False),
+        )
+        for role, cmd, want_deny in cases:
+            payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": p.repo})
+            for name, path in (("jks-guard", self.GUARD), ("template", template_guard)):
+                env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+                env["JKS_ROLE"] = role
+                r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (name, cmd, r.stderr))
+                denied = '"decision": "deny"' in r.stdout or '"decision":"deny"' in r.stdout
+                self.assertEqual(denied, want_deny, (name, role, cmd, r.stdout))
+                if want_deny:
+                    self.assertIn("outside this worktree", r.stdout, (name, cmd, r.stdout))
+
+    def test_settings_allowlist_soft_denies_unlisted_and_compound_commands_across_both_guards(self):
+        p = self.outside()
+        template_guard = os.path.join(ROOT, "project-template", ".agents", "plugins", "jks", "hooks", "pretool-guard.sh")
+        rev_settings = os.path.join(TEMPLATE, ".jks", "settings", "reviewer.json")
+        planner_settings = os.path.join(TEMPLATE, ".jks", "settings", "planner.json")
+
+        allowed_cmds = (
+            "git status",
+            "git diff main...HEAD",
+            "git diff 2>/dev/null",
+            'grep -E "foo|bar" src/a.txt',
+            "bash .agents/plugins/jks/bin/run.sh test",
+            "flutter test test/foo_test.dart",
+            "flutter analyze",
+        )
+        denied_cmds = (
+            "echo probe-unlisted",
+            "find . -name '*.py'",
+            "git -C . status",
+            "git statusbar",
+            "git status | head -n 5",
+            "git status && ls",
+            "git status; id",
+            "git log $(id)",
+            "git log `id`",
+            "git status\nls",
+            "flutter test && ls",
+        )
+        for name, path in (("jks-guard", self.GUARD), ("template", template_guard)):
+            for cmd in allowed_cmds:
+                payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": p.repo})
+                env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+                env.update(JKS_ROLE="reviewer", JKS_SETTINGS=rev_settings)
+                r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (name, cmd, r.stderr))
+                self.assertEqual(r.stdout, "", (name, cmd, r.stdout))
+            for cmd in denied_cmds:
+                payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}, "cwd": p.repo})
+                env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+                env.update(JKS_ROLE="reviewer", JKS_SETTINGS=rev_settings)
+                r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, (name, cmd, r.stderr))
+                self.assertIn('"decision": "deny"', r.stdout, (name, cmd, r.stdout))
+
+            # Role with no command(...) allow entries (planner.json) cleanly soft-denies any shell command.
+            payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo})
+            env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+            env.update(JKS_ROLE="planner", JKS_SETTINGS=planner_settings)
+            r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, (name, r.stderr))
+            self.assertIn("no shell commands are allowed", r.stdout, (name, r.stdout))
+
+            # Interactive session (JKS_ROLE unset) must remain unaffected even if JKS_SETTINGS is present.
+            env_interactive = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+            env_interactive["JKS_SETTINGS"] = planner_settings
+            r = subprocess.run(["bash", path], input=payload, env=env_interactive, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, (name, r.stderr))
+            self.assertEqual(r.stdout, "", (name, r.stdout))
+
     def test_reviewer_creating_untracked_file_escalates_to_human(self):
         p = self.outside(harness="claude")
         p.ticket()
@@ -630,6 +731,19 @@ class Docs(unittest.TestCase):
                        "$JKS_HOME/projects/<project>/tasks/<task>/task.json", "project-template/.agents/plugins/jks/",
                        ".git/info/exclude", "fake `claude`, `codex` and `agy`", "plugins/jks-guard"):
             self.assertIn(needle, readme)
+
+    def test_role_prompts_and_setup_docs_cover_git_c_and_checks_design(self):
+        for role in ("worker.md", "reviewer.md"):
+            body = self.read("project-template", ".agents", "plugins", "jks", "agents", role)
+            self.assertIn("git -C", body, role)
+            self.assertIn(".jks/tasks/<id>/", body, role)
+        project_md = self.read("project-template", ".jks", "project.md")
+        self.assertIn("SHMMNI", project_md)
+        self.assertIn("exercise.commands[]", project_md)
+        for doc in ("GUIDE.zh-TW.md", "GUIDE.zh-TW.html", "GUIDE.en.html"):
+            text = self.read("docs", doc)
+            self.assertIn("SHMMNI", text, doc)
+            self.assertIn("exercise.commands[]", text, doc)
 
 
 if __name__ == "__main__":

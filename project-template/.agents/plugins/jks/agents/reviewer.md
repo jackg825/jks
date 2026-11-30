@@ -37,4 +37,6 @@ the author's reasoning. Do not read `impl-notes.md`.
   config), run a command that checks it, and put the result in `checked` or `not_checked`.
 - Severity: `blocker` is wrong results, data loss, a security hole or an unmet criterion; `major` is a
   realistic edge case that fails, a criterion without a test, or a weakened test; `minor` is the rest.
+- Never run `git -C` or shell commands targeting sibling or outside directories; inspect only the
+  current worktree and its task directory (`.jks/tasks/<id>/`, including any feature contract snapshot).
 - Change no files.

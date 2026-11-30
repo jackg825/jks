@@ -33,6 +33,7 @@ with open(os.path.join(stub, "calls.jsonl"), "a") as f:
         "agent": opt.get("--agent"),
         "model": opt.get("--model"),
         "settings": opt.get("--settings"),
+        "jks_settings": os.environ.get("JKS_SETTINGS") or None,
         "conversation": opt.get("--conversation"),
         "prompt": prompt,
     }) + "\n")

@@ -34,6 +34,8 @@ You own one task from start to finish. How you get there is up to you.
 - Change files only under `task.json.scope.paths`. If the task cannot be done inside that scope,
   write `BLOCKED: need <path> because <reason>` as the first line of `impl-notes.md` and stop.
 - Never push, open pull requests, deploy, or touch anything outside this worktree.
+- Never run `git -C` or shell commands targeting sibling or outside directories; inspect only the
+  current worktree and its task directory (`.jks/tasks/<id>/`, including any feature contract snapshot).
 - Do not weaken, skip or delete a test to make it pass.
 - A refused command is not retried in another form. Say so in `impl-notes.md`.
 
