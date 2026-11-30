@@ -6,8 +6,4 @@ __pycache__/
 *.db-wal
 .env
 .trial/
-/agent-team/
-/agent-team-skeleton*
-/team-demo*/
-/*.zip
-/*.html
+/archive/
