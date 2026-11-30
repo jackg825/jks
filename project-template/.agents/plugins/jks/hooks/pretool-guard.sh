@@ -16,7 +16,7 @@ destructive_rules=(
   "${b}git[[:space:]]${mid}core\\.hooksPath([^[:alnum:]_-]|\$)"
   "${b}rm[[:space:]]+(-[[:alnum:]-]+[[:space:]]+)+\"?(/|~|\\\$HOME)/?\\*?\"?([[:space:]]|\$)"
   "${b}(firebase|wrangler|vercel|netlify)[[:space:]]${mid}deploy"
-  "${b}herdr[[:space:]]${mid}(server|session)[[:space:]]+stop"
+  "${b}(herdr|hc)[[:space:]]${mid}(server|session)[[:space:]]+stop"
   "${b}sudo[[:space:]]"
 )
 # Routine remote push / PR rules: deny for unattended jks roles only; interactive sessions

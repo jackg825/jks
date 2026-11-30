@@ -10,8 +10,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from overview_data import (REF, Store, ago, char_width, clean, clock, fit, money, parse_filter, parse_options,
-                           trunc, width, wrap)
+from overview_data import (LINE_SPACE, REF, Store, ago, char_width, clean, clock, fit, money, parse_filter,
+                           parse_options, sanitize, trunc, width, wrap)
 
 TTY = sys.stdout.isatty()
 COLOR = TTY and not os.environ.get("NO_COLOR")
@@ -21,7 +21,7 @@ ESC_KEYS = {b"[A": "up", b"OA": "up", b"[B": "down", b"OB": "down", b"[C": "righ
             b"[D": "left", b"OD": "left", b"[5~": "pgup", b"[6~": "pgdn", b"[H": "home", b"OH": "home",
             b"[1~": "home", b"[7~": "home", b"[F": "end", b"OF": "end", b"[4~": "end", b"[8~": "end",
             b"[Z": "btab", b"[3~": "del"}
-ABBR = {"prepare": "prep", "worker": "work", "checks": "chk", "review": "rev", "approved": "appr", "needs_human": "ask"}
+ABBR = {"starting": "start", "prepare": "prep", "worker": "work", "checks": "chk", "review": "rev", "approved": "appr", "needs_human": "ask"}
 STATUS_ZH = {"needs_you": "待你", "running": "執行中", "paused": "已暫停", "review": "待審", "done": "完成", "cancelled": "已取消",
              "draft": "草稿", "queued": "已排隊"}
 VIEWS = {1: "總覽", 2: "待辦", 3: "歷史", 4: "專案", 5: "回顧"}
@@ -65,6 +65,7 @@ def emit(segs, w, pad_style=()):
     out, used = [], 0
     for seg in segs:
         text, styles = (seg, ()) if isinstance(seg, str) else (seg[0], tuple(seg[1:]))
+        text = sanitize(text).translate(LINE_SPACE)
         if not text:
             continue
         tw = width(text)

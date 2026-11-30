@@ -8,6 +8,14 @@ role=$(plugin_file agents/orchestrator.md)
 body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$role")
 harness=${JKS_ORCHESTRATOR_HARNESS:-${JKS_HARNESS:-agy}}
 
+if [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; then
+  st orch register --project "$project" --backend hc --target "$HC_TERMINAL_ID" --pid "$$" >/dev/null 2>&1 || true
+  export JKS_ORCH_TERMINAL="$HC_TERMINAL_ID"
+elif [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ]; then
+  st orch register --project "$project" --backend herdr --target "$HERDR_PANE_ID" --pid "$$" >/dev/null 2>&1 || true
+  export JKS_ORCH_PANE="$HERDR_PANE_ID"
+fi
+
 case "$harness" in
   claude)
     settings=$(cfg_file settings/claude-orchestrator.json)

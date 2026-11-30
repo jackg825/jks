@@ -42,20 +42,48 @@ cp "$src"/task.json "$wt/.jks/tasks/$task/"
 [ -f "$src/investigate.json" ] && cp "$src/investigate.json" "$wt/.jks/tasks/$task/"
 sync_copies "$wt"
 
+preflight_claim() {
+  JKS_TASK_FILE=$src/task.json
+  export JKS_TASK_FILE
+  local models
+  models=$(role_var worker MODELS | tr -d ' ')
+  if [ -n "$models" ]; then wmodel=${models%%,*}; else wmodel=$(need_model worker) || exit 2; fi
+  need_model reviewer >/dev/null || exit 2
+  check_mode worker && check_mode reviewer || exit 2
+}
+
 run="bash '$JKS_PLUGIN_ROOT/bin/jks' run-task $task"
 if [ "${JKS_UI:-}" = herdr-app ] || { [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; }; then
+  preflight_claim
   root=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")
   space=$(herdr-app ls | jq -r --arg f "$root" --arg n "$project" \
             '[.spaces[] | select(.folder == $f or .name == $n)][0].id // empty')
-  argv=$(env | grep -E '^(JKS_[A-Z_]+|PATH)=' | jq -R . | jq -sc --arg jks "$JKS_PLUGIN_ROOT/bin/jks" --arg task "$task" \
-           '["/usr/bin/env"] + . + ["bash", $jks, "run-task", $task]')
-  herdr-app do tab.new --name "$task" --folder "$wt" --argv "$argv" --focus false ${space:+--space "$space"} >/dev/null
+  rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
+          --worktree "$wt" --harness "$(harness_of worker)" --model "$wmodel" \
+          --stage starting --claim-task --lease-sec "${JKS_START_LEASE:-120}") || exit $?
+  argv=$({ env | grep -E '^(JKS_[A-Z_]+|PATH)=' | grep -v -E '^JKS_(RUN_ID|TASK_FILE)=' || true; } | jq -R . | jq -sc \
+           --arg jks "$JKS_PLUGIN_ROOT/bin/jks" --arg task "$task" --arg rid "JKS_RUN_ID=$rid" \
+           '["/usr/bin/env"] + . + [$rid, "bash", $jks, "run-task", $task]')
+  if ! herdr-app do tab.new --name "$task" --folder "$wt" --argv "$argv" --focus false ${space:+--space "$space"} >/dev/null; then
+    st run release "$rid" --restore-status "$status" --reason "tab spawn failed" >/dev/null 2>&1 || true
+    exit 1
+  fi
   echo "STARTED $task in a Herdr tab, worktree $wt"
 elif [ "${HERDR_ENV:-}" = 1 ]; then
-  pane=$(herdr pane split --current --direction down --ratio 0.3 --cwd "$wt" --no-focus \
-           --env JKS_ORCH_PANE="${HERDR_PANE_ID:-}" | jq -er '.result.pane.pane_id')
-  herdr pane rename "$pane" "$task" >/dev/null
-  herdr pane run "$pane" "$run" >/dev/null
+  preflight_claim
+  rid=$(st run start --project "$project" --task "$task" --role worker --kind pipeline \
+          --worktree "$wt" --harness "$(harness_of worker)" --model "$wmodel" \
+          --stage starting --claim-task --lease-sec "${JKS_START_LEASE:-120}") || exit $?
+  if ! pane=$(herdr pane split --current --direction down --ratio 0.3 --cwd "$wt" --no-focus \
+                --env JKS_ORCH_PANE="${HERDR_PANE_ID:-}" --env JKS_RUN_ID="$rid" | jq -er '.result.pane.pane_id'); then
+    st run release "$rid" --restore-status "$status" --reason "pane spawn failed" >/dev/null 2>&1 || true
+    exit 1
+  fi
+  herdr pane rename "$pane" "$task" >/dev/null || true
+  if ! herdr pane run "$pane" "$run" >/dev/null; then
+    st run release "$rid" --restore-status "$status" --reason "pane run failed" >/dev/null 2>&1 || true
+    exit 1
+  fi
   echo "STARTED $task in pane $pane, worktree $wt"
 else
   echo "not inside herdr: running $task in the foreground, worktree $wt" >&2

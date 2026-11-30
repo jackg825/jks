@@ -50,10 +50,13 @@ class RunScript(unittest.TestCase):
         with open(os.path.join(base, rel), "w") as f:
             f.write(data if isinstance(data, str) else json.dumps(data))
 
-    def run_script(self, *args, cwd=None):
+    def run_script(self, *args, cwd=None, extra_env=None):
         script = os.path.join(self.wt, SCRIPT_REL)
+        env = dict(self.env)
+        if extra_env:
+            env.update(extra_env)
         r = subprocess.run(["bash", script, *args], cwd=cwd or os.path.join(self.wt, "src", "deep"),
-                           env=self.env, capture_output=True, text=True, timeout=30)
+                           env=env, capture_output=True, text=True, timeout=30)
         return r.returncode, r.stdout, r.stderr
 
     def test_runs_main_checkout_command_from_worktree_root_with_arguments(self):
@@ -120,6 +123,52 @@ class RunScript(unittest.TestCase):
         self.assertIn(f"arg={semi}\n", out)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "pwned1")))
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "pwned2")))
+
+    def test_output_over_max_lines_truncates_and_saves_full_log_in_worktree(self):
+        rc, out, _ = self.run_script("five", extra_env={"JKS_RUN_MAX_LINES": "2"})
+
+        lines = out.splitlines()
+        self.assertEqual(rc, 4)
+        self.assertRegex(lines[0], r"^\.\.\. \(showing last 2 of 5 lines; full output: \.jks/tasks/\.run-logs/five-.*\.log\)$")
+        self.assertEqual(lines[1:], ["line4", "line5", "exit status: 4"])
+        log_rel = lines[0].split("full output: ", 1)[1].rstrip(")")
+        with open(os.path.join(self.wt, log_rel)) as f:
+            self.assertEqual(f.read().splitlines(), ["line1", "line2", "line3", "line4", "line5"])
+
+    def test_full_flag_and_zero_max_lines_bypass_default_cap(self):
+        rc_full, out_full, _ = self.run_script("--full", "five", extra_env={"JKS_RUN_MAX_LINES": "2"})
+        rc_zero, out_zero, _ = self.run_script("five", extra_env={"JKS_RUN_MAX_LINES": "0"})
+
+        want = ["line1", "line2", "line3", "line4", "line5", "exit status: 4"]
+        self.assertEqual((rc_full, out_full.splitlines()), (4, want))
+        self.assertEqual((rc_zero, out_zero.splitlines()), (4, want))
+        self.assertFalse(os.path.exists(os.path.join(self.wt, ".jks", "tasks", ".run-logs")))
+
+    def test_invalid_max_lines_fails_without_running(self):
+        rc, out, err = self.run_script("marker", extra_env={"JKS_RUN_MAX_LINES": "nope"})
+
+        self.assertEqual(rc, 2)
+        self.assertEqual(out, "")
+        self.assertIn("non-negative integer", err)
+        self.assertFalse(os.path.exists(os.path.join(self.wt, "ran.marker")))
+
+    def test_unwritable_run_logs_dir_falls_back_to_temp_file(self):
+        blocker = os.path.join(self.wt, ".jks", "tasks")
+        with open(blocker, "w") as f:
+            f.write("not a directory")
+
+        rc, out, _ = self.run_script("five", extra_env={"JKS_RUN_MAX_LINES": "2"})
+
+        lines = out.splitlines()
+        self.assertEqual(rc, 4)
+        self.assertIn("showing last 2 of 5 lines; full output: ", lines[0])
+        log_path = lines[0].split("full output: ", 1)[1].rstrip(")")
+        self.assertTrue(os.path.isabs(log_path))
+        try:
+            with open(log_path) as f:
+                self.assertEqual(f.read().splitlines(), ["line1", "line2", "line3", "line4", "line5"])
+        finally:
+            os.unlink(log_path)
 
 
 class RunScriptWiring(unittest.TestCase):

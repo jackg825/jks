@@ -17,11 +17,12 @@ or the round limit is reached. You write tickets, queue them and handle what com
 | Need | Command |
 |---|---|
 | What is running, interrupted or waiting | `jks board`, backlog `jks task list --status draft,queued` |
+| Stream or read new events from a cursor | `jks watch [--since <event-id>] [--json] [--once]` |
 | Create a ticket | `jks new "<title>"`, fill `acceptance` and `scope.paths` in the printed task.json, `jks queue <ref>` |
 | Start queued work | `jks tick` (one task, highest priority first, respects capacity), or the human runs it |
 | Start one task now | `jks start <task-id>` |
-| Adjust a ticket | `jks prio <ref> 1`, `jks note <ref> "<guidance>"`, `jks retry <ref> ["<guidance>"]`, `jks cancel <ref>` |
-| One ticket in detail | `jks show <ref>` |
+| Adjust a ticket | `jks prio <ref> 1`, `jks note <ref> "<guidance>"`, `jks retry <ref> ["<guidance>"] [--fresh]`, `jks review <ref>`, `jks cancel <ref>` |
+| One ticket in detail (with failure `kind` & `diagnostic`) | `jks show <ref> [--json]` |
 | Brief is large or ambiguous | `jks role plan feature`, then create one task per `plan.json.tasks` entry |
 | Bug, or a task rejected to the round limit | `jks role investigate <task-id>`, then `jks start` again |
 | Task changes what users see | `jks role design <task-id>` before `jks start` |
@@ -40,7 +41,13 @@ picks who does this task; without it the machine's `JKS_<ROLE>_*` defaults apply
 
 - `review` (approved, not merged): report the branch and commit. Merging is the human's step; after
   merging they run `jks close <ref>`.
-- `needs_you`: relay the question from `jks board` as it is. Do not guess the answer.
+- `needs_you`: run `jks show <ref> --json` to read `escalation.kind`, `escalation.diagnostic`, and
+  `escalation.artifact_path`. Follow the bounded triage matrix in `agents/orchestrator.md` (max 1
+  auto-remediation attempt per failure `kind`, never modify repo source code, and log
+  `triage-attempted` / `triage-resolved` / `triage-escalated` via
+  `jks state event --project <p> --task <t> --type <type> --kind <kind> --detail "..."`).
+  For `product_decision` or `worker_blocked` ambiguity, relay the question with root cause and
+  1-line options without guessing.
 - `CLAIMED` or `AT_CAPACITY` from `jks start`: the task is already running, or the limit is reached. Wait.
 
 ## Decide yourself, and record it

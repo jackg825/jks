@@ -38,6 +38,7 @@ export default class JksCentre extends View {
     this.detail = null;
     this.mode = null;
     this.busy = false;
+    this.seq = 0;
     this.flash = null;
     this.title = "";
     this.text = "";
@@ -65,10 +66,13 @@ export default class JksCentre extends View {
   }
 
   refresh(cx) {
+    const seq = ++this.seq;
+    const win = this.win;
     cx.spawn(async (cx) => {
       try {
         const home = (props() ?? {}).repo;
-        const r = await this.jks(home ? ["ui", "snapshot", String(this.win), "--repo", home] : ["ui", "snapshot", String(this.win)]);
+        const r = await this.jks(home ? ["ui", "snapshot", String(win), "--repo", home] : ["ui", "snapshot", String(win)]);
+        if (seq !== this.seq) return;
         if (r.code !== 0 && !r.stdout) throw new Error((r.stderr || "jks ui snapshot failed").trim());
         this.snap = JSON.parse(r.stdout);
         this.error = this.snap.error ?? null;
@@ -76,6 +80,7 @@ export default class JksCentre extends View {
         if (n !== this.badge) { this.badge = n; setBadge(n ? String(n) : null); }
         if (this.open) await this.loadDetail(this.open);
       } catch (e) {
+        if (seq !== this.seq) return;
         this.error = String(e?.message ?? e);
       }
       cx.notify();
@@ -84,6 +89,7 @@ export default class JksCentre extends View {
 
   async loadDetail(ref) {
     const r = await this.jks(["ui", "detail", ref]);
+    if (this.open !== ref) return;
     this.detail = r.code === 0 ? JSON.parse(r.stdout) : null;
   }
 
@@ -110,6 +116,7 @@ export default class JksCentre extends View {
   }
 
   create(cx) {
+    if (this.busy) return;
     const title = this.title.trim();
     if (!title) return;
     this.newInput.set_value("");
@@ -203,7 +210,11 @@ export default class JksCentre extends View {
     const meta = [STATUS[row.status] ?? row.status, row.stage, d?.harness, d?.model, d?.cost ? money(d.cost) : null].filter(Boolean).join(" · ");
     const el = v_flex().mx(8).mb(6).p(10).gap(8).rounded(8).bg(t.surface).border_1().border_color(t.border).text_size(12)
       .child(div().text_color(t.muted).child(meta));
-    if (row.question) el.child(div().text_color(t.blocked).child(row.question));
+    if (row.question) el.child(div().text_color(t.blocked).child(row.esc_kind ? `[${row.esc_kind}] ${row.question}` : row.question));
+    if (d?.esc_diagnostic) {
+      const diagLines = String(d.esc_diagnostic).split("\n").slice(-6).join("\n");
+      el.child(div().p(6).rounded(6).bg(t.background).text_size(11).text_color(t.dim).child(diagLines));
+    }
     if (row.note) el.child(div().text_color(t.muted).child(`備註：${row.note}`));
     if (d?.task_file) el.child(div().text_size(11.5).text_color(t.dim).truncate().child(`工單檔：${d.task_file}`));
     if (d?.events?.length) {
@@ -252,7 +263,7 @@ export default class JksCentre extends View {
 
   overview(t, s) {
     const parts = [
-      this.section(t, "待你", s.needs, t.blocked, (r) => (r.question ? "有問題待回答" : r.stage)),
+      this.section(t, "待你", s.needs, t.blocked, (r) => (r.esc_kind ? r.esc_kind : r.question ? "有問題待回答" : r.stage)),
       this.section(t, "待審", s.review, t.done),
       this.section(t, "執行中", s.running, t.working),
       this.section(t, "剛完成", s.recent),
@@ -315,6 +326,18 @@ export default class JksCentre extends View {
       out.push(v_flex().px(12).pt(12).gap(3)
         .child(div().text_size(11.5).text_color(t.muted).font_semibold().child("重工與失敗原因"))
         .child(div().text_size(12).text_color(t.blocked).child(rw.map(([k, name]) => `${name} ${rv.rework[k]}`).join(" · "))));
+    }
+    const fk = Object.entries(rv.failures ?? {}).filter(([, n]) => n > 0);
+    if (fk.length) {
+      out.push(v_flex().px(12).pt(12).gap(3)
+        .child(div().text_size(11.5).text_color(t.muted).font_semibold().child("失敗分類"))
+        .child(div().text_size(12).text_color(t.blocked).child(fk.map(([k, n]) => `${k} ${n}`).join(" · "))));
+    }
+    const tr = [["triage-attempted", "嘗試"], ["triage-resolved", "已修復"], ["triage-escalated", "轉交人工"]].filter(([k]) => rv.triage?.[k]);
+    if (tr.length) {
+      out.push(v_flex().px(12).pt(12).gap(3)
+        .child(div().text_size(11.5).text_color(t.muted).font_semibold().child("異常分診"))
+        .child(div().text_size(12).text_color(t.muted).child(tr.map(([k, name]) => `${name} ${rv.triage[k]}`).join(" · "))));
     }
     const rp = [...(rv.repeats?.checks ?? []).map((r) => ["檢查", r]), ...(rv.repeats?.files ?? []).map((r) => ["檔案", r])];
     if (rp.length) {

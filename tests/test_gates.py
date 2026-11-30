@@ -330,6 +330,7 @@ class PipelineCommit(Base):
 
         self.assertEqual(rc, 0, out)
         self.assertIn("Do not stage or commit", p.calls()[0]["prompt"])
+        self.assertNotIn("Done means:", p.calls()[0]["prompt"])
         self.assertEqual(sh(["git", "status", "--porcelain", "--", "src"], p.wt(), p.env).strip(), "")
         self.assertIn("src/extra.txt", sh(["git", "show", "--stat", "--format=%s", "HEAD"], p.wt(), p.env))
 
@@ -341,6 +342,7 @@ class PipelineCommit(Base):
         rc, out = p.start()
 
         self.assertEqual(rc, 4, out)
+        self.assertNotIn("Done means:", p.calls()[0]["prompt"])
         self.assertIn("uncommitted", p.read("checks/failed.txt"))
 
 
@@ -508,10 +510,32 @@ class SameFailure(Base):
         rc, out = p.start()
 
         self.assertEqual(rc, 0, out)
-        workers = [c["prompt"] for c in p.calls() if c["role"] == "worker"]
+        worker_calls = [c for c in p.calls() if c["role"] == "worker"]
+        workers = [c["prompt"] for c in worker_calls]
         self.assertNotIn("## Premise", workers[1])
+        self.assertEqual(worker_calls[1]["resume"], "stub-session")
         self.assertIn("## Premise", workers[2])
+        self.assertIsNone(worker_calls[2]["resume"])
+        self.assertIn("Starting a fresh session for round 3", workers[2])
+        self.assertIn(".jks/tasks/T-1/impl-notes.r2.md", workers[2])
         self.assertEqual(p.events("same-failure"), ["round 2: A1"])
+        self.assertEqual(p.events("fresh-rework"), ["round 3: same failure twice"])
+
+    def test_fresh_rework_env_starts_every_rework_round_fresh(self):
+        p = self.project()
+        p.task()
+        p.env["JKS_FRESH_REWORK"] = "1"
+        p.plan(reviewer={"calls": [{"status": {"A1": "fail"}}]})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        worker_calls = [c for c in p.calls() if c["role"] == "worker"]
+        self.assertEqual(len(worker_calls), 2)
+        self.assertIsNone(worker_calls[1]["resume"])
+        self.assertIn("Starting a fresh session for round 2", worker_calls[1]["prompt"])
+        self.assertIn(".jks/tasks/T-1/impl-notes.r1.md", worker_calls[1]["prompt"])
+        self.assertEqual(p.events("fresh-rework"), ["round 2: JKS_FRESH_REWORK=1"])
 
     def test_different_failures_do_not_ask(self):
         p = self.project()
@@ -521,6 +545,7 @@ class SameFailure(Base):
         p.start()
 
         self.assertEqual(p.events("same-failure"), [])
+        self.assertEqual(p.events("fresh-rework"), [])
 
 
 class ModelLadder(Base):

@@ -13,6 +13,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$repo" ] && [ -d "$repo" ] || { echo "$usage" >&2; exit 2; }
+home=$(python3 -c 'import os, sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$home")
 case "$harness" in
   agy)    def_model="gemini-4-neon-medium" ;;
   claude) def_model="claude-opus-5-5" ;;
@@ -41,12 +42,19 @@ if [ -d "$plugins_src/jks-guard" ] && [ -d "$plugins_src/first-principles" ]; th
 fi
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 [ -f "$app/layouts/main.json" ] || { echo "Herdr App is not set up at $app; start it once first" >&2; exit 1; }
+ver=$(herdr-app --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+[ -n "$ver" ] || { echo "could not read herdr-app version; is herdr-app installed?" >&2; exit 1; }
+jq -e '.. | objects | select(.id? == "work-body") | .children | arrays' "$app/layouts/main.json" >/dev/null || {
+  echo "$app/layouts/main.json has no work-body block; cannot insert jks-centre" >&2; exit 1; }
 
 mkdir -p "$app/mods/jks-centre"
 cp "$here/mods/jks-centre/main.js" "$here/mods/jks-centre/mod.json" "$app/mods/jks-centre/"
+herdr-app check "$app/mods/jks-centre"
+tmp="$app/layouts/jks.json.tmp"
+trap 'rm -f "$tmp"' EXIT
 jq --arg jks "$jks" --arg home "$home" --arg repo "$(cd "$repo" && pwd)" \
    --arg harness "$harness" --arg wm "$wm" --arg rm "$rm" --arg we "$we" --arg re "$re" \
-   --arg path "$gui_path" --arg ver "$(herdr-app --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)" '
+   --arg path "$gui_path" --arg ver "$ver" '
   .cloned_from = {name: "main", version: $ver}
   | (.. | objects | select(.id? == "work-body") | .children) |= (map(select(.id != "jks-centre")) + [{
       id: "jks-centre", type: "block", size: {px: 440}, min: 340, max: 760, radius: 10,
@@ -55,7 +63,6 @@ jq --arg jks "$jks" --arg home "$home" --arg repo "$(cd "$repo" && pwd)" \
         env: {PATH: $path, JKS_HOME: $home, JKS_HARNESS: $harness,
               JKS_WORKER_MODEL: $wm, JKS_REVIEWER_MODEL: $rm,
               JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}}}}])' \
-  "$app/layouts/main.json" > "$app/layouts/jks.json.tmp"
-mv "$app/layouts/jks.json.tmp" "$app/layouts/jks.json"
-herdr-app check "$app/mods/jks-centre"
+  "$app/layouts/main.json" > "$tmp"
+mv "$tmp" "$app/layouts/jks.json"
 echo "installed ($harness: $wm). Switch with: herdr-app do layout.switch --name jks"

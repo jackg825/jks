@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -30,11 +32,17 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS runs_active ON runs(state, project, task);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
-  project TEXT NOT NULL, task TEXT, type TEXT NOT NULL, detail TEXT, evidence TEXT
+  project TEXT NOT NULL, task TEXT, type TEXT NOT NULL, detail TEXT, evidence TEXT,
+  kind TEXT, diagnostic TEXT
 );
 CREATE TABLE IF NOT EXISTS escalations (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
-  project TEXT NOT NULL, task TEXT, question TEXT NOT NULL, answer TEXT, answered_at INTEGER
+  project TEXT NOT NULL, task TEXT, question TEXT NOT NULL, answer TEXT, answered_at INTEGER,
+  kind TEXT, diagnostic TEXT, artifact_path TEXT
+);
+CREATE TABLE IF NOT EXISTS orchestrators (
+  project TEXT PRIMARY KEY,
+  backend TEXT NOT NULL, target TEXT NOT NULL, pid INTEGER, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,6 +76,8 @@ MIGRATE = {
               ("created_at", "INTEGER NOT NULL DEFAULT 0"), ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
               ("seen_at", "INTEGER"), ("resume_at", "TEXT"), ("feature", "TEXT"), ("approved_hash", "TEXT"),
               ("conv_id", "TEXT"), ("conv_harness", "TEXT"), ("conv_round", "INTEGER")),
+    "events": (("kind", "TEXT"), ("diagnostic", "TEXT")),
+    "escalations": (("kind", "TEXT"), ("diagnostic", "TEXT"), ("artifact_path", "TEXT")),
 }
 
 
@@ -113,10 +123,10 @@ def ago(value):
     return f"{s // 3600}h{s % 3600 // 60:02d}m"
 
 
-def add_event(db, project, task, kind, detail, evidence=None):
+def add_event(db, project, task, kind, detail, evidence=None, failure_kind=None, diagnostic=None):
     db.execute(
-        "INSERT INTO events(at, project, task, type, detail, evidence) VALUES (?,?,?,?,?,?)",
-        (now(), project, task, kind, detail, evidence),
+        "INSERT INTO events(at, project, task, type, detail, evidence, kind, diagnostic) VALUES (?,?,?,?,?,?,?,?)",
+        (now(), project, task, kind, detail, evidence, failure_kind, diagnostic),
     )
 
 
@@ -129,15 +139,16 @@ def expire(db):
             "UPDATE runs SET state='interrupted', ended_at=?, result='lease expired' WHERE id=?",
             (now(), r["id"]),
         )
-        add_event(db, r["project"], r["task"], "interrupted", f"run {r['id']} {r['role']} lease expired")
+        add_event(db, r["project"], r["task"], "interrupted", f"run {r['id']} {r['role']} lease expired",
+                  failure_kind="interrupted")
         t = db.execute("SELECT * FROM tasks WHERE project=? AND task=? AND status='running'",
                        (r["project"], r["task"])).fetchone()
         if t and not has_active_run(db, t):
             q = (f"run {r['id']} was interrupted (its lease ran out). Run 'jks retry {ref_of(t)}' to continue: "
                  "the worker picks up from the work on the branch.")
-            db.execute("INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
-                       (now(), t["project"], t["task"], q))
-            add_event(db, t["project"], t["task"], "escalated", q)
+            db.execute("INSERT INTO escalations(at, project, task, question, kind) VALUES (?,?,?,?,?)",
+                       (now(), t["project"], t["task"], q, "interrupted"))
+            add_event(db, t["project"], t["task"], "escalated", q, failure_kind="interrupted")
             set_status(db, t, "needs_you", f"run {r['id']} interrupted")
     return rows
 
@@ -160,11 +171,15 @@ def pid_is_jks(pid):
 def cmd_run_start(db, a):
     db.execute("BEGIN IMMEDIATE")
     expire(db)
-    t = db.execute("SELECT status FROM tasks WHERE project=? AND task=?", (a.project, a.task)).fetchone()
+    t = db.execute("SELECT * FROM tasks WHERE project=? AND task=?", (a.project, a.task)).fetchone()
     if t and t["status"] == "paused":
         db.execute("ROLLBACK")
         print(f"PAUSED {a.project}/{a.task}; resume it with 'jks resume {a.project}/{a.task}' first", file=sys.stderr)
         return 7
+    if t and t["status"] in ("cancelled", "done"):
+        db.execute("ROLLBACK")
+        print(f"{a.project}/{a.task} is {t['status']}; cannot start a run", file=sys.stderr)
+        return 2
     busy = db.execute(
         "SELECT id, role FROM runs WHERE state='active' AND project=? AND task=?",
         (a.project, a.task),
@@ -174,27 +189,80 @@ def cmd_run_start(db, a):
         print(f"CLAIMED by run {busy['id']} ({busy['role']})", file=sys.stderr)
         return 5
     prev = db.execute(
-        "SELECT id, pid FROM runs WHERE state='paused' AND project=? AND task=? ORDER BY id DESC LIMIT 1",
+        "SELECT id, state, pid FROM runs WHERE state IN ('paused', 'interrupted') AND project=? AND task=? ORDER BY id DESC LIMIT 1",
         (a.project, a.task),
     ).fetchone()
     if prev and prev["pid"] and pid_is_jks(prev["pid"]):
         db.execute("ROLLBACK")
-        print(f"CLAIMED by stopping paused run {prev['id']} (pid {prev['pid']}); retry in a moment", file=sys.stderr)
+        print(f"CLAIMED by stopping {prev['state']} run {prev['id']} (pid {prev['pid']}); retry in a moment", file=sys.stderr)
         return 5
     active = db.execute("SELECT COUNT(*) FROM runs WHERE state='active'").fetchone()[0]
     if active >= MAX_ACTIVE:
         db.execute("ROLLBACK")
         print(f"AT_CAPACITY {active}/{MAX_ACTIVE} runs active", file=sys.stderr)
         return 6
+    t_now = now()
+    stage = getattr(a, "stage", None)
     cur = db.execute(
-        "INSERT INTO runs(project, task, role, kind, round, pane, worktree, harness, model, pid, started_at, lease_until)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO runs(project, task, role, kind, round, pane, worktree, harness, model, pid,"
+        " started_at, lease_until, stage, stage_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (a.project, a.task, a.role, a.kind, a.round, a.pane, a.worktree, a.harness, a.model, a.pid,
-         now(), now() + a.lease_sec),
+         t_now, t_now + a.lease_sec, stage, t_now if stage else None),
     )
+    rid = cur.lastrowid
     add_event(db, a.project, a.task, "started", f"{a.role} {a.kind} round {a.round}")
+    if getattr(a, "claim_task", False) and t and t["status"] != "running":
+        set_status(db, t, "running", f"starting run {rid}")
+        close_escalations(db, t, "superseded by a new run")
     db.execute("COMMIT")
-    print(cur.lastrowid)
+    print(rid)
+    return 0
+
+
+def cmd_run_adopt(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    expire(db)
+    r = db.execute("SELECT * FROM runs WHERE id=? AND project=? AND task=?",
+                   (a.id, a.project, a.task)).fetchone()
+    if not r:
+        db.execute("ROLLBACK")
+        print(f"no run {a.id} for {a.project}/{a.task}", file=sys.stderr)
+        return 5
+    t = db.execute("SELECT status FROM tasks WHERE project=? AND task=?", (a.project, a.task)).fetchone()
+    if r["state"] == "paused" or (t and t["status"] == "paused"):
+        db.execute("ROLLBACK")
+        print(f"PAUSED {a.project}/{a.task} (run {a.id})", file=sys.stderr)
+        return 7
+    if r["state"] != "active":
+        db.execute("ROLLBACK")
+        print(f"RUN_NOT_ACTIVE {a.id} ({r['state']})", file=sys.stderr)
+        return 5
+    db.execute(
+        "UPDATE runs SET pid=COALESCE(?, pid), pane=COALESCE(NULLIF(?, ''), pane),"
+        " worktree=COALESCE(?, worktree), harness=COALESCE(?, harness),"
+        " model=COALESCE(?, model), lease_until=? WHERE id=?",
+        (a.pid, a.pane, a.worktree, a.harness, a.model, now() + a.lease_sec, a.id),
+    )
+    db.execute("COMMIT")
+    print(a.id)
+    return 0
+
+
+def cmd_run_release(db, a):
+    db.execute("BEGIN IMMEDIATE")
+    r = db.execute("SELECT * FROM runs WHERE id=?", (a.id,)).fetchone()
+    if not r:
+        db.execute("ROLLBACK")
+        return 2
+    reason = a.reason or "spawn failed"
+    if r["state"] == "active":
+        db.execute("UPDATE runs SET state='interrupted', ended_at=?, result=? WHERE id=?", (now(), reason, a.id))
+        add_event(db, r["project"], r["task"], "interrupted", f"run {a.id} {reason}", failure_kind="harness_config")
+    if a.restore_status:
+        t = db.execute("SELECT * FROM tasks WHERE project=? AND task=?", (r["project"], r["task"])).fetchone()
+        if t and t["status"] == "running" and not has_active_run(db, t):
+            set_status(db, t, a.restore_status, reason)
+    db.execute("COMMIT")
     return 0
 
 
@@ -230,13 +298,42 @@ def cmd_run_finish(db, a):
         db.execute("ROLLBACK")
         print(f"no run {a.id}", file=sys.stderr)
         return 2
+    if r["state"] != "active":
+        db.execute("ROLLBACK")
+        print(f"run {a.id} is {r['state']}, not active", file=sys.stderr)
+        return 2
     db.execute(
         "UPDATE runs SET state='done', ended_at=?, result=?, cost_usd=COALESCE(?, cost_usd),"
-        " tokens_in=COALESCE(?, tokens_in), tokens_out=COALESCE(?, tokens_out) WHERE id=?",
+        " tokens_in=COALESCE(?, tokens_in), tokens_out=COALESCE(?, tokens_out) WHERE id=? AND state='active'",
         (now(), a.result, a.cost, a.tokens_in, a.tokens_out, a.id),
     )
     add_event(db, r["project"], r["task"], "finished", f"{r['role']} {r['kind']}: {a.result}", a.evidence)
     db.execute("COMMIT")
+    return 0
+
+
+def cmd_run_usage(db, a):
+    n = db.execute(
+        "UPDATE runs SET cost_usd=COALESCE(?, cost_usd), tokens_in=COALESCE(?, tokens_in),"
+        " tokens_out=COALESCE(?, tokens_out) WHERE id=? AND state IN ('active', 'paused')",
+        (a.cost, a.tokens_in, a.tokens_out, a.id),
+    ).rowcount
+    return 0 if n else 2
+
+
+def cmd_run_prior_cost(db, a):
+    r = db.execute("SELECT project, task FROM runs WHERE id=?", (a.id,)).fetchone()
+    if not r:
+        return 2
+    total = 0.0
+    for row in db.execute(
+        "SELECT state, cost_usd FROM runs WHERE project=? AND task=? AND id < ? ORDER BY id DESC",
+        (r["project"], r["task"], a.id),
+    ):
+        if row["state"] != "paused":
+            break
+        total += row["cost_usd"] or 0.0
+    print(f"{total:.4f}")
     return 0
 
 
@@ -256,7 +353,12 @@ def cmd_run_stage(db, a):
 
 
 def cmd_event(db, a):
-    add_event(db, a.project, a.task, a.type, a.detail, a.evidence)
+    diag = bound_diagnostic(a.diagnostic) if a.diagnostic else extract_diagnostic(a.artifact)
+    kind = a.kind
+    if kind == "auto":
+        kind = classify_failure(a.detail, diag, context=a.context)
+    add_event(db, a.project, a.task, a.type, a.detail, a.evidence or a.artifact,
+              failure_kind=kind, diagnostic=diag)
     return 0
 
 
@@ -282,6 +384,130 @@ def redact(text):
     for rx, repl in SECRET_PATTERNS:
         text = rx.sub(repl, text)
     return text
+
+
+DIAG_MAX_LINES = 20
+DIAG_MAX_CHARS = 2000
+
+QUOTA_RE = re.compile(
+    r"(?i)(?:RESOURCE_EXHAUSTED|rate[ _-]?limit(?:ed| exceeded)?|quota[ _-]?exceeded|insufficient_quota"
+    r"|too many requests|overloaded_error"
+    r"|\b(?:http(?:/[0-9.]+)?\s*|status(?:[ _]?code)?[:=\s]+|code[\"']?\s*[:=]\s*|error\s+)429\b"
+    r"|\b429\s+too\s+many\s+requests\b)"
+)
+HARNESS_CFG_RE = re.compile(
+    r"(?i)(?:invalid model selection|unknown model|invalid model|model[_ ]not[_ ]found|not a valid model"
+    r"|model ['\"]?[^\n'\"]+['\"]? (?:not found|does not exist|is not supported)"
+    r"|unsupported[^\n]*(?:--effort|effort)|--effort[^\n]*(?:unsupported|not supported|invalid)"
+    r"|invalid value [^\n]* for '--(?:model|effort|mode)'"
+    r"|unrecognized (?:option|flag|argument)[^\n]*(?:--model|--effort|--mode)"
+    r"|is not a mode the \S+ harness knows|no model for \w+)"
+)
+PERM_RE = re.compile(
+    r"(?i)(?:auto-denied|last command the agent tried:|jks policy:|allow it in [^\n]*settings/|\bsettings/[^\s]*\.json\b|permission denied)"
+)
+GATE_FLAG_RE = re.compile(
+    r"(?i)(?:command not found|unknown (?:flag|option|argument|command)"
+    r"|unrecognized (?:flag|option|arguments?|command)"
+    r"|invalid (?:flag|option)|no such option|flag provided but not defined"
+    r"|error: unexpected argument|could not find an option named"
+    r"|\.jks/checks\.json is missing)"
+)
+GATE_BLOCKED_RE = re.compile(
+    r"(?i)(?:\bchecks\.json\b[^\n]*(?:flag|option|invalid|broken|misconfig|mismatch|not found|missing|unknown|fail)"
+    r"|\bneed\s+(?:\.jks/)?checks\.json\b)"
+)
+
+
+def bound_diagnostic(text, max_lines=DIAG_MAX_LINES, max_chars=DIAG_MAX_CHARS, from_head=False):
+    if not text:
+        return None
+    lines = [ln.rstrip() for ln in str(text).splitlines() if ln.strip()]
+    if not lines:
+        return None
+    chosen = lines[:max_lines] if from_head else lines[-max_lines:]
+    out = redact("\n".join(chosen))
+    if len(out) > max_chars:
+        out = out[:max_chars - 1] + "…" if from_head else "…" + out[-(max_chars - 1):]
+    return out
+
+
+def extract_diagnostic(artifact_path, max_lines=DIAG_MAX_LINES, max_chars=DIAG_MAX_CHARS):
+    if not artifact_path:
+        return None
+    base = os.path.basename(artifact_path)
+    text = ""
+    try:
+        with open(artifact_path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    if not text.strip() and artifact_path.endswith(".raw.err"):
+        for suffix in (".raw.native", ".raw.json"):
+            alt = artifact_path[:-len(".raw.err")] + suffix
+            try:
+                with open(alt, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                if text.strip():
+                    break
+            except OSError:
+                pass
+    if artifact_path.endswith(".raw.err") and "auto-denied" in text.lower():
+        cmds_path = artifact_path[:-len(".raw.err")] + ".raw.cmds"
+        try:
+            with open(cmds_path, encoding="utf-8", errors="replace") as f:
+                cmd_lines = [ln.strip() for ln in f if ln.strip()]
+            if cmd_lines and "last command the agent tried:" not in text:
+                text = text.rstrip() + "\n[cmds tail]\n" + "\n".join(cmd_lines[-5:])
+        except OSError:
+            pass
+    if not text.strip():
+        return None
+    if base.startswith("impl-notes"):
+        return bound_diagnostic(text, max_lines=max_lines, max_chars=max_chars, from_head=True)
+    if base in ("checks.feedback.md", "feedback.md"):
+        lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+        if len(lines) > max_lines and lines[0].startswith("# "):
+            return bound_diagnostic("\n".join(lines[:2] + lines[-(max_lines - 2):]),
+                                    max_lines=max_lines, max_chars=max_chars, from_head=True)
+    return bound_diagnostic(text, max_lines=max_lines, max_chars=max_chars, from_head=False)
+
+
+def classify_failure(question, diagnostic=None, context=None):
+    q = question or ""
+    d = diagnostic or ""
+    combined = f"{q}\n{d}"
+    is_checks = context == "checks" or "# Checks failed" in d or "checks-json" in q
+    if is_checks:
+        return "gate_misconfig" if GATE_FLAG_RE.search(combined) else "check_failed"
+    if context == "cost_cap" or q.startswith("cost cap reached:"):
+        return "cost_cap"
+    if context == "interrupted" or "lease ran out" in q or "was interrupted" in q:
+        return "interrupted"
+    if context == "blocked" or q.startswith("worker: BLOCKED:"):
+        if GATE_BLOCKED_RE.search(combined):
+            return "gate_misconfig"
+        if PERM_RE.search(combined):
+            return "permission_denied"
+        return "worker_blocked"
+    ql = q.lower()
+    if ql.startswith(("reviewer could not check", "the reviewer moved", "the reviewer changed", "the reviewer created")) or "# Review feedback" in d:
+        return "review_failed"
+    if QUOTA_RE.search(combined):
+        return "quota_rate_limit"
+    if HARNESS_CFG_RE.search(combined):
+        return "harness_config"
+    if PERM_RE.search(combined):
+        return "permission_denied"
+    if GATE_FLAG_RE.search(d):
+        return "gate_misconfig"
+    if context == "review" or ql.startswith("review run failed"):
+        return "review_failed"
+    if context == "harness_config":
+        return "harness_config"
+    if context == "worker":
+        return "harness_error"
+    return None
 
 
 def refused_text(item):
@@ -325,12 +551,21 @@ def refused_groups(rows):
 
 
 def cmd_escalate(db, a):
+    diag = bound_diagnostic(a.diagnostic) if a.diagnostic else extract_diagnostic(a.artifact)
+    kind = a.kind
+    if not kind or kind == "auto":
+        kind = classify_failure(a.question, diag, context=a.context)
     cur = db.execute(
-        "INSERT INTO escalations(at, project, task, question) VALUES (?,?,?,?)",
-        (now(), a.project, a.task, a.question),
+        "INSERT INTO escalations(at, project, task, question, kind, diagnostic, artifact_path)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (now(), a.project, a.task, a.question, kind, diag, a.artifact),
     )
-    add_event(db, a.project, a.task, "escalated", a.question)
-    print(cur.lastrowid)
+    add_event(db, a.project, a.task, "escalated", a.question, a.artifact,
+              failure_kind=kind, diagnostic=diag)
+    if a.json:
+        print(json.dumps({"id": cur.lastrowid, "kind": kind, "diagnostic": diag, "artifact_path": a.artifact}))
+    else:
+        print(cur.lastrowid)
     return 0
 
 
@@ -397,8 +632,82 @@ def cmd_board(db, a):
         print(f"  {r['project']:<18} {r['task']:<10} {r['role']:<13} at {ts(r['ended_at'])}")
     print(f"\nWAITING FOR YOU ({len(esc)})")
     for e in esc:
-        print(f"  #{e['id']} {e['project']}/{e['task'] or '-'}: {e['question']}")
+        tag = f"[{e['kind']}] " if e["kind"] else ""
+        print(f"  #{e['id']} {e['project']}/{e['task'] or '-'}: {tag}{e['question']}")
     return 0
+
+
+def cmd_orch_register(db, a):
+    db.execute(
+        "INSERT INTO orchestrators(project, backend, target, pid, updated_at) VALUES (?,?,?,?,?)"
+        " ON CONFLICT(project) DO UPDATE SET backend=excluded.backend, target=excluded.target,"
+        " pid=excluded.pid, updated_at=excluded.updated_at",
+        (a.project, a.backend, a.target, a.pid, now()),
+    )
+    print(f"{a.project} {a.backend} {a.target}")
+    return 0
+
+
+def cmd_orch_lookup(db, a):
+    cond = " AND backend=?" if a.backend else ""
+    extra = (a.backend,) if a.backend else ()
+    row = (a.project and db.execute(f"SELECT * FROM orchestrators WHERE project=?{cond}", (a.project, *extra)).fetchone())
+    if not row:
+        where = "WHERE backend=?" if a.backend else ""
+        row = db.execute(f"SELECT * FROM orchestrators {where} ORDER BY updated_at DESC LIMIT 1", extra).fetchone()
+    if not row:
+        return 1
+    print(json.dumps(dict(row)) if a.json else f"{row['backend']}\t{row['target']}")
+    return 0
+
+
+def cmd_watch(db, a):
+    if a.since is not None:
+        cursor = a.since
+    elif a.once:
+        cursor = 0
+    else:
+        cursor = db.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+    types = [t.strip() for t in (a.types or "").split(",") if t.strip()]
+    interval = max(0.05, a.interval)
+    deadline = (time.monotonic() + a.timeout) if a.timeout is not None else None
+    emitted = 0
+    try:
+        while True:
+            if db.execute("SELECT 1 FROM runs WHERE state='active' AND lease_until < ? LIMIT 1", (now(),)).fetchone():
+                db.execute("BEGIN IMMEDIATE")
+                expire(db)
+                db.execute("COMMIT")
+            where, params = ["id > ?"], [cursor]
+            if a.project:
+                where.append("project = ?")
+                params.append(a.project)
+            if types:
+                where.append(f"type IN ({','.join('?' * len(types))})")
+                params.extend(types)
+            rows = db.execute(f"SELECT * FROM events WHERE {' AND '.join(where)} ORDER BY id ASC", params).fetchall()
+            for r in rows:
+                cursor = r["id"]
+                emitted += 1
+                if a.json:
+                    print(json.dumps(dict(r), ensure_ascii=False), flush=True)
+                else:
+                    tag = f" [{r['kind']}]" if r["kind"] else ""
+                    print(f"#{r['id']} {ts(r['at'])} {r['project']}/{r['task'] or '-'} {r['type']}{tag} {r['detail'] or ''}",
+                          flush=True)
+                if a.count is not None and emitted >= a.count:
+                    return 0
+            if a.once:
+                return 0
+            if deadline is not None:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    return 0
+                time.sleep(min(interval, rem))
+            else:
+                time.sleep(interval)
+    except (KeyboardInterrupt, BrokenPipeError):
+        return 0
 
 
 def cmd_report(db, a):
@@ -431,7 +740,8 @@ def cmd_report(db, a):
     print("\n## Waiting for you")
     esc = db.execute("SELECT * FROM escalations WHERE answer IS NULL ORDER BY at").fetchall()
     for e in esc:
-        print(f"- #{e['id']} {e['project']}/{e['task'] or '-'}: {e['question']}")
+        tag = f"[{e['kind']}] " if e["kind"] else ""
+        print(f"- #{e['id']} {e['project']}/{e['task'] or '-'}: {tag}{e['question']}")
     if not esc:
         print("- nothing")
     print("\n## Decisions made for you")
@@ -439,6 +749,24 @@ def cmd_report(db, a):
     for e in dec:
         print(f"- {e['project']}/{e['task'] or '-'}: {e['detail']}")
     if not dec:
+        print("- none")
+    print("\n## Failures and triage")
+    fkinds = db.execute(
+        f"SELECT COALESCE(kind, 'unclassified') AS k, COUNT(*) AS n FROM escalations WHERE {where}"
+        " GROUP BY k ORDER BY n DESC, k",
+        params,
+    ).fetchall()
+    triage = db.execute(
+        f"SELECT * FROM events WHERE {where} AND type IN ('triage-attempted', 'triage-resolved', 'triage-escalated')"
+        " ORDER BY at",
+        params,
+    ).fetchall()
+    for r in fkinds:
+        print(f"- failure {r['k']}: {r['n']}")
+    for e in triage:
+        tag = f" [{e['kind']}]" if e["kind"] else ""
+        print(f"- {e['type']}{tag} {e['project']}/{e['task'] or '-'}: {e['detail']}")
+    if not fkinds and not triage:
         print("- none")
     print("\n## Runs and cost per task")
     cost = db.execute(
@@ -505,7 +833,10 @@ def not_ready(t):
             spec = json.load(f)
     except (OSError, ValueError) as e:
         return f"cannot read {path}: {e}"
-    paths = (spec.get("scope") or {}).get("paths")
+    if not isinstance(spec, dict):
+        return f"{ref_of(t)} is not ready: {path} must be a JSON object"
+    scope = spec.get("scope")
+    paths = scope.get("paths") if isinstance(scope, dict) else None
     if isinstance(paths, list) and scope_error(paths):
         return f"{ref_of(t)} is not ready: {path}: {scope_error(paths)}"
     if spec.get("acceptance") and paths:
@@ -602,6 +933,8 @@ def task_file_error(t):
         return None
     except (OSError, ValueError) as e:
         return f"{path}: not readable JSON ({e})"
+    if not isinstance(d, dict):
+        return f"{path}: must be a JSON object"
     bad = []
     acc = d.get("acceptance")
     ok = isinstance(acc, list) and all(
@@ -782,8 +1115,10 @@ def cmd_task_unpause(db, a):
     if a.fresh:
         db.execute("UPDATE tasks SET status='queued', resume_at=NULL, conv_id=NULL, conv_harness=NULL, conv_round=NULL,"
                    " updated_at=? WHERE id=?", (now(), t["id"]))
-    else:
+    elif t["status"] == "needs_you":
         db.execute("UPDATE tasks SET status='queued', resume_at=NULL, updated_at=? WHERE id=?", (now(), t["id"]))
+    else:
+        db.execute("UPDATE tasks SET status='queued', updated_at=? WHERE id=?", (now(), t["id"]))
     close_escalations(db, t, "resumed")
     note = ", fresh session" if a.fresh else (", keeping saved session" if t["conv_id"] else "")
     add_event(db, t["project"], t["task"], "resumed", f"{t['status']} -> queued{note}")
@@ -901,13 +1236,19 @@ def cmd_task_show(db, a):
     if t["note"]:
         print("  pending note:\n" + "\n".join("    " + line for line in t["note"].splitlines()))
     if esc:
-        print(f"  waiting for you: #{esc['id']} {esc['question']}")
+        tag = f"[{esc['kind']}] " if esc["kind"] else ""
+        print(f"  waiting for you: #{esc['id']} {tag}{esc['question']}")
+        if esc["artifact_path"]:
+            print(f"  artifact: {esc['artifact_path']}")
+        if esc["diagnostic"]:
+            print("  diagnostic:\n" + "\n".join("    " + line for line in esc["diagnostic"].splitlines()))
     print(f"RUNS ({len(runs)})")
     for r in runs:
         print(f"  #{r['id']} {r['state']:<11} r{r['round']} {r['stage'] or '-':<12} {ts(r['started_at'])}  {r['result'] or ''}")
     print("EVENTS")
     for e in ev:
-        print(f"  {ts(e['at'])} {e['type']:<17} {e['detail'] or ''}")
+        tag = f"[{e['kind']}] " if e["kind"] else ""
+        print(f"  {ts(e['at'])} {e['type']:<17} {tag}{e['detail'] or ''}")
     if refused:
         print(f"REFUSED TOOL CALLS ({len(refused)})")
         for e in refused:
@@ -924,6 +1265,34 @@ def feature_name(f):
 
 def contract_dir(f):
     return os.path.join(HOME, "features", feature_name(f), "contract")
+
+
+@contextmanager
+def feature_lock(parent, exclusive=True):
+    os.makedirs(parent, exist_ok=True)
+    with open(os.path.join(parent, ".lock"), "a+") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+
+def copy_contract_readonly(src, dst):
+    if os.path.exists(dst):
+        for root, dirs, files in os.walk(dst):
+            os.chmod(root, os.stat(root).st_mode | 0o200)
+            for name in files:
+                p = os.path.join(root, name)
+                if not os.path.islink(p):
+                    os.chmod(p, os.stat(p).st_mode | 0o200)
+        shutil.rmtree(dst)
+    shutil.copytree(src, dst)
+    for root, _, files in os.walk(dst):
+        for name in files:
+            p = os.path.join(root, name)
+            if not os.path.islink(p):
+                os.chmod(p, os.stat(p).st_mode & ~0o222)
 
 
 def contract_files(root):
@@ -1077,22 +1446,23 @@ def cmd_feature_snapshot(db, a):
             return 2
         digest = contract_hash(tmp)
         old = dest + ".old"
-        shutil.rmtree(old, ignore_errors=True)
-        if os.path.exists(dest):
-            os.rename(dest, old)
-        os.rename(tmp, dest)
-        shutil.rmtree(old, ignore_errors=True)
+        with feature_lock(parent, exclusive=True):
+            shutil.rmtree(old, ignore_errors=True)
+            if os.path.exists(dest):
+                os.rename(dest, old)
+            os.rename(tmp, dest)
+            shutil.rmtree(old, ignore_errors=True)
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE features SET hash=?, sources=?, snapshot_at=?, updated_at=? WHERE id=?",
+                       (digest, json.dumps([s for s, _ in srcs]), now(), now(), f["id"]))
+            members = feature_members(db, f)
+            unchanged = digest == f["hash"]
+            if not unchanged:
+                for t in members:
+                    add_event(db, t["project"], t["task"], "contract", f"{name} snapshot {digest[:12]}")
+            db.execute("COMMIT")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    db.execute("BEGIN IMMEDIATE")
-    db.execute("UPDATE features SET hash=?, sources=?, snapshot_at=?, updated_at=? WHERE id=?",
-               (digest, json.dumps([s for s, _ in srcs]), now(), now(), f["id"]))
-    members = feature_members(db, f)
-    unchanged = digest == f["hash"]
-    if not unchanged:
-        for t in members:
-            add_event(db, t["project"], t["task"], "contract", f"{name} snapshot {digest[:12]}")
-    db.execute("COMMIT")
     f = db.execute("SELECT * FROM features WHERE id=?", (f["id"],)).fetchone()
     print(f"{name} contract {digest}" + (" (unchanged)" if unchanged else ""))
     for rel in files:
@@ -1185,8 +1555,18 @@ def cmd_feature_contract(db, a):
     if err:
         print(err, file=sys.stderr)
         return 3
-    f = db.execute("SELECT * FROM features WHERE id=?", (int(t["feature"][2:]),)).fetchone()
-    print(json.dumps({"feature": feature_name(f), "hash": f["hash"], "dir": contract_dir(f)}))
+    fid = int(t["feature"][2:])
+    f = db.execute("SELECT * FROM features WHERE id=?", (fid,)).fetchone()
+    dest = contract_dir(f)
+    if a.copy:
+        try:
+            with feature_lock(os.path.dirname(dest), exclusive=False):
+                f = db.execute("SELECT * FROM features WHERE id=?", (fid,)).fetchone()
+                copy_contract_readonly(dest, a.copy)
+        except OSError as e:
+            print(f"cannot copy contract {feature_name(f)}: {e}", file=sys.stderr)
+            return 1
+    print(json.dumps({"feature": feature_name(f), "hash": f["hash"], "dir": dest}))
     return 0
 
 
@@ -1213,11 +1593,26 @@ def main():
     for name in ("project", "task", "role", "kind"):
         s.add_argument(f"--{name}", required=True)
     s.add_argument("--round", type=int, default=1)
+    for name in ("pane", "worktree", "harness", "model", "stage"):
+        s.add_argument(f"--{name}")
+    s.add_argument("--pid", type=int)
+    s.add_argument("--lease-sec", type=int, default=900)
+    s.add_argument("--claim-task", action="store_true")
+    s.set_defaults(fn=cmd_run_start)
+    s = run.add_parser("adopt")
+    s.add_argument("id", type=int)
+    s.add_argument("--project", required=True)
+    s.add_argument("--task", required=True)
     for name in ("pane", "worktree", "harness", "model"):
         s.add_argument(f"--{name}")
     s.add_argument("--pid", type=int)
     s.add_argument("--lease-sec", type=int, default=900)
-    s.set_defaults(fn=cmd_run_start)
+    s.set_defaults(fn=cmd_run_adopt)
+    s = run.add_parser("release")
+    s.add_argument("id", type=int)
+    s.add_argument("--restore-status", choices=STATUSES)
+    s.add_argument("--reason")
+    s.set_defaults(fn=cmd_run_release)
     s = run.add_parser("checkpoint")
     s.add_argument("id", type=int)
     s.add_argument("--conversation", required=True)
@@ -1235,6 +1630,15 @@ def main():
     s.add_argument("--tokens-in", type=int)
     s.add_argument("--tokens-out", type=int)
     s.set_defaults(fn=cmd_run_finish)
+    s = run.add_parser("usage")
+    s.add_argument("id", type=int)
+    s.add_argument("--cost", type=float)
+    s.add_argument("--tokens-in", type=int)
+    s.add_argument("--tokens-out", type=int)
+    s.set_defaults(fn=cmd_run_usage)
+    s = run.add_parser("prior-cost")
+    s.add_argument("id", type=int)
+    s.set_defaults(fn=cmd_run_prior_cost)
     s = run.add_parser("heartbeat")
     s.add_argument("id", type=int)
     s.add_argument("--lease-sec", type=int, default=900)
@@ -1251,6 +1655,10 @@ def main():
     s.add_argument("--type", required=True)
     s.add_argument("--detail", required=True)
     s.add_argument("--evidence")
+    s.add_argument("--kind")
+    s.add_argument("--diagnostic")
+    s.add_argument("--artifact")
+    s.add_argument("--context")
     s.set_defaults(fn=cmd_event)
 
     s = sub.add_parser("refusals")
@@ -1262,6 +1670,11 @@ def main():
     s.add_argument("--project", required=True)
     s.add_argument("--task")
     s.add_argument("--question", required=True)
+    s.add_argument("--kind")
+    s.add_argument("--diagnostic")
+    s.add_argument("--artifact")
+    s.add_argument("--context")
+    s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_escalate)
     s = sub.add_parser("answer")
     s.add_argument("id", type=int)
@@ -1276,6 +1689,29 @@ def main():
     s.add_argument("--hours", type=int, default=24)
     s.add_argument("--project")
     s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("watch")
+    s.add_argument("--since", type=int, default=None)
+    s.add_argument("--project")
+    s.add_argument("--types")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--once", action="store_true")
+    s.add_argument("--interval", type=float, default=0.5)
+    s.add_argument("--timeout", type=float, default=None)
+    s.add_argument("--count", type=int, default=None)
+    s.set_defaults(fn=cmd_watch)
+
+    orch = sub.add_parser("orch").add_subparsers(dest="orch_cmd", required=True)
+    s = orch.add_parser("register")
+    s.add_argument("--project", required=True)
+    s.add_argument("--backend", choices=["hc", "herdr"], required=True)
+    s.add_argument("--target", required=True)
+    s.add_argument("--pid", type=int)
+    s.set_defaults(fn=cmd_orch_register)
+    s = orch.add_parser("lookup")
+    s.add_argument("--project")
+    s.add_argument("--backend", choices=["hc", "herdr"])
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_orch_lookup)
 
     task = sub.add_parser("task").add_subparsers(dest="task_cmd", required=True)
     s = task.add_parser("add")
@@ -1368,6 +1804,7 @@ def main():
     s.set_defaults(fn=cmd_feature_list)
     s = feature.add_parser("contract")
     s.add_argument("ref")
+    s.add_argument("--copy")
     s.set_defaults(fn=cmd_feature_contract)
     s = feature.add_parser("approved")
     s.add_argument("ref")

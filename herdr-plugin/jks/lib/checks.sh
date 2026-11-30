@@ -34,21 +34,25 @@ else
 fi
 
 [ -s "$dir/impl-notes.md" ] || { note "- $dir/impl-notes.md is missing or empty."; failed impl-notes; }
-dirty=$(git status --porcelain | cut -c4- | grep -v '^\.jks/tasks/' || true)
+dirty=$(git -c core.quotePath=false status --porcelain | cut -c4- | grep -v '^\.jks/tasks/' || true)
 [ -z "$dirty" ] || { note "- Uncommitted changes. Commit your work: $(printf '%s' "$dirty" | tr '\n' ' ')"; failed uncommitted; }
-changed=$(git diff --name-only "$base"...HEAD)
+changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base"...HEAD)
 [ -n "$changed" ] || { note "- No committed changes against $base."; failed no-changes; }
 
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   ok=0
   while IFS= read -r p; do
-    case $f in "$p"*) ok=1; break ;; esac
+    case $p in
+      */) case $f in "$p"*) ok=1; break ;; esac ;;
+      *)  case $f in "$p"|"$p"/*) ok=1; break ;; esac ;;
+    esac
   done < <(jq -r '.scope.paths[]' "$tj")
   [ "$ok" = 1 ] || { note "- Out of scope: $f is not under scope.paths. Revert it, or write BLOCKED: need <path> because <reason>."; failed scope; }
 done <<<"$changed"
 
 while IFS= read -r f; do
+  [ -n "$f" ] || continue
   case $f in
     .jks/checks.json|.jks/settings/*|.agents/plugins/jks/*)
       note "- Protected: $f defines or permits the checks and must not change on a task branch. Revert it, or write BLOCKED: need $f because <reason>."; failed protected ;;
@@ -56,12 +60,12 @@ while IFS= read -r f; do
       [ "$layout" = outside ] || continue
       note "- Protected: $f is under .jks/, but this project keeps its jks files outside the repository; remove it from the branch."; failed protected ;;
   esac
-done < <(git diff --name-only --no-renames "$base"...HEAD)
+done <<<"$changed"
 
 secret='AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY|xox[boaprs]-[A-Za-z0-9-]{10,}'
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  n=$(git diff -U0 "$base"...HEAD -- "$f" | grep '^+' | grep -v '^+++' | grep -cE -e "$secret")
+  n=$(git -c core.quotePath=false diff -U0 "$base"...HEAD -- "$f" | grep '^+' | grep -v '^+++' | grep -cE -e "$secret")
   [ "$n" -eq 0 ] || { note "- Possible secret in $f ($n added line(s) look like a key or token). Remove it, read it from the environment instead, and rewrite the commit so it is not in the branch history."; failed secrets; }
 done <<<"$changed"
 
@@ -90,7 +94,21 @@ else
 fi
 sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
-ff=not_configured tfiles=()
+ff=not_configured tfiles=() ff_tmp="" ff_pid=""
+cleanup_ff() {
+  if [ -n "${ff_pid:-}" ]; then
+    kill -TERM "$ff_pid" 2>/dev/null || true
+    wait "$ff_pid" 2>/dev/null || true
+    ff_pid=""
+  fi
+  [ -n "${ff_tmp:-}" ] || return 0
+  [ -d "$ff_tmp/base" ] && git worktree remove --force "$ff_tmp/base" >/dev/null 2>&1 || true
+  rm -rf "$ff_tmp"
+  ff_tmp=""
+}
+trap 'cleanup_ff' EXIT
+trap 'cleanup_ff; exit 143' TERM
+trap 'cleanup_ff; exit 130' INT
 trun=$(jq -r '.tests.run // empty' "$cj" 2>/dev/null)
 if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$tj")" != false ]; then
   while IFS= read -r f; do
@@ -98,27 +116,29 @@ if [ -n "$trun" ] && [ "$(jq -r '.verify.fail_first' "$tj")" != false ]; then
     while IFS= read -r p; do
       case $f in "$p"*) tfiles+=("$f"); break ;; esac
     done < <(jq -r '.tests.paths[]?' "$cj")
-  done < <(git diff --name-only --diff-filter=AM "$base"...HEAD)
+  done < <(git -c core.quotePath=false diff --name-only --diff-filter=AM "$base"...HEAD)
   if [ ${#tfiles[@]} -eq 0 ]; then
     ff=no_test_changes
   else
-    tmp=$(mktemp -d) log="$PWD/$dir/checks/fail-first.log"
-    if git worktree add -q --detach "$tmp/base" "$(git merge-base "$base" HEAD)" > "$log" 2>&1; then
+    ff_tmp=$(mktemp -d) log="$PWD/$dir/checks/fail-first.log"
+    if git worktree add -q --detach "$ff_tmp/base" "$(git merge-base "$base" HEAD)" > "$log" 2>&1; then
       for f in "${tfiles[@]}"; do
-        mkdir -p "$tmp/base/$(dirname "$f")"
-        git show "HEAD:$f" > "$tmp/base/$f"
+        mkdir -p "$ff_tmp/base/$(dirname "$f")"
+        git show "HEAD:$f" > "$ff_tmp/base/$f"
       done
       q=$(printf '%q ' "${tfiles[@]}")
-      if (cd "$tmp/base" && bash -c "${trun//\{files\}/${q% }}") >> "$log" 2>&1; then
+      (cd "$ff_tmp/base" && bash -c "${trun//\{files\}/${q% }}") >> "$log" 2>&1 &
+      ff_pid=$!
+      if wait "$ff_pid"; then
         ff=passes_on_base
       else
         ff=fails_on_base
       fi
-      git worktree remove --force "$tmp/base" >/dev/null 2>&1
+      ff_pid=""
     else
       ff=not_configured
     fi
-    rm -rf "$tmp"
+    cleanup_ff
   fi
 fi
 rm -f "$dir/test-changes.json"
@@ -127,11 +147,11 @@ if jq -e '.tests.paths | length > 0' "$cj" >/dev/null 2>&1; then
   while IFS=$(printf '\t') read -r s old new; do
     while IFS= read -r p; do
       case $old in "$p"*)
-        n=$(git diff -M --numstat "$base"...HEAD -- "$old" ${new:+"$new"} | awk '{ n += $2 } END { print n + 0 }')
+        n=$(git -c core.quotePath=false diff -M --numstat "$base"...HEAD -- "$old" ${new:+"$new"} | awk '{ n += $2 } END { print n + 0 }')
         tc="$tc$(printf '%s\t%s\t%s' "$old" "${s:0:1}" "$n")"$'\n'; break ;;
       esac
     done < <(jq -r '.tests.paths[]' "$cj")
-  done < <(git diff --name-status -M --diff-filter=MRD "$base"...HEAD)
+  done < <(git -c core.quotePath=false diff --name-status -M --diff-filter=MRD "$base"...HEAD)
   [ -z "$tc" ] || printf '%s' "$tc" | jq -R -s '[split("\n")[] | select(length > 0) | split("\t")
     | {file: .[0], change: {M: "modified", R: "renamed", D: "deleted"}[.[1]], removed_lines: (.[2] | tonumber)}]' > "$dir/test-changes.json"
 fi

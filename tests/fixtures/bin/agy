@@ -53,6 +53,20 @@ if reviewer:
     }))
 else:
     rnd = re.search(r"round (\d+) of", prompt).group(1)
+    plan_path = os.path.join(stub, "agy.json")
+    step = {}
+    if os.path.exists(plan_path):
+        with open(plan_path) as f:
+            plan = json.load(f)
+        step = dict(plan.get("default", {}), **plan.get(rnd, {}))
+    if step.get("cmds") and os.environ.get("JKS_CMD_LOG"):
+        with open(os.environ["JKS_CMD_LOG"], "a") as f:
+            for c in step["cmds"]:
+                f.write(c + "\n")
+    if step.get("stderr"):
+        sys.stderr.write(step["stderr"])
+    if step.get("crash"):
+        sys.exit(3)
     os.makedirs("src", exist_ok=True)
     with open("src/app.txt", "w") as f:
         f.write(f"agy round {rnd}\n")

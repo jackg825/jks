@@ -30,25 +30,35 @@ ${rules}$prompt"
               --print-timeout "${JKS_PRINT_TIMEOUT:-60m}")
   [ -n "$effort" ] && args+=(--effort "$effort")
   [ -n "$schema" ] && args+=(--json-schema "$schema")
-  [ -n "$resume" ] && args+=(--conversation "$resume")
+  local first_args=("${args[@]}")
+  [ -n "$resume" ] && first_args+=(--conversation "$resume")
   local err="${raw%.json}.err" cmds="$PWD/${raw%.json}.cmds" denied=0
-  rm -f "$cmds"
-  JKS_ROLE=$role JKS_LAYOUT=$layout JKS_CMD_LOG=$cmds agy -p "$prompt" "${args[@]}" > "$raw.native" 2> "$err" || return 1
+  rm -f "$cmds" "$raw.native.prose"
+  JKS_ROLE=$role JKS_LAYOUT=$layout JKS_CMD_LOG=$cmds agy -p "$prompt" "${first_args[@]}" > "$raw.native" 2> "$err" || return 1
+  local files=("$raw.native")
   if [ -n "$schema" ] && jq -e '.structured_output == null and (.response // "") != "" and .conversation_id != null' "$raw.native" >/dev/null 2>&1; then
     # agy does not constrain the answer to the schema; ask once more in the same conversation
     cp "$raw.native" "$raw.native.prose"
     JKS_ROLE=$role JKS_LAYOUT=$layout JKS_CMD_LOG=$cmds agy -p "Return the same result again as only the JSON object that matches the schema. Run nothing." \
       "${args[@]}" --conversation "$(jq -r .conversation_id "$raw.native.prose")" > "$raw.native" 2>> "$err" || return 1
+    files=("$raw.native.prose" "$raw.native")
   fi
   if grep -q 'auto-denied' "$err"; then  # one refused command leaves the whole turn without output
     denied=1
     echo "last command the agent tried: $(tail -n 1 "$cmds" 2>/dev/null || echo unknown). Allow it in $(cfg_file "settings/$role.json") or tell the agent not to use it." >> "$err"
   fi
-  jq --argjson denied "$denied" '{
-       status: (if $denied == 1 then "ERROR" else .status end),
-       structured_output: (.structured_output // null),
-       conversation_id: (.conversation_id // null),
-       cost_usd: (.cost_usd // null),
-       tokens_in: (.usage | if . then (.input_tokens // 0) + (.cache_read_tokens // 0) else null end),
-       tokens_out: (.usage.output_tokens // null)}' "$raw.native" > "$raw"
+  jq -s --argjson denied "$denied" '
+    def tok_in: .usage | if . then (.input_tokens // 0) + (.cache_read_tokens // 0) else null end;
+    (last) as $r
+    | ([.[].cost_usd | select(. != null)]) as $c
+    | ([.[] | tok_in | select(. != null)]) as $in
+    | ([.[].usage.output_tokens | select(. != null)]) as $out
+    | {
+        status: (if $denied == 1 then "ERROR" else $r.status end),
+        structured_output: ($r.structured_output // null),
+        conversation_id: ($r.conversation_id // null),
+        cost_usd: (if ($c | length) > 0 then ($c | add) else null end),
+        tokens_in: (if ($in | length) > 0 then ($in | add) else null end),
+        tokens_out: (if ($out | length) > 0 then ($out | add) else null end)
+      }' "${files[@]}" > "$raw"
 }

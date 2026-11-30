@@ -18,7 +18,7 @@ deny() {
 }
 
 check_write_bounds() {
-  local allow_projects=${1:-0} target root real_root real_target rel proj_root real_proj
+  local mode=${1:-worker} target root real_root real_target rel proj_root real_proj
   target=$(jq -r '.toolCall.args.Path // .toolCall.args.TargetFile // .toolCall.args.path // .toolCall.args.FilePath // .toolCall.args.file_path // ""' <<<"$in")
   if [ -z "$target" ] || [ -z "$cwd" ]; then
     deny "jks policy: refusing write tool '$tool' without a verifiable target path and cwd."
@@ -27,42 +27,49 @@ check_write_bounds() {
   real_root=$(cd "$root" 2>/dev/null && pwd -P || printf '%s' "$root")
   real_target=$(python3 -c 'import os, sys; p=sys.argv[1]; b=sys.argv[2]; print(os.path.realpath(p if os.path.isabs(p) else os.path.join(b, p)))' "$target" "$cwd" 2>/dev/null) || \
     deny "jks policy: could not resolve write target ($target)."
-  case "$real_target" in
-    "$real_root"/*)
-      rel=${real_target#"$real_root"/}
-      case "$rel" in
-        .jks/checks.json|.jks/settings/*|.agents/plugins/jks/*)
-          deny "jks policy: $rel defines or permits checks and must not be edited. Write a BLOCKED note instead." ;;
-      esac
-      return 0 ;;
-  esac
-  if [ "$allow_projects" = 1 ]; then
-    proj_root="${JKS_HOME:-$HOME/.local/share/jks}/projects"
-    real_proj=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$proj_root" 2>/dev/null || printf '%s' "$proj_root")
+  if [ "$mode" = orchestrator ]; then
+    case "$real_target" in "$real_root"/.jks/*) return 0 ;; esac
+  else
     case "$real_target" in
-      "$real_proj"/*) return 0 ;;
+      "$real_root"/*)
+        rel=${real_target#"$real_root"/}
+        case "$rel" in
+          .jks/checks.json|.jks/settings/*|.agents/plugins/jks/*)
+            deny "jks policy: $rel defines or permits checks and must not be edited. Write a BLOCKED note instead." ;;
+        esac
+        return 0 ;;
     esac
   fi
+  if [ "$mode" = designer ] || [ "$mode" = orchestrator ]; then
+    proj_root="${JKS_HOME:-$HOME/.local/share/jks}/projects"
+    real_proj=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$proj_root" 2>/dev/null || printf '%s' "$proj_root")
+    case "$real_target" in "$real_proj"/*) return 0 ;; esac
+  fi
+  [ "$mode" = orchestrator ] && deny "jks policy: orchestrator may write only under .jks/ or $proj_root ($target)."
   deny "jks policy: refusing to write outside the worktree ($target)."
 }
 
 check_readonly_cmd() {
-  local cmd unquoted redir_check b mid re
+  local cmd unquoted redir_check b mid git_pre re
   cmd=$(jq -r '.toolCall.args.CommandLine // ""' <<<"$in")
   unquoted=$(sed -E "s/'[^']*'/__Q__/g; s/\"[^\"]*\"/__Q__/g" <<<"$cmd")
   redir_check=$(sed -E 's/[0-9&]*>[[:space:]]*\/dev\/null($|[[:space:];|&)])/\1/g; s/[0-9]*>&[0-9-]+($|[[:space:];|&)])/\1/g' <<<"$unquoted")
   if [[ $redir_check == *'>'* ]]; then
     deny "jks policy: $role is read-only and must not redirect shell output ($cmd)."
   fi
+  # Defense-in-depth for read-only roles (real write/git bounds come from the harness sandbox and post-review diff checks).
   b='(^|[^[:alnum:]_.-])'
   mid='([^;&|]*[[:space:]])?'
+  git_pre='git[[:space:]]+((-[Cc][[:space:]]+[^[:space:];&|]+|--(git-dir|work-tree)(=|[[:space:]]+)[^[:space:];&|]+)[[:space:]]+)*'
   local ro_rules=(
     "${b}(sh|bash|zsh|dash)[[:space:]]${mid}-[[:alnum:]]*c([^[:alnum:]_-]|\$)"
+    "${b}python[0-9.]*[[:space:]]${mid}-[[:alnum:]]*c([^[:alnum:]_-]|\$)"
     "${b}eval[[:space:]]"
     "${b}sed[[:space:]]${mid}(-[[:alnum:]]*i|--in-place)"
     "${b}perl[[:space:]]${mid}-[[:alnum:]]*i"
     "${b}(tee|rm|mv|cp|touch|chmod|chown|mkdir|rmdir|truncate|dd|install)[[:space:]]"
-    "${b}git[[:space:]]+(add|commit|checkout|switch|restore|apply|am|merge|rebase|cherry-pick|stash|clean|rm|mv|reset)([^[:alnum:]_-]|\$)"
+    "${b}${git_pre}(add|commit|checkout|switch|restore|apply|am|merge|rebase|cherry-pick|stash|clean|rm|mv|reset|update-ref|config)([^[:alnum:]_-]|\$)"
+    "${b}${git_pre}branch[[:space:]]${mid}(-[[:alnum:]]*[dDmMf]|--delete|--move|--copy|--force)([^[:alnum:]_-]|\$)"
   )
   for re in "${ro_rules[@]}"; do
     if [[ $unquoted =~ $re ]]; then
@@ -72,12 +79,10 @@ check_readonly_cmd() {
 }
 
 check_command_policy() {
-  # In repo layout, the in-repo .agents/plugins/jks/hooks.json already runs pretool-guard.sh
-  # for run_command; skip duplicating it (and double-logging JKS_CMD_LOG) here.
-  [ "${JKS_LAYOUT:-}" = repo ] && exit 0
   local cmd b mid re
   cmd=$(jq -r '.toolCall.args.CommandLine // ""' <<<"$in")
-  [ -z "${JKS_CMD_LOG:-}" ] || printf '%s\n' "$cmd" >> "$JKS_CMD_LOG"
+  # In repo layout, the in-repo hook also logs JKS_CMD_LOG; skip duplicating the log entry while still enforcing policy.
+  [ "${JKS_LAYOUT:-}" != repo ] && [ -n "${JKS_CMD_LOG:-}" ] && printf '%s\n' "$cmd" >> "$JKS_CMD_LOG"
 
   b='(^|[^[:alnum:]_.-])'
   mid='([^;&|]*[[:space:]])?'
@@ -90,7 +95,7 @@ check_command_policy() {
     "${b}gh[[:space:]]+pr[[:space:]]+(merge|create|close)"
     "${b}rm[[:space:]]+(-[[:alnum:]-]+[[:space:]]+)+\"?(/|~|\\\$HOME)/?\\*?\"?([[:space:]]|\$)"
     "${b}(firebase|wrangler|vercel|netlify)[[:space:]]${mid}deploy"
-    "${b}herdr[[:space:]]${mid}(server|session)[[:space:]]+stop"
+    "${b}(herdr|hc)[[:space:]]${mid}(server|session)[[:space:]]+stop"
     "${b}sudo[[:space:]]"
   )
   for re in "${rules[@]}"; do
@@ -120,7 +125,7 @@ case "$role" in
       read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
         exit 0 ;;
       write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
-        check_write_bounds 0
+        check_write_bounds worker
         exit 0 ;;
       run_command)
         check_command_policy ;;
@@ -132,7 +137,7 @@ case "$role" in
       read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
         exit 0 ;;
       write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
-        check_write_bounds 1
+        check_write_bounds designer
         exit 0 ;;
       run_command)
         check_command_policy ;;
@@ -140,7 +145,13 @@ case "$role" in
         deny "jks policy: designer may not call tool '$tool'." ;;
     esac ;;
   orchestrator)
-    [ "$tool" = run_command ] && check_command_policy
+    case "$tool" in
+      write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
+        check_write_bounds orchestrator
+        exit 0 ;;
+      run_command)
+        check_command_policy ;;
+    esac
     exit 0 ;;
   *)
     [ "$tool" = run_command ] && check_command_policy
