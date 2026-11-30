@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # jks tidy    Close Herdr App tabs left by tickets that are no longer running or waiting for you.
 set -uo pipefail
-st() { python3 "$JKS_PLUGIN_ROOT/lib/jks_state.py" "$@"; }
+. "$JKS_PLUGIN_ROOT/lib/core.sh"
 command -v herdr-app >/dev/null || { echo "tidy: herdr-app is not installed"; exit 0; }
 live=$(st task list --status running,needs_you --limit 100000 --json 2>/dev/null | jq -c '[.[] | [.repo_dir, .task]]')
 known=$(st task list --limit 100000 --json 2>/dev/null | jq -c '[.[] | [.repo_dir, .task]]')

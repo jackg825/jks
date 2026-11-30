@@ -4,8 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_gates import Base, PLUGIN, ROOT, sh
-ST = [sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py")]
+from test_gates import JKS, Base, ROOT, sh
+ST = JKS + ["state"]
 
 
 def bash(cmd):

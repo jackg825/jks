@@ -131,7 +131,15 @@ jks close T-1
 
 ## 第一次設定
 
-需要 `bash`、`git`、`jq`、`python3`，以及至少一個 harness 的 CLI（Claude Code、Codex 或 agy）。面板另外需要 Herdr App。
+需要 `bash`、`git`、`jq`、Rust（`cargo` 1.78+，用來建置內含 SQLite 的原生 `jks-core` 執行檔；執行期不需 Python），以及至少一個 harness 的 CLI（Claude Code、Codex 或 agy）。面板另外需要 Herdr App。
+
+**0. 建置 `jks-core` 原生引擎**
+
+```bash
+bash /path/to/jks/herdr-plugin/jks/build.sh --install
+```
+
+會在 `herdr-plugin/jks/bin/jks-core` 產出單一靜態執行檔並同步一份到 `$JKS_HOME/bin/jks-core`（供獨立複製的 `plugins/jks-guard` hook 使用）。執行 `herdr-app/install.sh` 時若尚未建置也會自動建置。
 
 **1. 把 `jks` 放進 PATH，設定預設模型**
 
@@ -241,6 +249,7 @@ herdr-app do layout.switch --name jks
 ### 啟動與追蹤
 
 - `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
+- `jks daemon start|status|stop|run`（選用常駐排程器）：啟動 Rust 常駐引擎 `jksd`，透過 `$JKS_HOME/jksd.sock` 集中序列化 SQLite WAL 寫入、自動持續派工排隊票與清理過期租約，並即時推送 `jks watch` 事件；未啟動時（或設定 `JKS_NO_DAEMON=1`）所有指令會自動透明回退為直連 SQLite。
 - `jks board`：現在在跑的、等你的（附失敗分類標籤）。
 - `jks watch [--since <事件編號>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
 - `jks show <票> [--json]`：狀態、每輪結果、最近事件，以及失敗分類（`kind`）與遮蔽金鑰後的診斷摘錄（`diagnostic`）。

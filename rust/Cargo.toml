@@ -1,0 +1,24 @@
+[package]
+name = "jks-core"
+version = "0.1.0"
+edition = "2021"
+description = "Rust state engine, UI query service, PreToolUse guard helpers, and resident scheduler daemon for jks"
+
+[[bin]]
+name = "jks-core"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "=4.5.4", features = ["derive"] }
+libc = "=0.2.155"
+regex = "=1.10.4"
+rusqlite = { version = "=0.31.0", default-features = false, features = ["bundled", "modern_sqlite"] }
+serde = { version = "=1.0.203", features = ["derive"] }
+serde_json = "=1.0.117"
+sha2 = "=0.10.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

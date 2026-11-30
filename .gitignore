@@ -8,3 +8,5 @@ __pycache__/
 .trial/
 /archive/
 gpui-kit.d.ts
+/rust/target/
+herdr-plugin/jks/bin/jks-core

@@ -18,11 +18,17 @@ git rev-parse --git-common-dir >/dev/null 2>&1 || { echo "jks setup: not inside 
 tpl=$(jks_template) || { echo "jks setup: no project template; set JKS_TEMPLATE to the project-template directory of your jks checkout" >&2; exit 2; }
 [ -d "$tpl/.jks" ] && [ -d "$tpl/.agents/plugins/jks" ] || { echo "jks setup: $tpl is not a jks project template" >&2; exit 2; }
 sync_plugins() {
-  local src
+  local src core
   src=$(cd "$tpl/.." && pwd)/plugins
   if [ -d "$jks_home/plugins" ] && [ -d "$src/jks-guard" ] && [ -d "$src/first-principles" ]; then
     cp -R "$src/jks-guard" "$src/first-principles" "$jks_home/plugins/"
     echo "  synced global plugins in $jks_home/plugins"
+  fi
+  if core=$(jks_core_bin 2>/dev/null); then
+    mkdir -p "$jks_home/bin"
+    cp "$core" "$jks_home/bin/jks-core.tmp.$$"
+    chmod 755 "$jks_home/bin/jks-core.tmp.$$"
+    mv -f "$jks_home/bin/jks-core.tmp.$$" "$jks_home/bin/jks-core"
   fi
 }
 if [ -d "$outside_dir" ]; then

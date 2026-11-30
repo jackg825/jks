@@ -24,6 +24,7 @@
       "Bash(herdr:*)",
       "Bash(herdr-app:*)",
       "Bash(jks:*)",
+      "Bash(jks-core:*)",
       "Bash(gh pr:*)"
     ]
   }

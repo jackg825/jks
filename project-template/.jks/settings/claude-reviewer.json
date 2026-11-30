@@ -16,6 +16,7 @@
       "Bash(sudo:*)",
       "Bash(herdr:*)",
       "Bash(jks:*)",
+      "Bash(jks-core:*)",
       "Bash(gh pr:*)"
     ]
   }

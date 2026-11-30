@@ -25,18 +25,27 @@ HTML guides are hosted via [GitHub Pages](https://jackg825.github.io/jks/) (or o
 
 | Path | What it is |
 |---|---|
-| `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline and state |
-| `herdr-plugin/jks/lib/` | pipeline scripts, SQLite state (`jks_state.py`), silencer scanner (`silencers.sh`), UI snapshot & overview (`ui_json.py`, `overview.py`, `overview_data.py`) |
+| `herdr-plugin/jks/bin/jks` | the CLI: tickets, scheduling, the task pipeline, state, and resident daemon |
+| `rust/` | compiled Rust engine (`jks-core`, bundled SQLite): state store, Herdr App UI snapshots, PreToolUse guard helpers, and resident scheduler/Unix IPC daemon (`jks daemon`) |
+| `herdr-plugin/jks/lib/` | pipeline scripts (`run-task.sh`, `checks.sh`, `review.sh`, `start.sh`), `jks-core` lookup (`core.sh`), silencer scanner (`silencers.sh`) |
 | `herdr-plugin/jks/adapters/` | one adapter per harness (`agy`, `claude`, `codex`) |
 | `plugins/` | standalone global `agy` plugins: `jks-guard` (default-deny role guard) and `first-principles` (5 axioms + interactive `record-decision` skill) |
 | `herdr-app/` | control-centre mod for [Herdr App](https://herdr.dev) (currently Traditional Chinese UI) and its installer |
 | `project-template/` | starter files a project copies (ships with a Flutter example to replace with your project's commands): `.jks/` and role definitions under `.agents/` |
 | `docs/` | bilingual HTML/Markdown guides, architecture diagrams, and GitHub Pages entry (`index.html`) |
-| `tests/` | stub-driven Python `unittest` suite and fake harness binaries |
+| `tests/` | stub-driven Python `unittest` suite and fake harness binaries (dev/test only; no Python required at runtime) |
 
 ## Requirements
 
-macOS or Linux (`bash` 3.2+, `git`, `jq`, `python3` standard library only), plus at least one supported harness CLI: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). For the optional control-centre panel: [Herdr App](https://herdr.dev). Note: this repository's `.agents` is a symlink to `project-template/.agents`.
+macOS or Linux (`bash` 3.2+, `git`, `jq`, and Rust `cargo` 1.78+ to build `jks-core`), plus at least one supported harness CLI: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). Runtime requires no Python. For the optional control-centre panel: [Herdr App](https://herdr.dev). Note: this repository's `.agents` is a symlink to `project-template/.agents`.
+
+Build `jks-core` once after cloning (or pulling Rust changes):
+
+```bash
+bash herdr-plugin/jks/build.sh --install
+```
+
+This compiles `rust/` in release mode to `herdr-plugin/jks/bin/jks-core` (and `--install` copies it to `$JKS_HOME/bin/jks-core` for standalone `plugins/jks-guard` hooks). `herdr-app/install.sh` also builds and installs `jks-core` automatically when missing.
 
 ## Set up a project
 
@@ -118,6 +127,19 @@ In Herdr App (`hc`) and `herdr` modes, `jks orch` registers its terminal/pane in
 the orchestrator on `needs_you` and `approved`; `jks watch [--since <id>] [--json] [--once]` streams new events
 from a cursor. `jks start` claims the ticket synchronously before async tab/pane launch so back-to-back
 `jks tick` calls never double-start the same ticket.
+
+For continuous background scheduling and serialized high-concurrency SQLite writes without manual `jks tick`,
+start the optional resident daemon:
+
+```bash
+jks daemon start [--dispatch-interval 2] [--no-dispatch]
+jks daemon status [--json]
+jks daemon stop
+```
+
+When running, `jks` state/UI commands transparently route over `$JKS_HOME/jksd.sock` (instant `watch` event push,
+serialized WAL writes, detached `setsid`/`killpg` process groups); when stopped (or with `JKS_NO_DAEMON=1`),
+`jks-core` transparently falls back to direct local SQLite access.
 
 ## Gates
 

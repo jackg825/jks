@@ -13,7 +13,19 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$repo" ] && [ -d "$repo" ] || { echo "$usage" >&2; exit 2; }
-home=$(python3 -c 'import os, sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$home")
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+plugin_root=$(cd "$here/../herdr-plugin/jks" && pwd)
+jks="$plugin_root/bin/jks"
+jks_core="$plugin_root/bin/jks-core"
+if [ ! -x "$jks_core" ]; then
+  if command -v cargo >/dev/null 2>&1; then
+    bash "$plugin_root/build.sh"
+  else
+    echo "missing $jks_core and cargo is not installed; build jks-core first" >&2
+    exit 1
+  fi
+fi
+home=$("$jks_core" guard realpath "$home")
 case "$harness" in
   agy)    def_model="gemini-4-neon-medium" ;;
   claude) def_model="claude-opus-5-5" ;;
@@ -25,27 +37,36 @@ rm="${JKS_REVIEWER_MODEL:-$def_model}"
 we="${JKS_WORKER_EFFORT:-medium}"
 re="${JKS_REVIEWER_EFFORT:-medium}"
 
-# Build a deduplicated PATH so GUI-spawned Herdr App tabs find agy/claude/codex, jq and herdr-app.
-raw_path="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
+# Build a deduplicated PATH so GUI-spawned Herdr App tabs find agy/claude/codex, jq, jks-core and herdr-app.
+raw_path="$home/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
 if hbin=$(command -v "$harness" 2>/dev/null); then
   raw_path="$(dirname "$hbin"):$raw_path"
 fi
-gui_path=$(python3 -c 'import sys; seen=[]; [seen.append(p) for p in sys.argv[1].split(":") if p and p not in seen]; print(":".join(seen))' "$raw_path")
+gui_path=""
+IFS=: read -r -a _parts <<<"$raw_path"
+for _p in "${_parts[@]}"; do
+  [ -n "$_p" ] || continue
+  case ":$gui_path:" in *":$_p:"*) continue ;; esac
+  gui_path="${gui_path:+$gui_path:}$_p"
+done
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-jks=$(cd "$here/../herdr-plugin/jks/bin" && pwd)/jks
-plugins_src=$(cd "$here/.." && pwd)/plugins
-if [ -d "$plugins_src/jks-guard" ] && [ -d "$plugins_src/first-principles" ]; then
-  mkdir -p "$home/plugins"
-  cp -R "$plugins_src/jks-guard" "$plugins_src/first-principles" "$home/plugins/"
-  echo "synced plugins to $home/plugins"
-fi
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 [ -f "$app/layouts/main.json" ] || { echo "Herdr App is not set up at $app; start it once first" >&2; exit 1; }
 ver=$(herdr-app --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
 [ -n "$ver" ] || { echo "could not read herdr-app version; is herdr-app installed?" >&2; exit 1; }
 jq -e '.. | objects | select(.id? == "work-body") | .children | arrays' "$app/layouts/main.json" >/dev/null || {
   echo "$app/layouts/main.json has no work-body block; cannot insert jks-centre" >&2; exit 1; }
+
+plugins_src=$(cd "$here/.." && pwd)/plugins
+if [ -d "$plugins_src/jks-guard" ] && [ -d "$plugins_src/first-principles" ]; then
+  mkdir -p "$home/plugins"
+  cp -R "$plugins_src/jks-guard" "$plugins_src/first-principles" "$home/plugins/"
+  echo "synced plugins to $home/plugins"
+fi
+mkdir -p "$home/bin"
+cp "$jks_core" "$home/bin/jks-core.tmp.$$"
+chmod 755 "$home/bin/jks-core.tmp.$$"
+mv -f "$home/bin/jks-core.tmp.$$" "$home/bin/jks-core"
 
 mkdir -p "$app/mods/jks-centre"
 cp "$here/mods/jks-centre/main.js" "$here/mods/jks-centre/mod.json" "$app/mods/jks-centre/"

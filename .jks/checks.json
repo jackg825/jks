@@ -2,15 +2,19 @@
   "commands": [
     {
       "name": "syntax",
-      "run": "for f in herdr-plugin/jks/bin/jks herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh project-template/.agents/plugins/jks/bin/*.sh plugins/jks-guard/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
+      "run": "for f in herdr-plugin/jks/bin/jks herdr-plugin/jks/build.sh herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh project-template/.agents/plugins/jks/bin/*.sh plugins/jks-guard/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
     },
     {
       "name": "json",
       "run": "for f in herdr-plugin/jks/schemas/*.json project-template/.jks/*.json project-template/.jks/settings/*.json project-template/.agents/plugins/jks/*.json plugins/*/*.json herdr-app/mods/jks-centre/*.json .jks/checks.json .jks/settings/*.json; do jq -e . \"$f\" >/dev/null || { echo \"bad JSON: $f\"; exit 1; }; done"
     },
     {
+      "name": "rust-test",
+      "run": "cargo test --manifest-path rust/Cargo.toml"
+    },
+    {
       "name": "tests",
-      "run": "python3 -m unittest discover -s tests"
+      "run": "bash herdr-plugin/jks/build.sh && python3 -m unittest discover -s tests"
     }
   ],
   "tests": {

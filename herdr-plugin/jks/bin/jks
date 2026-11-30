@@ -7,7 +7,8 @@ while [ -L "$src" ]; do
 done
 root=$(cd "$(dirname "$src")/.." && pwd)
 export JKS_PLUGIN_ROOT=$root
-state() { exec python3 "$root/lib/jks_state.py" "$@"; }
+. "$root/lib/core.sh"
+state() { local b; b=$(jks_core_bin) || exit $?; exec "$b" state "$@"; }
 ref() {
   local r=${1:?missing <project>/<task>} c
   case $r in */*) printf '%s' "$r"; return ;; esac
@@ -60,7 +61,9 @@ case $cmd in
               add) f=${1:?usage: jks feature add <feature> <project>/<task>}; r=$(ref "${2:-}"); state feature add "$f" "$r" ;;
               *) echo "usage: jks feature <new|add|snapshot|show|list|close>" >&2; exit 2 ;;
             esac ;;
-  ui)       exec python3 "$root/lib/ui_json.py" "$@" ;;
+  ui)       b=$(jks_core_bin) || exit $?; exec "$b" ui "$@" ;;
+  daemon)   b=$(jks_core_bin) || exit $?; exec "$b" daemon "$@" ;;
+  guard)    b=$(jks_core_bin) || exit $?; exec "$b" guard "$@" ;;
   *) cat >&2 <<'EOF'
 usage: jks <command>
   setup [--repo DIR]                  keep this project's jks files in $JKS_HOME/projects/<project>/ instead of
@@ -94,6 +97,7 @@ usage: jks <command>
   board | report [--hours N]          what is running, what is waiting for you
   watch [--since ID] [--json] [--once] stream new events from SQLite state.db
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it
+  daemon <start|stop|status|run>      resident scheduler & Unix socket IPC server (serialized writes, auto-dispatch)
   state <...>                         low-level state commands
 <ref> is <project>/<task>, or just <task> inside the project's repo.
 Ticket status: draft, queued, running, paused, needs_you, review (approved, not merged), done, cancelled.
