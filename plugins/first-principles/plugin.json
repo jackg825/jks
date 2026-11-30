@@ -1,5 +1,5 @@
 {
   "name": "first-principles",
   "version": "0.1.0",
-  "description": "Five irreducible first-principles engineering axioms plus interactive record-decision skill (zero custom agents; toggleable via plugins.json exclude)."
+  "description": "Five irreducible first-principles engineering axioms plus interactive record-decision and interrogate skills (zero custom agents; toggleable via plugins.json exclude)."
 }
