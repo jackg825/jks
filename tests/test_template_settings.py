@@ -35,7 +35,7 @@ class TemplateSettings(unittest.TestCase):
 
         leaks = [os.path.basename(p) for p in others if chmod_entries(p)]
 
-        self.assertEqual(len(others), 11)
+        self.assertEqual(len(others), 5)
         self.assertEqual(leaks, [])
 
     def test_template_claude_worker_and_reviewer_allow_the_run_script(self):
@@ -50,7 +50,18 @@ class TemplateSettings(unittest.TestCase):
 
         parsed = [load(p) for p in paths]
 
-        self.assertEqual(len(parsed), 12)
+        self.assertEqual(len(parsed), 6)
+        self.assertEqual(
+            sorted(os.path.basename(p) for p in paths),
+            [
+                "claude-orchestrator.json",
+                "claude-reviewer.json",
+                "claude-worker.json",
+                "orchestrator.json",
+                "reviewer.json",
+                "worker.json",
+            ],
+        )
         self.assertTrue(all(isinstance(d.get("permissions"), dict) for d in parsed))
 
 

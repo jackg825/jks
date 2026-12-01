@@ -622,7 +622,7 @@ jks feature show F-1</code></pre>
               <tr><th scope="row"><code>jks retry &lt;票&gt; ["指示"] [--fresh]</code> / <code>jks review &lt;票&gt;</code></th><td>帶備註重跑（可加 <code>--fresh</code>） / 僅重跑關卡與審查者</td></tr>
               <tr><th scope="row"><code>jks note &lt;票&gt; "..." [--replace]</code> / <code>jks prio &lt;票&gt; &lt;1|2|3&gt;</code></th><td>新增或取代備註 / 調整優先度</td></tr>
               <tr><th scope="row"><code>jks close &lt;票&gt;</code> / <code>jks cancel &lt;票&gt;</code> / <code>jks tidy</code></th><td>合併後結案 / 取消（皆自動清 checkpoint） / 清理已結束分頁</td></tr>
-              <tr><th scope="row"><code>jks orch</code> / <code>jks role &lt;plan|investigate|design&gt; &lt;票&gt;</code></th><td>啟動互動協調者 / 單次執行選用角色</td></tr>
+              <tr><th scope="row"><code>jks orch</code></th><td>啟動互動協調者</td></tr>
               <tr><th scope="row"><code>jks feature &lt;new|add|snapshot|show|list|close&gt;</code></th><td>管理跨 repo 功能契約與快照雜湊</td></tr>
             </tbody>
           </table>
@@ -631,7 +631,7 @@ jks feature show F-1</code></pre>
         <div class="callout warn">
           <strong>目前誠實限制</strong>：
           <ul class="clean">
-            <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）；<code>jks role</code> 在外部版面尚未實測。</li>
+            <li>外部版面真實模型端到端目前驗證過 <code>agy</code> 一張完整票（Claude Code 與 Codex 於外部版面以假模型測通）。</li>
             <li><code>silencers.sh</code> 僅針對程式碼行內消音，不掃設定檔放寬（如 <code>analysis_options.yaml</code>、<code>pyproject.toml</code>、<code>.eslintrc.yml</code>、<code>tsconfig.json</code>）；設定檔改動由審查者與人類把關。</li>
             <li><code>JKS_MAX_COST_USD</code> 對訂閱制 <code>agy</code> 無效（僅記錄 <code>cost-unknown</code>，目前尚無 token 上限開關）；但 <code>tokens_in</code>／<code>tokens_out</code> 已完整寫入 <code>state.db</code> 與回顧頁。</li>
             <li>背景 <code>jks</code> 角色（設 <code>JKS_ROLE</code>）一律硬拒 <code>git push</code>、開／合 PR 與部署；一般互動對話（未設 <code>JKS_ROLE</code>）放行常規 push 與 PR，僅對破壞性／上線／繞過防線指令（<code>--force</code>、<code>reset --hard</code>、<code>deploy</code>、<code>sudo</code>、<code>--no-verify</code>）觸發 <code>force_ask</code>。</li>

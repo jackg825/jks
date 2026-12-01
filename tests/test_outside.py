@@ -531,12 +531,12 @@ class ExternalGuardPlugin(OutsideBase):
         missing_path = self.invoke({"toolCall": {"name": "write_file", "args": {"UnknownKey": "src/ok.txt"}}, "cwd": p.repo}, role="worker")
         self.assertIn('"decision": "deny"', missing_path)
 
-        designer_escape = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.tmp, "escape.md")}}, "cwd": p.repo},
-                                      role="designer", extra_env={"JKS_HOME": p.home})
-        self.assertIn('"decision": "deny"', designer_escape)
-        designer_ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.pdir, "tasks", "T-1", "design.md")}}, "cwd": p.repo},
-                                  role="designer", extra_env={"JKS_HOME": p.home})
-        self.assertEqual(designer_ok, "")
+        orch_escape = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.tmp, "escape.md")}}, "cwd": p.repo},
+                                  role="orchestrator", extra_env={"JKS_HOME": p.home})
+        self.assertIn('"decision": "deny"', orch_escape)
+        orch_ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.pdir, "tasks", "T-1", "task.json")}}, "cwd": p.repo},
+                              role="orchestrator", extra_env={"JKS_HOME": p.home})
+        self.assertEqual(orch_ok, "")
 
         ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, "src/ok.txt")}}, "cwd": p.repo}, role="worker")
         self.assertEqual(ok, "")
@@ -643,7 +643,9 @@ class ExternalGuardPlugin(OutsideBase):
         p = self.outside()
         template_guard = os.path.join(ROOT, "project-template", ".agents", "plugins", "jks", "hooks", "pretool-guard.sh")
         rev_settings = os.path.join(TEMPLATE, ".jks", "settings", "reviewer.json")
-        planner_settings = os.path.join(TEMPLATE, ".jks", "settings", "planner.json")
+        empty_settings = os.path.join(p.tmp, "empty-allow.json")
+        with open(empty_settings, "w", encoding="utf-8") as f:
+            json.dump({"permissions": {"allow": []}}, f)
 
         allowed_cmds = (
             "git status",
@@ -683,17 +685,17 @@ class ExternalGuardPlugin(OutsideBase):
                 self.assertEqual(r.returncode, 0, (name, cmd, r.stderr))
                 self.assertIn('"decision": "deny"', r.stdout, (name, cmd, r.stdout))
 
-            # Role with no command(...) allow entries (planner.json) cleanly soft-denies any shell command.
+            # Role with no command(...) allow entries cleanly soft-denies any shell command.
             payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}}, "cwd": p.repo})
             env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
-            env.update(JKS_ROLE="planner", JKS_SETTINGS=planner_settings)
+            env.update(JKS_ROLE="reviewer", JKS_SETTINGS=empty_settings)
             r = subprocess.run(["bash", path], input=payload, env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, (name, r.stderr))
             self.assertIn("no shell commands are allowed", r.stdout, (name, r.stdout))
 
             # Interactive session (JKS_ROLE unset) must remain unaffected even if JKS_SETTINGS is present.
             env_interactive = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
-            env_interactive["JKS_SETTINGS"] = planner_settings
+            env_interactive["JKS_SETTINGS"] = empty_settings
             r = subprocess.run(["bash", path], input=payload, env=env_interactive, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, (name, r.stderr))
             self.assertEqual(r.stdout, "", (name, r.stdout))
