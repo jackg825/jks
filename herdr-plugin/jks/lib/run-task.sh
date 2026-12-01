@@ -130,7 +130,7 @@ tell() {  # tell <summary> [sound] [kind]
   elif [ "${HERDR_ENV:-}" = 1 ] && [ -n "${JKS_ORCH_PANE:-}" ]; then
     backend=herdr target=$JKS_ORCH_PANE
   else
-    reg=$(st orch lookup --project "$project" 2>/dev/null || true)
+    reg=$(st orch lookup --project "$project" ${cfeat:+--feature "$cfeat"} 2>/dev/null || true)
     if [ -n "$reg" ]; then
       IFS=$(printf '\t') read -r backend target <<<"$reg"
     fi

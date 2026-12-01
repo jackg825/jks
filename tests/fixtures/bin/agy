@@ -14,11 +14,13 @@ if "-p" not in argv:
         f.write(json.dumps({
             "role": os.environ.get("JKS_ROLE", "orchestrator"),
             "layout": os.environ.get("JKS_LAYOUT"),
+            "feature": os.environ.get("JKS_FEATURE"),
             "harness": "agy",
             "agent": opt.get("--agent"),
             "model": opt.get("--model"),
             "settings": opt.get("--settings"),
             "prompt": opt.get("-i", ""),
+            "cwd": os.getcwd(),
         }) + "\n")
     sys.exit(0)
 

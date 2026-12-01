@@ -78,6 +78,7 @@ MIGRATE = {
               ("conv_id", "TEXT"), ("conv_harness", "TEXT"), ("conv_round", "INTEGER")),
     "events": (("kind", "TEXT"), ("diagnostic", "TEXT")),
     "escalations": (("kind", "TEXT"), ("diagnostic", "TEXT"), ("artifact_path", "TEXT")),
+    "orchestrators": (("updated_ns", "INTEGER"),),
 }
 
 
@@ -648,10 +649,10 @@ def cmd_board(db, a):
 
 def cmd_orch_register(db, a):
     db.execute(
-        "INSERT INTO orchestrators(project, backend, target, pid, updated_at) VALUES (?,?,?,?,?)"
+        "INSERT INTO orchestrators(project, backend, target, pid, updated_at, updated_ns) VALUES (?,?,?,?,?,?)"
         " ON CONFLICT(project) DO UPDATE SET backend=excluded.backend, target=excluded.target,"
-        " pid=excluded.pid, updated_at=excluded.updated_at",
-        (a.project, a.backend, a.target, a.pid, now()),
+        " pid=excluded.pid, updated_at=excluded.updated_at, updated_ns=excluded.updated_ns",
+        (a.project, a.backend, a.target, a.pid, now(), time.time_ns()),
     )
     print(f"{a.project} {a.backend} {a.target}")
     return 0
@@ -660,13 +661,84 @@ def cmd_orch_register(db, a):
 def cmd_orch_lookup(db, a):
     cond = " AND backend=?" if a.backend else ""
     extra = (a.backend,) if a.backend else ()
-    row = (a.project and db.execute(f"SELECT * FROM orchestrators WHERE project=?{cond}", (a.project, *extra)).fetchone())
+    order = "ORDER BY COALESCE(updated_ns, updated_at * 1000000000) DESC LIMIT 1"
+    row = None
+    if a.feature:
+        row = db.execute(f"SELECT * FROM orchestrators WHERE project=?{cond}", (f"feature:{a.feature}", *extra)).fetchone()
+    if not row and a.project:
+        row = db.execute(
+            f"SELECT * FROM orchestrators WHERE project IN (?, '*'){cond} {order}", (a.project, *extra)
+        ).fetchone()
     if not row:
         where = "WHERE backend=?" if a.backend else ""
-        row = db.execute(f"SELECT * FROM orchestrators {where} ORDER BY updated_at DESC LIMIT 1", extra).fetchone()
+        row = db.execute(f"SELECT * FROM orchestrators {where} {order}", extra).fetchone()
     if not row:
         return 1
     print(json.dumps(dict(row)) if a.json else f"{row['backend']}\t{row['target']}")
+    return 0
+
+
+def registered_projects(db):
+    found = {}
+    pdir = os.path.join(HOME, "projects")
+    if os.path.isdir(pdir):
+        for name in sorted(os.listdir(pdir)):
+            if name.startswith("."):
+                continue
+            cfg = os.path.join(pdir, name)
+            if not os.path.isdir(cfg):
+                continue
+            rp = os.path.join(cfg, "repo.path")
+            repo = ""
+            if os.path.isfile(rp):
+                try:
+                    with open(rp, encoding="utf-8") as f:
+                        repo = f.read().strip()
+                except OSError:
+                    repo = ""
+            exists = bool(repo and os.path.isdir(repo))
+            found[name] = {
+                "name": name,
+                "repo_dir": os.path.realpath(repo) if exists else (repo or None),
+                "layout": "outside",
+                "cfg_dir": cfg,
+                "exists": exists,
+            }
+    for r in db.execute(
+        "SELECT project, repo_dir FROM tasks WHERE project IS NOT NULL AND project <> ''"
+        " AND repo_dir IS NOT NULL AND repo_dir <> ''"
+        " GROUP BY project, repo_dir ORDER BY MAX(updated_at) DESC"
+    ):
+        name, repo = r["project"], r["repo_dir"]
+        exists = os.path.isdir(repo)
+        if name in found:
+            if not found[name]["repo_dir"] and exists:
+                found[name]["repo_dir"] = os.path.realpath(repo)
+                found[name]["exists"] = True
+            continue
+        real = os.path.realpath(repo) if exists else repo
+        found[name] = {
+            "name": name,
+            "repo_dir": real,
+            "layout": "repo",
+            "cfg_dir": os.path.join(real, ".jks"),
+            "exists": exists,
+        }
+    return [found[k] for k in sorted(found)]
+
+
+def cmd_projects(db, a):
+    items = registered_projects(db)
+    if a.json:
+        print(json.dumps(items))
+        return 0
+    if not items:
+        print("  no registered projects (run 'jks setup --repo <path>' or pass '--repo <path>' to 'jks new')")
+        return 0
+    for p in items:
+        repo = p["repo_dir"] or "(repo.path unset)"
+        flag = "" if p["exists"] else " [missing]"
+        print(f"  {p['name']:<18} {p['layout']:<8} {repo}{flag}  (cfg: {p['cfg_dir']})")
     return 0
 
 
@@ -691,6 +763,12 @@ def cmd_watch(db, a):
             if a.project:
                 where.append("project = ?")
                 params.append(a.project)
+            if a.feature:
+                where.append(
+                    "EXISTS (SELECT 1 FROM tasks t WHERE t.project = events.project"
+                    " AND t.task = events.task AND t.feature = ?)"
+                )
+                params.append(a.feature)
             if types:
                 where.append(f"type IN ({','.join('?' * len(types))})")
                 params.extend(types)
@@ -1165,6 +1243,9 @@ def cmd_task_list(db, a):
     if a.project:
         where.append("project=?")
         params.append(a.project)
+    if a.feature:
+        where.append("feature=?")
+        params.append(a.feature)
     if a.query:
         where.append("(title LIKE ? OR task LIKE ? OR note LIKE ?)")
         params += [f"%{a.query}%"] * 3
@@ -1706,6 +1787,7 @@ def main():
     s = sub.add_parser("watch")
     s.add_argument("--since", type=int, default=None)
     s.add_argument("--project")
+    s.add_argument("--feature")
     s.add_argument("--types")
     s.add_argument("--json", action="store_true")
     s.add_argument("--once", action="store_true")
@@ -1713,6 +1795,10 @@ def main():
     s.add_argument("--timeout", type=float, default=None)
     s.add_argument("--count", type=int, default=None)
     s.set_defaults(fn=cmd_watch)
+
+    s = sub.add_parser("projects")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_projects)
 
     orch = sub.add_parser("orch").add_subparsers(dest="orch_cmd", required=True)
     s = orch.add_parser("register")
@@ -1723,6 +1809,7 @@ def main():
     s.set_defaults(fn=cmd_orch_register)
     s = orch.add_parser("lookup")
     s.add_argument("--project")
+    s.add_argument("--feature")
     s.add_argument("--backend", choices=["hc", "herdr"])
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_orch_lookup)
@@ -1779,6 +1866,7 @@ def main():
     s = task.add_parser("list")
     s.add_argument("--status")
     s.add_argument("--project")
+    s.add_argument("--feature")
     s.add_argument("--query")
     s.add_argument("--limit", type=int, default=200)
     s.add_argument("--offset", type=int, default=0)

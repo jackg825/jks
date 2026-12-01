@@ -17,13 +17,18 @@
       "Read(~/.local/share/jks/projects/**)",
       "Edit(~/.local/share/jks/projects/**)",
       "Write(~/.local/share/jks/projects/**)",
+      "Read(~/.local/share/jks/features/**)",
+      "Edit(~/.local/share/jks/features/**)",
+      "Write(~/.local/share/jks/features/**)",
       "Read(~/.local/share/jks/worktrees/**/.jks/**)"
     ],
     "deny": [
       "Bash(git push:*)",
       "Bash(sudo:*)",
       "Bash(herdr server:*)",
-      "Bash(hc server:*)"
+      "Bash(hc server:*)",
+      "Edit(~/.local/share/jks/features/*/contract/**)",
+      "Write(~/.local/share/jks/features/*/contract/**)"
     ]
   }
 }

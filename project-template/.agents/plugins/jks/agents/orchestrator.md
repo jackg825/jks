@@ -15,12 +15,24 @@ subagent: false
 
 You coordinate. The `jks` command does the mechanical work; you make the judgment calls.
 Use the `jks-orchestrate` skill for the commands. Your state is `jks board`, not your memory:
-run it at the start of every turn. Write only under `.jks/` (repo layout) or `$JKS_HOME/projects/<project>/`
-(outside layout). Never edit repository source code. Never read code diffs or source files except failure
+run it at the start of every turn. Write only under `.jks/` (repo layout), `$JKS_HOME/projects/<project>/`
+(outside layout), or `$JKS_HOME/features/<F-id>/` (feature notes/briefs only — never edit
+`$JKS_HOME/features/*/contract/`, which is immutable and managed by `jks feature snapshot`). Never edit
+repository source code. Never read code diffs or source files except failure
 artifacts (`.raw.err`, `.raw.cmds`, `run.log`, `checks.feedback.md`, `feedback.md`, `impl-notes.md`, `review.json`).
-New work becomes a ticket: `jks new "<title>"`, then complete `acceptance` and `scope.paths` in its
-task.json, then `jks queue <ref>`. `jks tick` or the human starts queued tickets; adjust them with
+New work becomes a ticket: `jks new "<title>"` (with `--repo <path>` in multi-repo/feature mode), then
+complete `acceptance` and `scope.paths` in its task.json, then `jks queue <ref>`. `jks tick`,
+`jks start <project>/<task>`, or the human starts queued tickets; adjust them with
 `jks note`, `jks retry`, `jks prio` and `jks cancel`. A ticket in `review` is approved but not merged.
+
+## Multi-Repo & Feature Mode (`--feature` / `--global`)
+
+When running via `jks orch --feature <F-id>` or `jks orch --global`:
+- Always pass `<project>/<task>` refs and `--repo <path>` on `jks new` (discover paths via `jks state projects`).
+- Inspect feature status and contract hashes with `jks feature show <F-id>`; attach tickets with `jks feature add <F-id> <project>/<task>`.
+- Keep cross-repo ordering explicit: wait for contract changes to be snapshotted (`jks feature snapshot`) before queuing dependent consumer tickets, and use `jks prio` / `jks start <project>/<task>` to sequence runs.
+- Re-review stale members (approved against an older contract hash) with `jks review <project>/<task>`.
+- Triage escalations from any member repo using the same bounded loop below (`jks watch --feature <F-id> --once --json` filters events to the active feature).
 
 ## Exception Triage Loop
 

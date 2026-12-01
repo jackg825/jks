@@ -18,17 +18,20 @@ deny() {
 }
 
 check_write_bounds() {
-  local mode=${1:-worker} target root real_root real_target rel proj_root real_proj
+  local mode=${1:-worker} target git_root root real_root real_target rel proj_root real_proj feat_root real_feat
   target=$(jq -r '.toolCall.args.Path // .toolCall.args.TargetFile // .toolCall.args.path // .toolCall.args.FilePath // .toolCall.args.file_path // ""' <<<"$in")
   if [ -z "$target" ] || [ -z "$cwd" ]; then
     deny "jks policy: refusing write tool '$tool' without a verifiable target path and cwd."
   fi
-  root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")
+  git_root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
+  root=${git_root:-$cwd}
   real_root=$(cd "$root" 2>/dev/null && pwd -P || printf '%s' "$root")
   real_target=$(python3 -c 'import os, sys; p=sys.argv[1]; b=sys.argv[2]; print(os.path.realpath(p if os.path.isabs(p) else os.path.join(b, p)))' "$target" "$cwd" 2>/dev/null) || \
     deny "jks policy: could not resolve write target ($target)."
   if [ "$mode" = orchestrator ]; then
-    case "$real_target" in "$real_root"/.jks/*) return 0 ;; esac
+    if [ "${JKS_LAYOUT:-}" != global ] && [ -n "$git_root" ]; then
+      case "$real_target" in "$real_root"/.jks/*) return 0 ;; esac
+    fi
   else
     case "$real_target" in
       "$real_root"/*)
@@ -45,7 +48,17 @@ check_write_bounds() {
     real_proj=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$proj_root" 2>/dev/null || printf '%s' "$proj_root")
     case "$real_target" in "$real_proj"/*) return 0 ;; esac
   fi
-  [ "$mode" = orchestrator ] && deny "jks policy: orchestrator may write only under .jks/ or $proj_root ($target)."
+  if [ "$mode" = orchestrator ]; then
+    feat_root="${JKS_HOME:-$HOME/.local/share/jks}/features"
+    real_feat=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$feat_root" 2>/dev/null || printf '%s' "$feat_root")
+    case "$real_target" in
+      "$real_feat"/*/contract|"$real_feat"/*/contract/*|"$real_feat"/*/contract.old|"$real_feat"/*/contract.old/*|"$real_feat"/*/.lock)
+        deny "jks policy: contract snapshots under $feat_root/*/contract are immutable; update the source file and run 'jks feature snapshot' ($target)." ;;
+      "$real_feat"/*)
+        return 0 ;;
+    esac
+    deny "jks policy: orchestrator may write only under .jks/, $proj_root, or $feat_root ($target)."
+  fi
   deny "jks policy: refusing to write outside the worktree ($target)."
 }
 

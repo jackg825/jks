@@ -1,0 +1,357 @@
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from test_gates import JKS, PLUGIN, ROOT, STUB_BIN, sh
+
+TEMPLATE = os.path.join(ROOT, "project-template")
+GUARD = os.path.join(ROOT, "plugins", "jks-guard", "hooks", "pretool-guard.sh")
+
+
+def make_exe(directory, name, body):
+    path = os.path.join(directory, name)
+    with open(path, "w") as f:
+        f.write(body)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
+
+
+class Workspace:
+    """Multi-repo test harness with a non-git workspace root and shared $JKS_HOME."""
+
+    def __init__(self, harness="agy"):
+        self.tmp = tempfile.mkdtemp(prefix="jks-multi-")
+        self.ws = os.path.join(self.tmp, "workspace")
+        self.home = os.path.join(self.tmp, "home")
+        self.stub = os.path.join(self.tmp, "stub")
+        os.makedirs(self.ws)
+        os.makedirs(self.stub)
+        gitconfig = os.path.join(self.tmp, "gitconfig")
+        with open(gitconfig, "w") as f:
+            f.write("[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("JKS_", "HERDR_", "HC_", "GIT_")) and k != "STUB_DIR"}
+        env.update(
+            PATH=f"{STUB_BIN}:{PLUGIN}/bin:{env.get('PATH', '/usr/bin:/bin')}",
+            JKS_HOME=self.home,
+            JKS_HARNESS=harness,
+            JKS_WORKER_MODEL="stub-worker",
+            JKS_REVIEWER_MODEL="stub-reviewer",
+            STUB_DIR=self.stub,
+            GIT_CONFIG_GLOBAL=gitconfig,
+            GIT_CONFIG_NOSYSTEM="1",
+        )
+        self.env = env
+        self.repos = {}
+
+    def add_repo(self, name, outside=True):
+        repo = os.path.join(self.ws, name)
+        os.makedirs(os.path.join(repo, "src"))
+        open(os.path.join(repo, "src", ".keep"), "w").close()
+        sh(["git", "init", "-q", "-b", "main"], repo, self.env)
+        if not outside:
+            for d in (".jks", ".agents"):
+                shutil.copytree(os.path.join(TEMPLATE, d), os.path.join(repo, d))
+            with open(os.path.join(repo, ".jks", "checks.json"), "w") as f:
+                json.dump({"commands": [{"name": "ok", "run": "true"}]}, f)
+        sh(["git", "add", "-A"], repo, self.env)
+        sh(["git", "commit", "-q", "-m", "init"], repo, self.env)
+        self.repos[name] = repo
+        if outside:
+            self.ok("setup", "--repo", repo, cwd=self.ws)
+            with open(os.path.join(self.home, "projects", name, "checks.json"), "w") as f:
+                json.dump({"commands": [{"name": "ok", "run": "true"}]}, f)
+        return repo
+
+    def run(self, *args, cwd=None, extra_env=None):
+        env = dict(self.env, **(extra_env or {}))
+        r = subprocess.run(JKS + list(args), cwd=cwd or self.ws, env=env, capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def ok(self, *args, cwd=None, extra_env=None):
+        rc, out = self.run(*args, cwd=cwd, extra_env=extra_env)
+        if rc != 0:
+            raise AssertionError(f"jks {' '.join(args)} exited {rc}: {out}")
+        return out
+
+    def ticket(self, project, title="work"):
+        out = self.ok("new", title, "--repo", self.repos[project])
+        lines = out.strip().splitlines()
+        ref = lines[0].split()[0]
+        path = lines[1].strip()
+        with open(path) as f:
+            spec = json.load(f)
+        spec.update(scope={"paths": ["src/"]}, acceptance=[{"id": "A1", "text": "works"}])
+        with open(path, "w") as f:
+            json.dump(spec, f)
+        return ref, path
+
+    def calls(self):
+        path = os.path.join(self.stub, "calls.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def clear_calls(self):
+        path = os.path.join(self.stub, "calls.jsonl")
+        if os.path.exists(path):
+            os.remove(path)
+
+    def cleanup(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class MultiBase(unittest.TestCase):
+    def workspace(self, harness="agy"):
+        w = Workspace(harness=harness)
+        self.addCleanup(w.cleanup)
+        return w
+
+
+class OrchArgParsing(MultiBase):
+    def test_rejects_invalid_flag_combinations_and_missing_feature(self):
+        w = self.workspace()
+
+        rc_both, out_both = w.run("orch", "--feature", "F-1", "--global")
+        rc_missing_val, out_missing_val = w.run("orch", "--feature")
+        rc_flag_val, out_flag_val = w.run("orch", "--feature", "--global")
+        rc_unknown, out_unknown = w.run("orch", "--bogus")
+        rc_no_feat, out_no_feat = w.run("orch", "--feature", "F-999")
+        rc_outside, out_outside = w.run("orch")
+
+        self.assertEqual(rc_both, 2, out_both)
+        self.assertIn("cannot be combined", out_both)
+        self.assertEqual(rc_missing_val, 2, out_missing_val)
+        self.assertEqual(rc_flag_val, 2, out_flag_val)
+        self.assertEqual(rc_unknown, 2, out_unknown)
+        self.assertEqual(rc_no_feat, 2, out_no_feat)
+        self.assertIn("no feature F-999", out_no_feat)
+        self.assertEqual(rc_outside, 2, out_outside)
+        self.assertIn("--feature", out_outside)
+        self.assertIn("--global", out_outside)
+        self.assertEqual(w.calls(), [])
+
+
+class OrchMultiRepoLaunch(MultiBase):
+    def test_feature_mode_launches_outside_git_repo_with_feature_repos_and_board(self):
+        w = self.workspace(harness="agy")
+        proto = w.add_repo("proto")
+        backend = w.add_repo("backend")
+        spec_file = os.path.join(proto, "api.yaml")
+        with open(spec_file, "w") as f:
+            f.write("openapi: 3.1.0\n")
+        feat = w.ok("feature", "new", "Auth v2").strip()
+        w.ok("feature", "snapshot", feat, spec_file)
+        ref1, _ = w.ticket("proto", "define auth schema")
+        ref2, _ = w.ticket("backend", "implement auth endpoint")
+        w.ok("feature", "add", feat, ref1)
+        w.ok("feature", "add", feat, ref2)
+
+        w.ok("orch", "--feature", feat, cwd=w.ws)
+
+        call = w.calls()[-1]
+        self.assertEqual((call["harness"], call["role"], call["layout"], call["feature"]),
+                         ("agy", "orchestrator", "global", feat))
+        self.assertIsNone(call["agent"])
+        self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(w.ws))
+        self.assertEqual(call["settings"], os.path.join(TEMPLATE, ".jks", "settings", "orchestrator.json"))
+        self.assertIn("# Orchestrator", call["prompt"])
+        self.assertIn(f"Mode: feature ({feat})", call["prompt"])
+        self.assertIn("Auth v2", call["prompt"])
+        self.assertIn(ref1, call["prompt"])
+        self.assertIn(ref2, call["prompt"])
+        self.assertIn(os.path.realpath(proto), call["prompt"])
+        self.assertIn(os.path.realpath(backend), call["prompt"])
+        self.assertIn("ACTIVE RUNS", call["prompt"])
+
+    def test_global_settings_override_template_fallback(self):
+        w = self.workspace(harness="agy")
+        w.add_repo("alpha")
+        custom_dir = os.path.join(w.home, "settings")
+        os.makedirs(custom_dir)
+        custom_agy = os.path.join(custom_dir, "orchestrator.json")
+        shutil.copy(os.path.join(TEMPLATE, ".jks", "settings", "orchestrator.json"), custom_agy)
+        custom_claude = os.path.join(custom_dir, "claude-orchestrator.json")
+        shutil.copy(os.path.join(TEMPLATE, ".jks", "settings", "claude-orchestrator.json"), custom_claude)
+
+        w.ok("orch", "--global", cwd=w.ws)
+        w.ok("orch", "--global", cwd=w.ws, extra_env={"JKS_ORCHESTRATOR_HARNESS": "claude"})
+
+        agy_call, claude_call = w.calls()
+        self.assertEqual(agy_call["settings"], custom_agy)
+        self.assertEqual(claude_call["settings"], custom_claude)
+        self.assertEqual((claude_call["harness"], claude_call["layout"]), ("claude", "global"))
+        self.assertIn("Mode: global", claude_call["system"])
+        self.assertIn("alpha", claude_call["system"])
+
+    def test_global_mode_handles_empty_workspace_and_lists_features(self):
+        w = self.workspace(harness="agy")
+
+        w.ok("orch", "--global", cwd=w.ws)
+        call_empty = w.calls()[-1]
+        feat = w.ok("feature", "new", "Empty Feature").strip()
+        w.ok("orch", "--global", cwd=w.ws)
+        call_with_feat = w.calls()[-1]
+
+        self.assertIn("no registered projects", call_empty["prompt"])
+        self.assertIn("no features", call_empty["prompt"])
+        self.assertIn(feat, call_with_feat["prompt"])
+        self.assertIn("Empty Feature", call_with_feat["prompt"])
+
+    def test_single_repo_orch_preserves_existing_behavior(self):
+        w = self.workspace(harness="agy")
+        outside_repo = w.add_repo("outproj", outside=True)
+        inrepo = w.add_repo("inproj", outside=False)
+
+        w.ok("orch", cwd=outside_repo)
+        w.ok("orch", cwd=inrepo)
+
+        c_out, c_in = w.calls()
+        self.assertEqual((c_out["layout"], c_out["agent"]), ("outside", None))
+        self.assertEqual(c_out["settings"], os.path.join(w.home, "projects", "outproj", "settings", "orchestrator.json"))
+        self.assertEqual((c_in["layout"], c_in["agent"]), ("repo", "orchestrator"))
+        self.assertEqual(c_in["settings"], os.path.join(os.path.realpath(inrepo), ".jks", "settings", "orchestrator.json"))
+
+
+class OrchGlobalGuard(MultiBase):
+    def invoke_guard(self, payload, extra_env=None):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
+        env["JKS_ROLE"] = "orchestrator"
+        if extra_env:
+            env.update(extra_env)
+        r = subprocess.run(["bash", GUARD], input=json.dumps(payload), env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_guard_allows_projects_and_feature_notes_but_blocks_contracts_state_source_and_global_dotjks(self):
+        w = self.workspace()
+        repo = w.add_repo("backend")
+        env = {"JKS_HOME": w.home, "JKS_LAYOUT": "global"}
+        ok_task = os.path.join(w.home, "projects", "backend", "tasks", "T-1", "task.json")
+        ok_checks = os.path.join(w.home, "projects", "backend", "checks.json")
+        ok_feat_note = os.path.join(w.home, "features", "F-1", "notes.md")
+        bad_contract_file = os.path.join(w.home, "features", "F-1", "contract", "api.yaml")
+        bad_contract_dir = os.path.join(w.home, "features", "F-1", "contract")
+        bad_lock = os.path.join(w.home, "features", "F-1", ".lock")
+        bad_db = os.path.join(w.home, "state.db")
+        bad_src = os.path.join(repo, "src", "app.txt")
+        bad_repo_dotjks = os.path.join(repo, ".jks", "tasks", "T-1", "task.json")
+
+        self.assertEqual(self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": ok_task}}, "cwd": w.ws}, env), "")
+        self.assertEqual(self.invoke_guard({"toolCall": {"name": "edit_file", "args": {"Path": ok_checks}}, "cwd": w.ws}, env), "")
+        self.assertEqual(self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": ok_feat_note}}, "cwd": w.ws}, env), "")
+        for p in (bad_contract_file, bad_contract_dir, bad_lock, bad_db, bad_src):
+            out = self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": p}}, "cwd": w.ws}, env)
+            self.assertIn('"decision": "deny"', out, p)
+        out_dotjks = self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": bad_repo_dotjks}}, "cwd": repo}, env)
+        self.assertIn('"decision": "deny"', out_dotjks)
+
+    def test_template_orchestrator_settings_cover_features_and_protect_contracts(self):
+        with open(os.path.join(TEMPLATE, ".jks", "settings", "orchestrator.json")) as f:
+            agy_cfg = json.load(f)
+        with open(os.path.join(TEMPLATE, ".jks", "settings", "claude-orchestrator.json")) as f:
+            claude_cfg = json.load(f)
+
+        self.assertIn("write_file(~/.local/share/jks/features/)", agy_cfg["permissions"]["allow"])
+        self.assertIn("Write(~/.local/share/jks/features/**)", claude_cfg["permissions"]["allow"])
+        self.assertIn("Write(~/.local/share/jks/features/*/contract/**)", claude_cfg["permissions"]["deny"])
+        self.assertIn("Edit(~/.local/share/jks/features/*/contract/**)", claude_cfg["permissions"]["deny"])
+
+
+class OrchMultiRepoWakeupAndHelpers(MultiBase):
+    def fake_hc(self, w):
+        bin_dir = os.path.join(w.tmp, "hc-bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        log = os.path.join(w.tmp, "hc.jsonl")
+        make_exe(bin_dir, "hc", f"""#!/usr/bin/env python3
+import json, sys
+with open({log!r}, "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+""")
+        w.env["PATH"] = f"{bin_dir}:{w.env['PATH']}"
+        return log
+
+    def read_jsonl(self, path):
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def test_feature_and_global_orch_wakeup_routing_and_precedence(self):
+        w = self.workspace(harness="claude")
+        hc_log = self.fake_hc(w)
+        proto = w.add_repo("proto")
+        backend = w.add_repo("backend")
+        spec = os.path.join(proto, "api.yaml")
+        with open(spec, "w") as f:
+            f.write("v1\n")
+        feat = w.ok("feature", "new", "Sync").strip()
+        w.ok("feature", "snapshot", feat, spec)
+        ref_feat, _ = w.ticket("backend", "feature ticket")
+        w.ok("feature", "add", feat, ref_feat)
+        w.ok("queue", ref_feat)
+        ref_plain, _ = w.ticket("proto", "plain ticket")
+        w.ok("queue", ref_plain)
+
+        # Register stale single-repo orchestrators, then newer --global and --feature orchestrators.
+        w.ok("orch", cwd=backend, extra_env={"HC_TERMINAL_ID": "t-old-backend"})
+        w.ok("orch", cwd=proto, extra_env={"HC_TERMINAL_ID": "t-old-proto"})
+        w.ok("orch", "--global", cwd=w.ws, extra_env={"HC_TERMINAL_ID": "t-global"})
+        w.ok("orch", "--feature", feat, cwd=w.ws, extra_env={"HC_TERMINAL_ID": "t-feat"})
+
+        with open(os.path.join(w.stub, "worker.json"), "w") as f:
+            json.dump({"default": {"crash": True, "stderr": "HTTP 429 RESOURCE_EXHAUSTED\n"}}, f)
+        rc1, out1 = w.run("start", ref_feat, cwd=w.ws)
+        with open(os.path.join(w.stub, "worker.json"), "w") as f:
+            json.dump({"default": {}}, f)
+        rc2, out2 = w.run("start", ref_plain, cwd=w.ws)
+
+        self.assertEqual(rc1, 4, out1)
+        self.assertEqual(rc2, 0, out2)
+        calls = self.read_jsonl(hc_log)
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(calls[0][:2], ["send", "t-feat"])
+        self.assertIn("backend/T-1 needs_you [quota_rate_limit]", calls[0][2])
+        self.assertEqual(calls[1][:2], ["send", "t-global"])
+        self.assertIn("proto/T-1 finished: approved", calls[1][2])
+
+        # A newer single-repo orchestrator overrides --global for that repo.
+        w.ok("orch", cwd=proto, extra_env={"HC_TERMINAL_ID": "t-proto-new"})
+        lookup_proto = w.ok("state", "orch", "lookup", "--project", "proto").strip()
+        lookup_feat = w.ok("state", "orch", "lookup", "--project", "backend", "--feature", feat).strip()
+        self.assertEqual(lookup_proto, "hc\tt-proto-new")
+        self.assertEqual(lookup_feat, "hc\tt-feat")
+
+    def test_projects_discovery_and_feature_filters_on_task_list_and_watch(self):
+        w = self.workspace(harness="claude")
+        out_repo = w.add_repo("outproj", outside=True)
+        in_repo = w.add_repo("inproj", outside=False)
+        ref_out, _ = w.ticket("outproj", "outside task")
+        ref_in, _ = w.ticket("inproj", "inrepo task")
+        feat = w.ok("feature", "new", "Cross").strip()
+        w.ok("feature", "add", feat, ref_out)
+
+        projs = json.loads(w.ok("state", "projects", "--json"))
+        feat_tasks = json.loads(w.ok("task", "list", "--feature", feat, "--json"))
+        feat_events = [json.loads(ln) for ln in w.ok("watch", "--since", "0", "--feature", feat, "--once", "--json").splitlines()]
+
+        by_name = {p["name"]: p for p in projs}
+        self.assertEqual(by_name["outproj"]["layout"], "outside")
+        self.assertEqual(by_name["outproj"]["repo_dir"], os.path.realpath(out_repo))
+        self.assertEqual(by_name["inproj"]["layout"], "repo")
+        self.assertEqual(by_name["inproj"]["repo_dir"], os.path.realpath(in_repo))
+        self.assertEqual([t["ref"] for t in feat_tasks], [ref_out])
+        self.assertTrue(feat_events)
+        self.assertTrue(all(e["project"] == "outproj" and e["task"] == "T-1" for e in feat_events), feat_events)
+
+
+if __name__ == "__main__":
+    unittest.main()

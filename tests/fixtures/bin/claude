@@ -9,6 +9,19 @@ import time
 stub = os.environ["STUB_DIR"]
 argv = sys.argv[1:]
 opt = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("-")}
+if "-p" not in argv:
+    with open(os.path.join(stub, "calls.jsonl"), "a") as f:
+        f.write(json.dumps({
+            "role": os.environ.get("JKS_ROLE", "orchestrator"),
+            "layout": os.environ.get("JKS_LAYOUT"),
+            "feature": os.environ.get("JKS_FEATURE"),
+            "harness": "claude",
+            "model": opt.get("--model"),
+            "settings": opt.get("--settings"),
+            "system": opt.get("--append-system-prompt", ""),
+            "cwd": os.getcwd(),
+        }) + "\n")
+    sys.exit(0)
 prompt, model = opt.get("-p", ""), opt.get("--model", "")
 reviewer = "--json-schema" in argv
 taskdir = re.search(r"Read (\S+)/task\.json", prompt).group(1)
