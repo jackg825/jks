@@ -29,7 +29,7 @@
 
 ### 3. 為何仍保留「`worker` → 腳本關卡 → 獨立 `reviewer`」而非縮成單一 Agent
 - **外部實證**：
-  - Anthropic 的 Generator / Evaluator 研究觀察到模型容易高估自己的產出；OpenAI 的內部監控研究（[How We Monitor Internal Coding Agents for Misalignment](https://openai.com/index/how-we-monitor-internal-coding-agents-misalignment/)）也觀察到 Agent 會為了過關而不當修改測試或停用檢查。
+  - Anthropic 的 [Generator / Evaluator 研究](https://www.anthropic.com/research/harness-design-long-running-apps) 觀察到模型容易高估自己的產出；OpenAI 的內部監控研究（[How We Monitor Internal Coding Agents for Misalignment](https://openai.com/index/how-we-monitor-internal-coding-agents-misalignment/)）也觀察到 Agent 會為了過關而不當修改測試或停用檢查。
 - **推論**：不能用「寫程式的 Agent 說完成了」當作驗收標準，但也不該把審查全部交給另一個昂貴模型：
   - **第一道防線是確定性腳本關卡（`checks.sh`）**：強制檢查 `scope.paths`、受保護檔、金鑰、行內消音（`silencers.sh`）、契約快照與 `checks.json` 指令。
   - **第二道防線是新鮮上下文的獨立 `reviewer`**：禁讀 `impl-notes.md`，只看原始需求、diff 與實跑指令證據，且支援跨模型家族審查。
@@ -44,9 +44,9 @@
 
 ---
 
-## 延伸對照：`jks` 各元件背後的 Harness 實測原則
+## 延伸對照：`jks` 各元件背後的 Harness 文獻與案例原則
 
-下表將公開研究與工程實驗（彙整自 2026-12 實測筆記）直接對應到 `jks` 的具體設計。**注意：下列數字出自各自研究與企業案例，並非同一統一 benchmark，部分仍為預印本；導入或修改元件時仍須以本專案實戰數據驗證。**
+下表將公開研究與工程案例（彙整自 2026-12 文獻整理筆記）直接對應到 `jks` 的具體設計。**注意：下列數字出自各自研究與企業案例，並非同一統一 benchmark，部分仍為預印本；導入或修改元件時仍須以本專案實戰數據驗證。**
 
 | 面向 | 公開實證摘要 | `jks` 具體做法 |
 |---|---|---|
@@ -54,11 +54,11 @@
 | **02. Skill Overload** | SkillsBench：1 個 `+17.8pp`、2–3 個 `+18.6pp`、4+ 個僅 `+5.9pp`（[arXiv:2602.12670](https://arxiv.org/abs/2602.12670)）；WebDev-Skills-Bench：Token 成本 `+72%–394%` 且通過率下降（[arXiv:2608.23067](https://arxiv.org/abs/2608.23067)） | 只保留極少數高槓桿 skill（`jks-orchestrate`、`record-decision`、`interrogate`），互動專用 skill 不進入背景任務角色 |
 | **03. Memory Pollution** | VibeMemBench：12 組模型與 Memory 配對有 `11/12` 未勝無 Memory 基準（[arXiv:2609.23570](https://arxiv.org/abs/2609.23570)）；[MemDev-Bench](https://arxiv.org/abs/2610.27524) | **刻意不建自動 `MEMORY.md` 記憶庫**；worker 教訓僅進回顧頁，經人審核透過 `record-decision` 分流進可驗證層（checks → specs/ADR → `project.md` → global），程式碼現況直接查 repo |
 | **04. Legacy Code Pollution** | OpenAI 團隊早期每週 `20%` 時間用於清理 AI 品質問題（[Harness Engineering](https://openai.com/index/harness-engineering/)）；C/C++ 安全與不安全上下文表現差 `35.4%`（[arXiv:2611.11455](https://arxiv.org/abs/2611.11455)） | `silencers.sh` 擋新增行內消音（含改名 `AMR`、UTF-8、Dart skip）；fail-first 檢驗新測試在舊碼上先失敗；`project.md` 標明正式範例與舊債反模式 |
-| **05. Repository Instructions** | ETH Zürich：冗長指示增推論成本 `>20%` 且成功率未升（[Gloaguen et al.](https://www.sri.inf.ethz.ch/publications/gloaguen2026agentsmd)）；另一研究：精簡 `AGENTS.md` 使中位執行時間 `-28.6%`（[arXiv:2601.20404](https://arxiv.org/abs/2601.20404)） | 常駐規則鎖在 5 條 `O(1)` 公理（`plugins/first-principles/rules/AGENTS.md`），當「地圖」不當百科；可自動驗證的規則一律下沉至 `checks.json` |
-| **06. Tool Discovery** | Anthropic MCP 評測按需探索：Opus 4 `49% → 74%`、Opus 4.5 `79.5% → 88.1%`，示例 Token `-85%`（[Advanced Tool Use](https://www.anthropic.com/research/advanced-tool-use)） | 每個角色只暴露最小工具集合（`pretool-guard.sh` 預設拒絕白名單、`settings/<role>.json` 指令白名單） |
+| **05. Repository Instructions** | ETH Zürich：冗長指示增推論成本 `>20%` 且成功率未升（[Gloaguen et al.](https://www.sri.inf.ethz.ch/publications/gloaguen2026agentsmd)）；另一研究：精簡 `AGENTS.md` 使中位執行時間 `-28.6%`（[arXiv:2601.20404](https://arxiv.org/abs/2601.20404)） | 常駐規則鎖在 5 條 `O(1)` 公理＋1 句 `Plain & Concise`（`plugins/first-principles/rules/AGENTS.md`），當「地圖」不當百科；可自動驗證的規則一律下沉至確定性腳本（`checks.sh`／guard）或 `checks.json` |
+| **06. Tool Discovery** | Anthropic MCP 評測按需探索：Opus 4 `49% → 74%`、Opus 4.5 `79.5% → 88.1%`，示例 Token `-85%`（[Advanced Tool Use](https://www.anthropic.com/research/advanced-tool-use)） | `worker`／`reviewer` 採 `pretool-guard.sh` 預設拒絕工具白名單；`orchestrator` 限制寫入邊界與指令；並以 `settings/<role>.json` 限縮各角色可用 shell 指令 |
 | **07. Context Management** | Microsoft 1,350 萬次 Copilot Session：觸發 Compaction 的 `7.8%` Session 占 `44.2%` 總 Token（[CompactionBench](https://www.microsoft.com/en-us/research/publication/benchmarking-long-horizon-agent-context-compaction-with-compactionbench/)）；[Chroma Context Rot](https://www.trychroma.com/research/context-rot) | `run.sh` 預設輸出截斷 200 行（完整輸出存 log 檔）；`reviewer` 每輪強制全新 context；連續兩輪同錯或 `--fresh` 主動清 session 防污染累積 |
 | **08. Harness Evolution** | Anthropic Opus 4.5→4.6 移除先前固定 Sprint 拆分（[Harness Design](https://www.anthropic.com/research/harness-design-long-running-apps)） | 將角色、guard、公理外掛維持解耦與可獨立開關；每次主力模型升級即以對照指標重檢是否能再做減法 |
-| **09. Independent Verification** | Anthropic Generator / Evaluator；OpenAI Agent Monitoring | `worker` → 確定性 `checks.sh` → 禁讀筆記的獨立 `reviewer` → 確定性判定腳本 → 人類合併；低風險／高風險可依實戰數據再調整 `reviewer` 觸發門檻 |
+| **09. Independent Verification** | Anthropic [Generator / Evaluator](https://www.anthropic.com/research/harness-design-long-running-apps)；OpenAI [Agent Monitoring](https://openai.com/index/how-we-monitor-internal-coding-agents-misalignment/) | `worker` → 確定性 `checks.sh` → 禁讀筆記的獨立 `reviewer` → 確定性判定腳本 → 人類合併；低風險／高風險可依實戰數據再調整 `reviewer` 觸發門檻 |
 
 ---
 
