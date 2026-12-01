@@ -27,6 +27,11 @@ wm="${JKS_WORKER_MODEL:-$def_model}"
 rm="${JKS_REVIEWER_MODEL:-$def_model}"
 we="${JKS_WORKER_EFFORT:-medium}"
 re="${JKS_REVIEWER_EFFORT:-medium}"
+om="${JKS_ORCHESTRATOR_MODE:-}"
+case "$om" in
+  ""|accept-edits|acceptEdits|auto|plan|bypass|bypassPermissions|dangerously-skip-permissions) ;;
+  *) echo "unknown JKS_ORCHESTRATOR_MODE '$om' (expected accept-edits, auto, plan, or bypass)" >&2; exit 2 ;;
+esac
 
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 [ -f "$app/layouts/main.json" ] || { echo "Herdr App is not set up at $app; start it once first" >&2; exit 1; }
@@ -75,15 +80,16 @@ tmp="$app/layouts/jks.json.tmp"
 trap 'rm -f "$tmp"' EXIT
 jq --arg jks "$jks" --arg home "$home" --arg repo "$(cd "$repo" && pwd)" \
    --arg harness "$harness" --arg wm "$wm" --arg rm "$rm" --arg we "$we" --arg re "$re" \
-   --arg path "$gui_path" --arg ver "$ver" '
+   --arg om "$om" --arg path "$gui_path" --arg ver "$ver" '
   .cloned_from = {name: "main", version: $ver}
   | (.. | objects | select(.id? == "work-body") | .children) |= (map(select(.id != "jks-centre")) + [{
       id: "jks-centre", type: "block", size: {px: 440}, min: 340, max: 760, radius: 10,
       border: {width: 1, color: "border"}, background: "chrome",
       content: {mod: "jks-centre", props: {jks: $jks, repo: $repo,
-        env: {PATH: $path, JKS_HOME: $home, JKS_HARNESS: $harness,
+        env: ({PATH: $path, JKS_HOME: $home, JKS_HARNESS: $harness,
               JKS_WORKER_MODEL: $wm, JKS_REVIEWER_MODEL: $rm,
-              JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}}}}])' \
+              JKS_WORKER_EFFORT: $we, JKS_REVIEWER_EFFORT: $re}
+              + (if $om != "" then {JKS_ORCHESTRATOR_MODE: $om} else {} end))}}}])' \
   "$app/layouts/main.json" > "$tmp"
 mv "$tmp" "$app/layouts/jks.json"
 echo "installed ($harness: $wm). Switch with: herdr-app do layout.switch --name jks"

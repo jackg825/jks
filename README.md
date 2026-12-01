@@ -124,10 +124,12 @@ queues it again with the saved session (pass `--fresh` to drop the session and c
 When a run escalates (`needs_you`), `run-task.sh` classifies the failure `kind` (`quota_rate_limit`,
 `harness_config`, `permission_denied`, `gate_misconfig`, `check_failed`, `worker_blocked`, `review_failed`,
 `cost_cap`, `interrupted`) and stores a redacted, bounded diagnostic excerpt in `state.db` (`jks show <ref> --json`).
-In Herdr App (`hc`) and `herdr` modes, `jks orch` registers its terminal/pane in `state.db` so `tell()` wakes
+In Herdr App (`hc`) and `herdr` modes, `jks orch` (supports `agy`, `claude`, and `codex`) registers its terminal/pane in `state.db` so `tell()` wakes
 the orchestrator on `needs_you` and `approved`; pass `--feature <F-id>` or `--global` to launch the
 orchestrator outside any single repository (loading `$JKS_HOME/settings/orchestrator.json` with template
-fallback, injecting feature/repo/board context, and routing member-repo wakeups). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
+fallback, injecting feature/repo/board context, and routing member-repo wakeups), and pass `--mode accept-edits|auto|plan`
+or `--dangerously-skip-permissions` (or `JKS_ORCHESTRATOR_MODE`) to configure approval mode (`agy` keeps `jks-guard` active;
+`codex` maps `auto` to `--approve-for-me --add-dir $JKS_HOME` and bypass to `--dangerously-bypass-approvals-and-sandbox`). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
 from a cursor. `jks start [<project>/]<task>` claims the ticket synchronously before async tab/pane launch so back-to-back
 `jks tick` calls never double-start the same ticket.
 

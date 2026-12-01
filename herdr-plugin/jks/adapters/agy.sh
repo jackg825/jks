@@ -1,7 +1,7 @@
 # Antigravity CLI. In repo layout, role persona comes from .agents/plugins/jks/agents/<role>.md via --agent.
 # In outside layout (or JKS_AGY_DEFAULT_AGENT=1), role persona is injected from outside the worktree and the
 # default agent runs so a worktree copy cannot override roles or hooks (mount plugins/jks-guard via ~/.gemini/config/plugins.json).
-agy_modes() { printf '%s' "accept-edits unattended"; }
+agy_modes() { printf '%s' "accept-edits auto unattended"; }
 agy_run() {  # <role> <model> <prompt> <raw-out> [schema] [conversation-id]
   local role=$1 model=$2 prompt=$3 raw=$4 schema=${5:-} resume=${6:-} mode effort settings guard_settings=""
   mode=$(role_var "$role" MODE)

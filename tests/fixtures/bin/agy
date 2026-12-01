@@ -18,8 +18,13 @@ if "-p" not in argv:
             "harness": "agy",
             "agent": opt.get("--agent"),
             "model": opt.get("--model"),
+            "mode": opt.get("--mode"),
+            "effort": opt.get("--effort"),
+            "skip_permissions": "--dangerously-skip-permissions" in argv,
+            "sandbox": "--sandbox" in argv,
             "settings": opt.get("--settings"),
             "prompt": opt.get("-i", ""),
+            "argv": argv,
             "cwd": os.getcwd(),
         }) + "\n")
     sys.exit(0)

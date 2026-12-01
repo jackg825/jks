@@ -139,6 +139,24 @@ class OrchArgParsing(MultiBase):
         self.assertIn("--global", out_outside)
         self.assertEqual(w.calls(), [])
 
+    def test_rejects_invalid_mode_and_conflicting_skip_permissions(self):
+        w = self.workspace()
+        cases = (
+            (["orch", "--global", "--mode"], None, "usage:"),
+            (["orch", "--global", "--mode", "--global"], None, "usage:"),
+            (["orch", "--global", "--mode="], None, "usage:"),
+            (["orch", "--global", "--mode", "auto", "--mode", "plan"], None, "usage:"),
+            (["orch", "--global", "--mode", "bypass"], None, "--dangerously-skip-permissions"),
+            (["orch", "--global", "--mode", "bogus"], None, "unknown --mode"),
+            (["orch", "--global"], {"JKS_ORCHESTRATOR_MODE": "bogus"}, "unknown JKS_ORCHESTRATOR_MODE"),
+            (["orch", "--global", "--mode", "auto", "--dangerously-skip-permissions"], None, "cannot be combined"),
+        )
+        for argv, extra_env, needle in cases:
+            rc, out = w.run(*argv, extra_env=extra_env)
+            self.assertEqual(rc, 2, (argv, extra_env, out))
+            self.assertIn(needle, out, (argv, extra_env, out))
+        self.assertEqual(w.calls(), [])
+
 
 class OrchMultiRepoLaunch(MultiBase):
     def test_feature_mode_launches_outside_git_repo_with_feature_repos_and_board(self):
@@ -377,6 +395,133 @@ with open({log!r}, "a") as f:
         self.assertEqual([t["ref"] for t in feat_tasks], [ref_out])
         self.assertTrue(feat_events)
         self.assertTrue(all(e["project"] == "outproj" and e["task"] == "T-1" for e in feat_events), feat_events)
+
+
+class OrchPermissionModesAndCodex(MultiBase):
+    def test_orch_modes_and_env_override_for_agy_and_claude(self):
+        w = self.workspace(harness="agy")
+        w.add_repo("alpha")
+
+        # agy: default, auto, plan, acceptEdits alias, bypass (without --sandbox), env var, and CLI override.
+        w.ok("orch", "--global")
+        w.ok("orch", "--global", "--mode", "auto")
+        w.ok("orch", "--global", "--mode=plan")
+        w.ok("orch", "--global", "--mode", "acceptEdits")
+        w.ok("orch", "--global", "--dangerously-skip-permissions")
+        w.ok("orch", "--global", extra_env={"JKS_ORCHESTRATOR_MODE": "auto"})
+        w.ok("orch", "--global", extra_env={"JKS_ORCHESTRATOR_MODE": "bypass"})
+        w.ok("orch", "--global", "--mode", "plan", extra_env={"JKS_ORCHESTRATOR_MODE": "bypass"})
+
+        agy_calls = w.calls()
+        self.assertEqual(
+            [(c["mode"], c["skip_permissions"], c["sandbox"]) for c in agy_calls],
+            [
+                ("accept-edits", False, False),
+                ("auto", False, False),
+                ("plan", False, False),
+                ("accept-edits", False, False),
+                ("accept-edits", True, False),
+                ("auto", False, False),
+                ("accept-edits", True, False),
+                ("plan", False, False),
+            ],
+        )
+
+        # claude: default omits --permission-mode; explicit modes map cleanly; bypass emits warning.
+        w.clear_calls()
+        cenv = {"JKS_ORCHESTRATOR_HARNESS": "claude"}
+        w.ok("orch", "--global", extra_env=cenv)
+        w.ok("orch", "--global", "--mode", "accept-edits", extra_env=cenv)
+        w.ok("orch", "--global", "--mode", "auto", extra_env=cenv)
+        w.ok("orch", "--global", "--mode", "plan", extra_env=cenv)
+        out_bypass = w.ok("orch", "--global", "--dangerously-skip-permissions", extra_env=cenv)
+        w.ok("orch", "--global", extra_env=dict(cenv, JKS_ORCHESTRATOR_MODE="bypassPermissions"))
+
+        self.assertIn("permissions.deny", out_bypass)
+        claude_calls = w.calls()
+        self.assertEqual(
+            [(c["mode"], c["skip_permissions"]) for c in claude_calls],
+            [
+                (None, False),
+                ("acceptEdits", False),
+                ("auto", False),
+                ("plan", False),
+                (None, True),
+                (None, True),
+            ],
+        )
+
+    def test_orch_supports_codex_across_layouts_and_permission_modes(self):
+        w = self.workspace(harness="codex")
+        repo = w.add_repo("backend", outside=True)
+        feat = w.ok("feature", "new", "Codex Coord").strip()
+        ref, _ = w.ticket("backend", "wire endpoint")
+        w.ok("feature", "add", feat, ref)
+
+        # Single-repo default mode: workspace-write + on-request + --add-dir $JKS_HOME.
+        w.ok("orch", cwd=repo)
+        # Feature auto mode with effort: --approve-for-me + --add-dir $JKS_HOME (no conflicting -s/-a).
+        w.ok("orch", "--feature", feat, "--mode", "auto", extra_env={"JKS_ORCHESTRATOR_EFFORT": "high"})
+        # Global plan mode: read-only + on-request (no --add-dir).
+        w.ok("orch", "--global", "--mode", "plan")
+        # Bypass via CLI flag and via env var: --dangerously-bypass-approvals-and-sandbox + warning.
+        out_bypass = w.ok("orch", "--global", "--dangerously-skip-permissions")
+        w.ok("orch", "--global", extra_env={"JKS_ORCHESTRATOR_MODE": "dangerously-skip-permissions"})
+
+        self.assertIn("disables both approval prompts and sandboxing", out_bypass)
+        c_def, c_auto, c_plan, c_bypass, c_env = w.calls()
+
+        self.assertEqual((c_def["harness"], c_def["model"], c_def["layout"]), ("codex", "gpt-6.2-astra", "outside"))
+        self.assertEqual((c_def["sandbox"], c_def["approval"], c_def["approve_for_me"], c_def["bypass"]),
+                         ("workspace-write", "on-request", False, False))
+        self.assertEqual(c_def["add_dirs"], [w.home])
+        self.assertIn("# Orchestrator", c_def["prompt"])
+        self.assertIn("outside layout", c_def["prompt"])
+
+        self.assertEqual((c_auto["feature"], c_auto["layout"]), (feat, "global"))
+        self.assertEqual((c_auto["sandbox"], c_auto["approval"], c_auto["approve_for_me"], c_auto["bypass"]),
+                         (None, None, True, False))
+        self.assertEqual(c_auto["add_dirs"], [w.home])
+        self.assertEqual(c_auto["configs"], ['model_reasoning_effort="high"'])
+        self.assertIn(f"Mode: feature ({feat})", c_auto["prompt"])
+
+        self.assertEqual((c_plan["sandbox"], c_plan["approval"], c_plan["approve_for_me"], c_plan["bypass"]),
+                         ("read-only", "on-request", False, False))
+        self.assertEqual(c_plan["add_dirs"], [])
+
+        for c in (c_bypass, c_env):
+            self.assertEqual((c["sandbox"], c["approval"], c["approve_for_me"], c["bypass"]),
+                             (None, None, False, True))
+            self.assertEqual(c["add_dirs"], [])
+
+    def test_install_sh_forwards_and_validates_orchestrator_mode(self):
+        w = self.workspace(harness="agy")
+        repo = w.add_repo("alpha")
+        inst = os.path.join(ROOT, "herdr-app", "install.sh")
+        app = os.path.join(w.tmp, "herdr-app-home")
+        os.makedirs(os.path.join(app, "layouts"))
+        with open(os.path.join(app, "layouts", "main.json"), "w") as f:
+            json.dump({"id": "root", "children": [{"id": "work-body", "children": []}]}, f)
+        fake_bin = os.path.join(w.tmp, "fake-ha")
+        os.makedirs(fake_bin)
+        make_exe(fake_bin, "herdr-app",
+                 "#!/usr/bin/env bash\ncase $1 in --version) echo 'herdr-app 1.2.3';; check) exit 0;; esac\n")
+        base_env = dict(w.env, PATH=f"{fake_bin}:{w.env['PATH']}", HERDR_APP_HOME=app)
+
+        r_bad = subprocess.run(["bash", inst, "--repo", repo, "--home", w.home],
+                               cwd=w.tmp, env=dict(base_env, JKS_ORCHESTRATOR_MODE="invalid"),
+                               capture_output=True, text=True)
+        self.assertEqual(r_bad.returncode, 2)
+        self.assertIn("unknown JKS_ORCHESTRATOR_MODE", r_bad.stderr)
+
+        r_ok = subprocess.run(["bash", inst, "--repo", repo, "--home", w.home],
+                              cwd=w.tmp, env=dict(base_env, JKS_ORCHESTRATOR_MODE="auto"),
+                              capture_output=True, text=True)
+        self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
+        with open(os.path.join(app, "layouts", "jks.json")) as f:
+            layout = json.load(f)
+        centre_env = layout["children"][0]["children"][0]["content"]["props"]["env"]
+        self.assertEqual(centre_env.get("JKS_ORCHESTRATOR_MODE"), "auto")
 
 
 if __name__ == "__main__":

@@ -17,8 +17,12 @@ if "-p" not in argv:
             "feature": os.environ.get("JKS_FEATURE"),
             "harness": "claude",
             "model": opt.get("--model"),
+            "mode": opt.get("--permission-mode"),
+            "effort": opt.get("--effort"),
+            "skip_permissions": "--dangerously-skip-permissions" in argv,
             "settings": opt.get("--settings"),
             "system": opt.get("--append-system-prompt", ""),
+            "argv": argv,
             "cwd": os.getcwd(),
         }) + "\n")
     sys.exit(0)

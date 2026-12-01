@@ -6,7 +6,58 @@ import sys
 
 stub = os.environ["STUB_DIR"]
 argv = sys.argv[1:]
-assert argv[0] == "exec", argv
+if not argv or argv[0] != "exec":
+    model = sandbox = approval = None
+    add_dirs = []
+    configs = []
+    approve_for_me = False
+    bypass = False
+    pos = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-m", "--model") and i + 1 < len(argv):
+            model = argv[i + 1]
+            i += 2
+        elif a in ("-s", "--sandbox") and i + 1 < len(argv):
+            sandbox = argv[i + 1]
+            i += 2
+        elif a in ("-a", "--ask-for-approval") and i + 1 < len(argv):
+            approval = argv[i + 1]
+            i += 2
+        elif a == "--add-dir" and i + 1 < len(argv):
+            add_dirs.append(argv[i + 1])
+            i += 2
+        elif a in ("-c", "--config") and i + 1 < len(argv):
+            configs.append(argv[i + 1])
+            i += 2
+        elif a == "--approve-for-me":
+            approve_for_me = True
+            i += 1
+        elif a == "--dangerously-bypass-approvals-and-sandbox":
+            bypass = True
+            i += 1
+        else:
+            pos.append(a)
+            i += 1
+    with open(os.path.join(stub, "calls.jsonl"), "a") as f:
+        f.write(json.dumps({
+            "role": os.environ.get("JKS_ROLE", "orchestrator"),
+            "layout": os.environ.get("JKS_LAYOUT"),
+            "feature": os.environ.get("JKS_FEATURE"),
+            "harness": "codex",
+            "model": model,
+            "sandbox": sandbox,
+            "approval": approval,
+            "add_dirs": add_dirs,
+            "configs": configs,
+            "approve_for_me": approve_for_me,
+            "bypass": bypass,
+            "prompt": pos[-1] if pos else "",
+            "argv": argv,
+            "cwd": os.getcwd(),
+        }) + "\n")
+    sys.exit(0)
 argv = argv[1:]
 resumed = None
 if argv and argv[0] == "resume":
