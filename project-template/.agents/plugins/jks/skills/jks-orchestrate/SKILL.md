@@ -16,11 +16,13 @@ or the round limit is reached. You write tickets, queue them and handle what com
 
 | Need | Command |
 |---|---|
-| What is running, interrupted or waiting | `jks board`, backlog `jks task list --status draft,queued` |
-| Stream or read new events from a cursor | `jks watch [--since <event-id>] [--json] [--once]` |
-| Create a ticket | `jks new "<title>"`, fill `acceptance` and `scope.paths` in the printed task.json, `jks queue <ref>` |
+| What is running, interrupted or waiting | `jks board`, backlog `jks task list --status draft,queued [--feature <F-id>]` |
+| Registered projects and repo paths | `jks state projects [--json]` |
+| Stream or read new events from a cursor | `jks watch [--since <event-id>] [--feature <F-id>] [--json] [--once]` |
+| Create a ticket | `jks new "<title>" [--repo <path>]`, fill `acceptance` and `scope.paths` in the printed task.json, `jks queue <ref>` |
 | Start queued work | `jks tick` (one task, highest priority first, respects capacity), or the human runs it |
-| Start one task now | `jks start <task-id>` |
+| Start one task now | `jks start <task-id\|project/task-id>` |
+| Cross-repo feature coordination | `jks feature new "<title>"`, `jks feature add <F-id> <project>/<task>`, `jks feature snapshot <F-id> <paths>...`, `jks feature show <F-id>`, `jks feature list`, `jks feature close <F-id>` |
 | Adjust a ticket | `jks prio <ref> 1`, `jks note <ref> "<guidance>"`, `jks retry <ref> ["<guidance>"] [--fresh]`, `jks review <ref>`, `jks cancel <ref>` |
 | One ticket in detail (with failure `kind` & `diagnostic`) | `jks show <ref> [--json]` |
 | Answer an escalation | `jks answer <id> --text "..."` (becomes a note; the ticket is queued again) |
