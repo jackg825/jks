@@ -24,7 +24,7 @@ fi
 harness=${JKS_ORCHESTRATOR_HARNESS:-${JKS_HARNESS:-agy}}
 
 if [ -n "$feature" ] || [ "$global" = 1 ]; then
-  st() { python3 "$JKS_PLUGIN_ROOT/lib/jks_state.py" "$@"; }
+  . "$JKS_PLUGIN_ROOT/lib/core.sh"
   jks_home=${JKS_HOME:-$HOME/.local/share/jks}
   tpl=${JKS_TEMPLATE:-$JKS_PLUGIN_ROOT/../../project-template}
   [ -d "$tpl" ] || { echo "jks orch: no project template; set JKS_TEMPLATE to the project-template directory" >&2; exit 2; }

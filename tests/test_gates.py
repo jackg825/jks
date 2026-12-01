@@ -670,7 +670,7 @@ class Blocked(Base):
 
 class Escalations(Base):
     def state(self, p, *args):
-        return sh([sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py"), *args], p.repo, p.env)
+        return sh(JKS + ["state", *args], p.repo, p.env)
 
     def needs_you(self, p, question):
         self.state(p, "task", "set", "proj/T-1", "--force", "--status", "needs_you")
@@ -813,7 +813,7 @@ class CostUnknown(Base):
 class Repeats(Base):
     def test_store_review_reports_checks_and_files_seen_in_two_tickets(self):
         p = self.project()
-        st = [sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py")]
+        st = JKS + ["state"]
         for task, kind, detail in (("T-1", "checks-failed", "round 1: lint test"),
                                    ("T-1", "checks-failed", "round 2: lint"),
                                    ("T-2", "checks-failed", "round 1: lint"),
@@ -824,21 +824,12 @@ class Repeats(Base):
         sh(st + ["run", "start", "--project", "proj", "--task", "T-1", "--role", "worker", "--kind", "pipeline"],
            p.repo, p.env)
         sh(st + ["run", "finish", "1", "--result", "approved"], p.repo, p.env)
-        from overview_data import Store
-        from overview import App
-        store = Store(os.path.join(p.home, "state.db"))
-        store.reload()
-        now = int(time.time())
 
-        rv = store.review(now - 3600, now)
-        app = App(store)
-        app.rev = rv
-        text = "\n".join(app.review_lines(100, 200))
+        snap = json.loads(p.jks("ui", "snapshot", "0"))
+        rv = snap["review"]
 
         self.assertEqual(rv["repeats"], {"checks": [{"name": "lint", "tickets": 2}],
                                          "files": [{"name": "src/a.py", "tickets": 2}]})
-        self.assertIn("重複出現", text)
-        self.assertIn("src/a.py", text)
 
 
 class CommandName(Base):
@@ -959,10 +950,10 @@ class CommandName(Base):
         p.task()
         fake_home = self.tmpdir()
         env = {k: v for k, v in os.environ.items() if not k.startswith("JKS_")}
-        env.update(HOME=fake_home, PYTHONPATH=os.path.join(PLUGIN, "lib"))
+        env.update(HOME=fake_home)
 
         rc, out = p.start()
-        default = sh([sys.executable, "-c", "import jks_state; print(jks_state.HOME)"], fake_home, env).strip()
+        default = sh([os.path.join(PLUGIN, "bin", "jks-core"), "home"], fake_home, env).strip()
 
         self.assertEqual(rc, 0, out)
         self.assertEqual(sh(["git", "rev-parse", "--abbrev-ref", "HEAD"], p.wt(), p.env).strip(), "jks/T-1")
@@ -1305,33 +1296,7 @@ class ReviewHardening(Base):
         self.assertEqual(out["tokens_in"], 180)
         self.assertEqual(out["tokens_out"], 45)
 
-    def test_tui_sanitizes_terminal_escapes_across_helpers_and_confirm_bar(self):
-        from overview import App, emit
-        from overview_data import Store, clean, parse_options, trunc, wrap
-
-        evil = "ok \x1b]52;c;SGVsbG8=\x07[1] safe \x1b[2K\x9b31m\x08opt1 [2] opt2\r\nline2"
-        for text in (clean(evil), trunc(evil, 200), " ".join(wrap(evil, 40)), emit([(evil,)], 80)):
-            self.assertNotIn("\x1b", text)
-            self.assertNotIn("\x07", text)
-            self.assertNotIn("\x9b", text)
-            self.assertNotIn("\x08", text)
-            self.assertNotIn("\r", text)
-            self.assertNotIn("SGVsbG8=", text)
-
-        opts = parse_options(evil)
-        self.assertEqual(opts[0][0], "1")
-        self.assertNotIn("\x1b", opts[0][1])
-
-        app = App(Store(os.path.join(self.project().tmp, "missing.db")))
-        app.confirm(["answer", 1, "--text", evil], None, "回答 proj/T-1")
-        rendered = "\n".join(app.bottom_lines(100, 3))
-        self.assertNotIn("SGVsbG8=", rendered)
-        self.assertNotIn("\x1b]52", rendered)
-        self.assertNotIn("\x1b[2K", rendered)
-
     def test_overview_review_excludes_paused_and_interrupted_from_failed_and_handles_dst(self):
-        from overview_data import Store
-
         p = self.project()
         p.jks("task", "add", "--project", "proj", "--task", "T-1", "--repo-dir", p.repo)
         p.jks("task", "add", "--project", "proj", "--task", "T-2", "--repo-dir", p.repo)
@@ -1349,35 +1314,29 @@ class ReviewHardening(Base):
         db.commit()
         db.close()
 
-        st = Store(os.path.join(p.home, "state.db"))
-        st.reload()
-        rv = st.review(now - 3600, now)
-        _, projs = st.projects(("1", []), 10, 0, now)
-        st.close()
+        snap = json.loads(p.jks("ui", "snapshot", "0"))
+        rv = snap["review"]
 
         self.assertEqual(rv["tot"]["done"], 1)
         self.assertEqual(rv["tot"]["failed"], 1)
         self.assertAlmostEqual(rv["tot"]["cost"], 1.40)
-        self.assertEqual((projs[0]["first"], projs[0]["ended"]), (1, 2))
+        self.assertEqual((rv["projects"][0]["first"], rv["projects"][0]["done"]), (1, 1))
 
         # DST spring-forward check in America/New_York: 2026-03-08 02:00 jumps to 03:00 (23h day).
         # 2026-03-07 23:30 EST (1772944200) is only 23h before 2026-03-08 23:30 EDT (1773027000)
         # but must fall in yesterday's bucket daily[-2], not today's daily[-1].
-        dst_db = os.path.join(p.tmp, "dst.db")
-        code = (
-            f"import json, sqlite3, sys; sys.path.insert(0, {os.path.join(PLUGIN, 'lib')!r}); "
-            "from overview_data import Store; "
-            f"db = sqlite3.connect({dst_db!r}); "
-            "db.execute('CREATE TABLE runs(project TEXT, task TEXT, role TEXT, kind TEXT, round INT, state TEXT, "
-            "started_at INT, lease_until INT, ended_at INT, result TEXT, cost_usd REAL)'); "
-            "db.execute(\"INSERT INTO runs VALUES ('p','T-1','w','p',1,'done',1772944000,1772944200,1772944200,'approved',0.1)\"); "
-            "db.commit(); db.close(); "
-            f"s = Store({dst_db!r}); s.reload(); rv = s.review(1772000000, 1773027000); s.close(); "
-            "print(json.dumps(rv['daily']))"
-        )
-        env = dict(os.environ, TZ="America/New_York")
-        daily = json.loads(subprocess.check_output([sys.executable, "-c", code], env=env, text=True))
-        self.assertEqual(daily[-2:], [1, 0])
+        dst_home = os.path.join(p.tmp, "dst-home")
+        os.makedirs(dst_home)
+        dst_db = os.path.join(dst_home, "state.db")
+        db2 = sqlite3.connect(dst_db)
+        db2.execute("CREATE TABLE runs(project TEXT, task TEXT, role TEXT, kind TEXT, round INT, state TEXT, "
+                    "started_at INT, lease_until INT, ended_at INT, result TEXT, cost_usd REAL)")
+        db2.execute("INSERT INTO runs VALUES ('p','T-1','w','p',1,'done',1772944000,1772944200,1772944200,'approved',0.1)")
+        db2.commit()
+        db2.close()
+        env = dict(p.env, JKS_HOME=dst_home, TZ="America/New_York")
+        dst_snap = json.loads(sh(JKS + ["ui", "snapshot", "3", "--now", "1773027000"], p.repo, env))
+        self.assertEqual(dst_snap["review"]["daily"][-2:], [1, 0])
 
     def test_install_sh_validates_herdr_app_work_body_and_resolves_relative_home(self):
         p = self.project()

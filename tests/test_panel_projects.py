@@ -107,7 +107,7 @@ class WithProjects(Base):
         gone = os.path.join(p.tmp, "gone")
         git_repo(other, p.env)
         git_repo(gone, p.env)
-        state = [sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py"), "task", "add"]
+        state = JKS + ["state", "task", "add"]
         sh(state + ["--project", "other", "--task", "T-1", "--repo-dir", other], other, p.env)
         sh(state + ["--project", "gone", "--task", "T-1", "--repo-dir", gone], gone, p.env)
         shutil.rmtree(gone)

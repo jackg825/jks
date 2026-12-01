@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # jks tick    One scheduling step: start the highest-priority queued task, if capacity allows. Safe for cron.
 set -uo pipefail
-st() { python3 "$JKS_PLUGIN_ROOT/lib/jks_state.py" "$@"; }
+. "$JKS_PLUGIN_ROOT/lib/core.sh"
 next=$(st task next --json 2>/dev/null); rc=$?
 case $rc in
   0) ;;

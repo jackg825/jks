@@ -5,7 +5,8 @@ set -euo pipefail
 ref=${1:?usage: jks start <task-id|project/task-id>}
 case $ref in
   */*)
-    repo=$(python3 "$JKS_PLUGIN_ROOT/lib/jks_state.py" task show "$ref" --json 2>/dev/null | jq -r '.task.repo_dir // empty')
+    . "$JKS_PLUGIN_ROOT/lib/core.sh"
+    repo=$(st task show "$ref" --json 2>/dev/null | jq -r '.task.repo_dir // empty')
     [ -n "$repo" ] && [ -d "$repo" ] || { echo "jks start: cannot find repo for $ref" >&2; exit 2; }
     cd "$repo"
     task=${ref#*/} ;;

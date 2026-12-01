@@ -3,14 +3,10 @@ import re
 import subprocess
 import sys
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_gates import JKS, PLUGIN, ROOT, Base, sh  # noqa: E402
-
-import overview  # noqa: E402
-from overview_data import Store  # noqa: E402
+from test_gates import JKS, ROOT, Base, sh
 
 OLD = "check the parser first"
 MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jks-centre", "main.js")
@@ -19,31 +15,20 @@ MAIN_JS = os.path.join(ROOT, "herdr-app", "mods", "jks-centre", "main.js")
 class NoteEditing(Base):
     def ticket(self):
         p = self.project()
-        sh([sys.executable, os.path.join(PLUGIN, "lib", "jks_state.py"), "task", "add", "--project", "proj",
-            "--task", "T-1", "--repo-dir", p.repo], p.repo, p.env)
+        sh(JKS + ["state", "task", "add", "--project", "proj",
+                  "--task", "T-1", "--repo-dir", p.repo], p.repo, p.env)
         p.jks("note", "T-1", OLD)
         return p
 
     def note(self, p):
         return p.rows("SELECT note FROM tasks WHERE task='T-1'")[0]["note"]
 
-    def test_overview_prompt_saves_the_edited_note_without_repeating_it(self):
+    def test_replace_note_overwrites_without_repeating(self):
         p = self.ticket()
         before = self.note(p)
-        row = p.rows("SELECT * FROM tasks WHERE task='T-1'")[0]
-        store = Store(os.path.join(p.home, "state.db"))
-        self.addCleanup(lambda: store.db and store.db.close())
-        app = overview.App(store, repo=p.repo)
-        app.current = lambda: row
 
-        with mock.patch.dict(os.environ, p.env, clear=True):
-            app.act("note")
-            prefilled = app.inp["buf"]
-            for k in " then the lexer":
-                app.handle_input(k)
-            app.handle_input("enter")
+        p.jks("note", "T-1", before + " then the lexer", "--replace")
 
-        self.assertEqual(prefilled, before)
         self.assertEqual(self.note(p), before + " then the lexer")
         self.assertEqual(self.note(p).count(OLD), 1)
 

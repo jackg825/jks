@@ -372,19 +372,10 @@ class Lookup(OutsideBase):
         p.ticket()
 
         panel = json.loads(p.ok("ui", "detail", "proj/T-1"))
-        with mock.patch.dict(os.environ, {"JKS_HOME": p.home}):
-            sys.path.insert(0, os.path.join(PLUGIN, "lib"))
-            from overview import App
-            from overview_data import Store
-            store = Store()
-            store.reload()
-            app = App(store)
-            app.detail = store.detail("proj", "T-1")
-            lines = "\n".join(app.drawer_lines(240, 30, int(time.time()), "side"))
+        show = json.loads(p.ok("show", "proj/T-1", "--json"))
 
         self.assertEqual(panel["task_file"], p.ticket_path())
-        self.assertEqual(app.detail["task_file"], p.ticket_path())
-        self.assertIn(p.ticket_path(), lines)
+        self.assertEqual(show["task"]["task_file"], p.ticket_path())
 
     def test_review_reruns_only_the_reviewer_in_the_outside_layout(self):
         p = self.outside()
