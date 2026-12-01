@@ -25,9 +25,6 @@ or the round limit is reached. You write tickets, queue them and handle what com
 | Cross-repo feature coordination | `jks feature new "<title>"`, `jks feature add <F-id> <project>/<task>`, `jks feature snapshot <F-id> <paths>...`, `jks feature show <F-id>`, `jks feature list`, `jks feature close <F-id>` |
 | Adjust a ticket | `jks prio <ref> 1`, `jks note <ref> "<guidance>"`, `jks retry <ref> ["<guidance>"] [--fresh]`, `jks review <ref>`, `jks cancel <ref>` |
 | One ticket in detail (with failure `kind` & `diagnostic`) | `jks show <ref> [--json]` |
-| Brief is large or ambiguous | `jks role plan feature`, then create one task per `plan.json.tasks` entry |
-| Bug, or a task rejected to the round limit | `jks role investigate <task-id>`, then `jks start` again |
-| Task changes what users see | `jks role design <task-id>` before `jks start` |
 | Answer an escalation | `jks answer <id> --text "..."` (becomes a note; the ticket is queued again) |
 | Daily report | `jks report --hours 24` |
 
@@ -36,8 +33,7 @@ or the round limit is reached. You write tickets, queue them and handle what com
 `.jks/tasks/<id>/task.json` needs `id`, `title`, `goal`, `base_ref`, `scope.paths`, `acceptance`
 (a list of `{"id": "A1", "text": "<observable, checkable result>"}` objects; plain strings are rejected by `jks queue`) and `limits.max_rounds`. Optional `agents.<role>` with `harness`
 (`agy`, `codex` or `claude`), `model`, `effort` (worker also `efforts`, one per round, comma-separated)
-picks who does this task; without it the machine's `JKS_<ROLE>_*` defaults apply. Add `"exercise": true` to a criterion that must be verified by running the product (an `exercise` command in `.jks/checks.json`), not by tests alone; a pass without that comes back as `needs_you`. Write each criterion as a result someone can observe, checkable with the commands in `.jks/project.md`; do not add criteria like "all tests pass" or name other commands, because the script gate already runs `.jks/checks.json`. Small, clear requests go straight to a ticket and
-`jks queue`. Do not run the planner for them.
+picks who does this task; without it the machine's `JKS_<ROLE>_*` defaults apply. Add `"exercise": true` to a criterion that must be verified by running the product (an `exercise` command in `.jks/checks.json`), not by tests alone; a pass without that comes back as `needs_you`. Write each criterion as a result someone can observe, checkable with the commands in `.jks/project.md`; do not add criteria like "all tests pass" or name other commands, because the script gate already runs `.jks/checks.json`. Small, clear requests go straight to a ticket and `jks queue`.
 
 ## When a task comes back
 
