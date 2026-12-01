@@ -6,7 +6,8 @@
       "command(hc)",
       "command(herdr-app)",
       "write_file(.jks/)",
-      "write_file(~/.local/share/jks/projects/)"
+      "write_file(~/.local/share/jks/projects/)",
+      "write_file(~/.local/share/jks/features/)"
     ],
     "deny": [
       "command(git push)",

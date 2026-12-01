@@ -1,43 +1,145 @@
 #!/usr/bin/env bash
-# jks orch    Interactive orchestrator agent (agy or claude) in this terminal, for the current repo.
+# jks orch [--feature <F-id> | --global]    Interactive orchestrator agent (agy or claude).
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
-. "$JKS_PLUGIN_ROOT/lib/common.sh"
-role=$(plugin_file agents/orchestrator.md)
-[ -f "$role" ] || { echo "missing $role: copy the jks project template into this repo, or run 'jks setup'" >&2; exit 2; }
-body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$role")
+usage='usage: jks orch [--feature <F-id> | --global]'
+feature="" global=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --feature)
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "$usage" >&2; exit 2; }
+      case $2 in -*) echo "$usage" >&2; exit 2 ;; esac
+      [ -z "$feature" ] || { echo "$usage" >&2; exit 2; }
+      feature=$2; shift ;;
+    --global) global=1 ;;
+    -h|--help) echo "$usage" >&2; exit 2 ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+  shift
+done
+if [ -n "$feature" ] && [ "$global" = 1 ]; then
+  echo "jks orch: --feature and --global cannot be combined" >&2
+  exit 2
+fi
+
 harness=${JKS_ORCHESTRATOR_HARNESS:-${JKS_HARNESS:-agy}}
 
+if [ -n "$feature" ] || [ "$global" = 1 ]; then
+  . "$JKS_PLUGIN_ROOT/lib/core.sh"
+  jks_home=${JKS_HOME:-$HOME/.local/share/jks}
+  tpl=${JKS_TEMPLATE:-$JKS_PLUGIN_ROOT/../../project-template}
+  [ -d "$tpl" ] || { echo "jks orch: no project template; set JKS_TEMPLATE to the project-template directory" >&2; exit 2; }
+  tpl=$(cd "$tpl" && pwd)
+  plugin_dir=$tpl/.agents/plugins/jks
+  role=$plugin_dir/agents/orchestrator.md
+  [ -f "$role" ] || { echo "missing $role: check JKS_TEMPLATE or your jks installation" >&2; exit 2; }
+  rules_file=$plugin_dir/rules/AGENTS.md
+  layout=global
+
+  if [ -n "$feature" ]; then
+    feat_json=$(st feature show "$feature" --json) || exit 2
+    feature=$(jq -r '.id' <<<"$feat_json")
+    feat_info=$(st feature show "$feature") || exit 2
+    orch_scope="feature:$feature"
+  else
+    feat_list=$(st feature list)
+    orch_scope="*"
+  fi
+  proj_info=$(st projects)
+  board_info=$(st board)
+
+  resolve_settings() {
+    if [ -f "$jks_home/settings/$1" ]; then
+      printf '%s' "$jks_home/settings/$1"
+    elif [ -f "$tpl/.jks/settings/$1" ]; then
+      printf '%s' "$tpl/.jks/settings/$1"
+    else
+      echo "missing $jks_home/settings/$1 and template fallback $tpl/.jks/settings/$1" >&2
+      return 2
+    fi
+  }
+else
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "jks orch: not inside a git repository; pass --feature <F-id> or --global to coordinate across repos" >&2
+    exit 2
+  }
+  cd "$top"
+  . "$JKS_PLUGIN_ROOT/lib/common.sh"
+  role=$(plugin_file agents/orchestrator.md)
+  [ -f "$role" ] || { echo "missing $role: copy the jks project template into this repo, or run 'jks setup'" >&2; exit 2; }
+  rules_file=$(plugin_file rules/AGENTS.md)
+  orch_scope=$project
+  resolve_settings() {
+    local s
+    s=$(cfg_file "settings/$1")
+    [ -f "$s" ] || { echo "missing $s: copy it from the jks project template" >&2; exit 2; }
+    printf '%s' "$s"
+  }
+fi
+
+body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$role")
+rules=""
+[ -f "$rules_file" ] && rules="$(cat "$rules_file")"$'\n\n'
+
 if [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; then
-  st orch register --project "$project" --backend hc --target "$HC_TERMINAL_ID" --pid "$$" >/dev/null 2>&1 || true
+  st orch register --project "$orch_scope" --backend hc --target "$HC_TERMINAL_ID" --pid "$$" >/dev/null 2>&1 || true
   export JKS_ORCH_TERMINAL="$HC_TERMINAL_ID"
 elif [ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_PANE_ID:-}" ]; then
-  st orch register --project "$project" --backend herdr --target "$HERDR_PANE_ID" --pid "$$" >/dev/null 2>&1 || true
+  st orch register --project "$orch_scope" --backend herdr --target "$HERDR_PANE_ID" --pid "$$" >/dev/null 2>&1 || true
   export JKS_ORCH_PANE="$HERDR_PANE_ID"
 fi
 
+context=""
+if [ -n "$feature" ]; then
+  context="Mode: feature ($feature). You are coordinating across repositories (no single cwd repo). Always use <project>/<task> refs, pass '--repo <path>' to 'jks new', attach tickets with 'jks feature add $feature <project>/<task>', and start specific tickets with 'jks start <project>/<task>' or 'jks tick'. Never edit repository source files or contract snapshots under \$JKS_HOME/features/*/contract/.
+
+## Feature ($feature)
+$feat_info
+
+## Registered repositories
+$proj_info
+
+## Current board
+$board_info
+
+Re-run 'jks board' and 'jks feature show $feature' at the start of each turn. Ask what to work on or triage any waiting items."
+elif [ "$global" = 1 ]; then
+  context="Mode: global. You are coordinating across all registered repositories under $jks_home/projects/. Always use <project>/<task> refs, pass '--repo <path>' to 'jks new', and start specific tickets with 'jks start <project>/<task>' or 'jks tick'. Never edit repository source files or contract snapshots under \$JKS_HOME/features/*/contract/.
+
+## Registered repositories
+$proj_info
+
+## Features
+$feat_list
+
+## Current board
+$board_info
+
+Re-run 'jks board' at the start of each turn. Ask what to work on or triage any waiting items."
+fi
+
+export JKS_ROLE=orchestrator JKS_LAYOUT=$layout
+[ -n "$feature" ] && export JKS_FEATURE=$feature
+
 case "$harness" in
   claude)
-    settings=$(cfg_file settings/claude-orchestrator.json)
-    [ -f "$settings" ] || { echo "missing $settings: copy it from the jks project template" >&2; exit 2; }
-    args=(--model "${JKS_ORCHESTRATOR_MODEL:-claude-opus-5-5}" --append-system-prompt "$body" --settings "$settings")
+    settings=$(resolve_settings claude-orchestrator.json) || exit 2
+    sys_prompt=$body
+    [ -n "$context" ] && sys_prompt="$body"$'\n\n'"${rules}${context}"
+    args=(--model "${JKS_ORCHESTRATOR_MODEL:-claude-opus-5-5}" --append-system-prompt "$sys_prompt" --settings "$settings")
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
-    JKS_ROLE=orchestrator JKS_LAYOUT=$layout exec claude "${args[@]}" ;;
+    exec claude "${args[@]}" ;;
   agy)
-    settings=$(cfg_file settings/orchestrator.json)
-    [ -f "$settings" ] || { echo "missing $settings: copy it from the jks project template" >&2; exit 2; }
+    settings=$(resolve_settings orchestrator.json) || exit 2
     args=(--model "${JKS_ORCHESTRATOR_MODEL:-gemini-4-neon-medium}" --settings "$settings" --mode accept-edits)
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
-    if [ "$layout" = outside ] || [ "${JKS_AGY_DEFAULT_AGENT:-}" = 1 ]; then
-      rules_file=$(plugin_file rules/AGENTS.md)
-      rules=""
-      [ -f "$rules_file" ] && rules="$(cat "$rules_file")"$'\n\n'
-      prompt="$body
-
-${rules}Project $project uses outside layout ($cfg_dir). Run 'jks board' first and ask what to work on."
-      JKS_ROLE=orchestrator JKS_LAYOUT=$layout exec agy "${args[@]}" -i "$prompt"
+    if [ -n "$context" ]; then
+      prompt="$body"$'\n\n'"${rules}${context}"
+      exec agy "${args[@]}" -i "$prompt"
+    elif [ "$layout" = outside ] || [ "${JKS_AGY_DEFAULT_AGENT:-}" = 1 ]; then
+      prompt="$body"$'\n\n'"${rules}Project $project uses outside layout ($cfg_dir). Run 'jks board' first and ask what to work on."
+      exec agy "${args[@]}" -i "$prompt"
     else
-      JKS_ROLE=orchestrator JKS_LAYOUT=$layout exec agy --agent orchestrator "${args[@]}"
+      exec agy --agent orchestrator "${args[@]}"
     fi ;;
   *)
     echo "jks orch: unsupported harness '$harness' (set JKS_ORCHESTRATOR_HARNESS or JKS_HARNESS to agy or claude)" >&2

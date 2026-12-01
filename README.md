@@ -18,6 +18,7 @@ HTML guides are hosted via [GitHub Pages](https://jackg825.github.io/jks/) (or o
 | Final harness architecture overview (trees, diagrams, axioms) | [first-principles-harness-design.en.html](https://jackg825.github.io/jks/first-principles-harness-design.en.html) | [first-principles-harness-design.zh-TW.html](https://jackg825.github.io/jks/first-principles-harness-design.zh-TW.html) | — |
 | Design rationale, falsified assumptions & evidence brief | [design-rationale-and-evidence.en.html](https://jackg825.github.io/jks/design-rationale-and-evidence.en.html) | [design-rationale-and-evidence.zh-TW.html](https://jackg825.github.io/jks/design-rationale-and-evidence.zh-TW.html) | — |
 | Design evolution record (turning points & 3 red-team reviews) | [harness-design-journey.en.html](https://jackg825.github.io/jks/harness-design-journey.en.html) | [harness-design-journey.zh-TW.html](https://jackg825.github.io/jks/harness-design-journey.zh-TW.html) | — |
+| ADR 001: Minimal, adaptable harness & three-role convergence | — | — | [docs/decisions/001-harness-design-principles.md](docs/decisions/001-harness-design-principles.md) |
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
 
@@ -124,8 +125,10 @@ When a run escalates (`needs_you`), `run-task.sh` classifies the failure `kind` 
 `harness_config`, `permission_denied`, `gate_misconfig`, `check_failed`, `worker_blocked`, `review_failed`,
 `cost_cap`, `interrupted`) and stores a redacted, bounded diagnostic excerpt in `state.db` (`jks show <ref> --json`).
 In Herdr App (`hc`) and `herdr` modes, `jks orch` registers its terminal/pane in `state.db` so `tell()` wakes
-the orchestrator on `needs_you` and `approved`; `jks watch [--since <id>] [--json] [--once]` streams new events
-from a cursor. `jks start` claims the ticket synchronously before async tab/pane launch so back-to-back
+the orchestrator on `needs_you` and `approved`; pass `--feature <F-id>` or `--global` to launch the
+orchestrator outside any single repository (loading `$JKS_HOME/settings/orchestrator.json` with template
+fallback, injecting feature/repo/board context, and routing member-repo wakeups). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
+from a cursor. `jks start [<project>/]<task>` claims the ticket synchronously before async tab/pane launch so back-to-back
 `jks tick` calls never double-start the same ticket.
 
 For continuous background scheduling and serialized high-concurrency SQLite writes without manual `jks tick`,

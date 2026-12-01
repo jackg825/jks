@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS escalations (
 );
 CREATE TABLE IF NOT EXISTS orchestrators (
   project TEXT PRIMARY KEY,
-  backend TEXT NOT NULL, target TEXT NOT NULL, pid INTEGER, updated_at INTEGER NOT NULL
+  backend TEXT NOT NULL, target TEXT NOT NULL, pid INTEGER, updated_at INTEGER NOT NULL,
+  updated_ns INTEGER
 );
 CREATE TABLE IF NOT EXISTS tasks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -95,6 +96,7 @@ const MIGRATE: &[(&str, &[(&str, &str)])] = &[
             ("artifact_path", "TEXT"),
         ],
     ),
+    ("orchestrators", &[("updated_ns", "INTEGER")]),
 ];
 
 pub fn connect(env: &RuntimeEnv) -> rusqlite::Result<Connection> {

@@ -49,6 +49,15 @@ fn feature_id_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^F-([0-9]+)$").unwrap())
 }
 
+pub fn normalize_feature(name: &str) -> String {
+    if let Some(caps) = feature_id_re().captures(name) {
+        if let Ok(n) = caps[1].parse::<i64>() {
+            return format!("F-{n}");
+        }
+    }
+    name.to_string()
+}
+
 pub fn contract_dir(env: &RuntimeEnv, feature_id: i64) -> PathBuf {
     env.home
         .join("features")

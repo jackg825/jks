@@ -923,7 +923,7 @@ class CommandName(Base):
     def test_guard_refuses_jks_to_every_role_but_the_orchestrator(self):
         cmds = ("jks board", "cd src && jks tick", "git status; jks show T-1")
 
-        for role in ("worker", "reviewer", "investigator", "planner", "designer"):
+        for role in ("worker", "reviewer"):
             for cmd in cmds:
                 self.assertIn('"decision":"deny"', self.guard(role, cmd), (role, cmd))
         for cmd in cmds:
@@ -937,7 +937,7 @@ class CommandName(Base):
             with open(os.path.join(settings, name)) as f:
                 return json.load(f)["permissions"]
 
-        for role in ("designer", "investigator", "planner", "reviewer", "worker"):
+        for role in ("reviewer", "worker"):
             c = perms(f"claude-{role}.json")
             self.assertIn("Bash(jks:*)", c["deny"], role)
             self.assertNotIn("Bash(jks:*)", c.get("allow", []), role)
@@ -1118,15 +1118,23 @@ class UnknownMode(Base):
         self.assertEqual(rc, 0, out)
         self.assertEqual(p.calls()[0]["mode"], "bypassPermissions")
 
-    def test_optional_role_with_unknown_mode_is_refused(self):
+    def test_reviewer_with_unknown_mode_is_refused(self):
         p = self.project()
-        p.task(agents={"designer": {"model": "m", "mode": "yolo"}})
+        p.task(agents={"reviewer": {"model": "m", "mode": "yolo"}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 2, out)
+        self.assertIn("agents.reviewer.mode 'yolo'", out)
+        self.assertEqual(p.calls(), [])
+
+    def test_role_subcommand_is_removed(self):
+        p = self.project()
 
         r = subprocess.run(JKS + ["role", "design", "T-1"], cwd=p.repo, env=p.env, capture_output=True, text=True)
 
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("agents.designer.mode 'yolo'", r.stderr)
-        self.assertEqual(p.calls(), [])
+        self.assertIn("usage: jks <command>", r.stderr)
 
 
 class ReviewHardening(Base):

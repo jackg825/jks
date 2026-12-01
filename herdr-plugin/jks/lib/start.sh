@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
-# jks start <task-id>    Run from the project's main checkout. Needs tasks/<id>/task.json in the project's jks
-# directory: $JKS_HOME/projects/<project>/ when it exists, else .jks/ in the repo.
+# jks start <task-id|project/task-id>    Start a task pipeline. Uses repo_dir from state.db when given
+# <project>/<task-id>; otherwise runs from the project's main checkout.
 set -euo pipefail
-task=${1:?usage: jks start <task-id>}
+ref=${1:?usage: jks start <task-id|project/task-id>}
+case $ref in
+  */*)
+    . "$JKS_PLUGIN_ROOT/lib/core.sh"
+    repo=$(st task show "$ref" --json 2>/dev/null | jq -r '.task.repo_dir // empty')
+    [ -n "$repo" ] && [ -d "$repo" ] || { echo "jks start: cannot find repo for $ref" >&2; exit 2; }
+    cd "$repo"
+    task=${ref#*/} ;;
+  *)
+    task=$ref ;;
+esac
 [[ $task =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$ ]] || { echo "bad task id" >&2; exit 2; }
 cd "$(git rev-parse --show-toplevel)"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
@@ -39,7 +49,6 @@ fi
 mkdir -p "$wt/.jks/tasks/$task"
 cp "$src"/task.json "$wt/.jks/tasks/$task/"
 [ -f "$src/design.md" ] && cp "$src/design.md" "$wt/.jks/tasks/$task/"
-[ -f "$src/investigate.json" ] && cp "$src/investigate.json" "$wt/.jks/tasks/$task/"
 sync_copies "$wt"
 
 preflight_claim() {

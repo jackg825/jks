@@ -24,7 +24,6 @@ case $cmd in
   setup)    exec bash "$root/lib/setup.sh" "$@" ;;
   start)    exec bash "$root/lib/start.sh" "$@" ;;
   run-task) exec bash "$root/lib/run-task.sh" "$@" ;;
-  role)     exec bash "$root/lib/role.sh" "$@" ;;
   new)      exec bash "$root/lib/new.sh" "$@" ;;
   tick)     exec bash "$root/lib/tick.sh" "$@" ;;
   orch)     exec bash "$root/lib/orch.sh" "$@" ;;
@@ -73,7 +72,7 @@ usage: jks <command>
                                       $JKS_HOME/projects/<project>/
   queue <ref>                         mark a ticket ready (task.json needs acceptance and scope.paths)
   tick                                start the highest-priority queued ticket if capacity allows
-  start <task-id>                     create the worktree and run the task pipeline now
+  start <ref>                         create the worktree and run the task pipeline now (<task> or <project>/<task>)
   prio <ref> <1|2|3>                  1 high, 2 normal, 3 low
   note <ref> "<text>" [--replace]     guidance the next run reads as human-note.md; added to any
                                       existing note, or with --replace stored as the whole note
@@ -92,10 +91,9 @@ usage: jks <command>
                                       contract; re-review with jks review <ref>)
   feature list | feature close <feature>   all features | mark a ready feature done after merging
   task <add|set|note|retry|seen|list|counts|next|show>   low-level ticket commands
-  orch                                interactive orchestrator agent for this repo
-  role <plan|investigate|design> <task-id|feature>   run an optional role once
+  orch [--feature <F-id> | --global]  interactive orchestrator agent (this repo, one feature, or all projects)
   board | report [--hours N]          what is running, what is waiting for you
-  watch [--since ID] [--json] [--once] stream new events from SQLite state.db
+  watch [--since ID] [--feature F] [--json] [--once] stream new events from SQLite state.db
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it
   daemon <start|stop|status|run>      resident scheduler & Unix socket IPC server (serialized writes, auto-dispatch)
   state <...>                         low-level state commands

@@ -130,7 +130,7 @@ tell() {  # tell <summary> [sound] [kind]
   elif [ "${HERDR_ENV:-}" = 1 ] && [ -n "${JKS_ORCH_PANE:-}" ]; then
     backend=herdr target=$JKS_ORCH_PANE
   else
-    reg=$(st orch lookup --project "$project" 2>/dev/null || true)
+    reg=$(st orch lookup --project "$project" ${cfeat:+--feature "$cfeat"} 2>/dev/null || true)
     if [ -n "$reg" ]; then
       IFS=$(printf '\t') read -r backend target <<<"$reg"
     fi
@@ -257,7 +257,6 @@ while [ "$round" -le "$max" ]; do
   [ "$layout" = outside ] && msg="$msg $(outside_hint "$task")"
   [ -s "$dir/design.md" ] && msg="$msg Follow $dir/design.md."
   [ -n "$cfeat" ] && msg="$msg $dir/contract/ holds the contract of feature $cfeat (hash ${chash:0:12}), the interface agreement this ticket shares with tickets in other repositories: your work must conform to it. It is a read-only copy; do not edit, move or delete it."
-  [ -s "$dir/investigate.json" ] && msg="$msg $dir/investigate.json has the root cause and fix plan."
   [ -n "$hnote" ] && msg="$msg Read $dir/human-note.md first: it is guidance from the human and overrides earlier assumptions."
   [ "$round" -gt 1 ] && msg="$msg The last round was rejected: $dir/feedback.md says why. Fix every item in it."
   if [ -n "$fresh_why" ]; then

@@ -5,7 +5,7 @@ use crate::db::{
     add_event, expire, has_active_run, pid_is_jks, set_status, signal_jks_pid, transition_allowed,
     EscalationRow, EventRow, RunRow, TaskRow, STATUSES,
 };
-use crate::feature::{no_snapshot, run_feature_cmd, stale_member};
+use crate::feature::{no_snapshot, normalize_feature, run_feature_cmd, stale_member};
 use crate::paths::RuntimeEnv;
 use crate::timeutil::{fmt_ago, fmt_hhmmss, fmt_stamp, fmt_ts, now_epoch};
 use clap::Subcommand;
@@ -111,6 +111,10 @@ pub enum StateCmd {
         project: Option<String>,
     },
     Watch(WatchArgs),
+    Projects {
+        #[arg(long)]
+        json: bool,
+    },
     Orch {
         #[command(subcommand)]
         cmd: OrchCmd,
@@ -131,6 +135,8 @@ pub struct WatchArgs {
     pub since: Option<i64>,
     #[arg(long)]
     pub project: Option<String>,
+    #[arg(long)]
+    pub feature: Option<String>,
     #[arg(long)]
     pub types: Option<String>,
     #[arg(long)]
@@ -267,6 +273,8 @@ pub enum OrchCmd {
     Lookup {
         #[arg(long)]
         project: Option<String>,
+        #[arg(long)]
+        feature: Option<String>,
         #[arg(long, value_parser = ["hc", "herdr"])]
         backend: Option<String>,
         #[arg(long)]
@@ -359,6 +367,8 @@ pub enum TaskCmd {
         status: Option<String>,
         #[arg(long)]
         project: Option<String>,
+        #[arg(long)]
+        feature: Option<String>,
         #[arg(long)]
         query: Option<String>,
         #[arg(long, default_value_t = 200)]
@@ -778,6 +788,112 @@ fn task_to_json_with_ref(t: &TaskRow, task_file: Option<Option<String>>) -> Valu
     v
 }
 
+#[derive(Debug, Serialize)]
+struct RegisteredProject {
+    name: String,
+    repo_dir: Option<String>,
+    layout: &'static str,
+    cfg_dir: String,
+    exists: bool,
+}
+
+fn registered_projects(
+    db: &Connection,
+    env: &RuntimeEnv,
+) -> rusqlite::Result<Vec<RegisteredProject>> {
+    let mut found: BTreeMap<String, RegisteredProject> = BTreeMap::new();
+    let pdir = env.home.join("projects");
+    if pdir.is_dir() {
+        if let Ok(rd) = fs::read_dir(&pdir) {
+            let mut names: Vec<String> = rd
+                .filter_map(Result::ok)
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| !n.starts_with('.'))
+                .collect();
+            names.sort();
+            for name in names {
+                let cfg = pdir.join(&name);
+                if !cfg.is_dir() {
+                    continue;
+                }
+                let rp = cfg.join("repo.path");
+                let repo = if rp.is_file() {
+                    fs::read_to_string(&rp)
+                        .map(|s| s.trim().to_string())
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let exists = !repo.is_empty() && Path::new(&repo).is_dir();
+                let repo_dir = if exists {
+                    Some(
+                        fs::canonicalize(&repo)
+                            .unwrap_or_else(|_| PathBuf::from(&repo))
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
+                } else if !repo.is_empty() {
+                    Some(repo)
+                } else {
+                    None
+                };
+                found.insert(
+                    name.clone(),
+                    RegisteredProject {
+                        name,
+                        repo_dir,
+                        layout: "outside",
+                        cfg_dir: cfg.to_string_lossy().into_owned(),
+                        exists,
+                    },
+                );
+            }
+        }
+    }
+    let mut stmt = db.prepare(
+        "SELECT project, repo_dir FROM tasks WHERE project IS NOT NULL AND project <> '' \
+         AND repo_dir IS NOT NULL AND repo_dir <> '' \
+         GROUP BY project, repo_dir ORDER BY MAX(updated_at) DESC",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    for row in rows {
+        let (name, repo) = row?;
+        let exists = Path::new(&repo).is_dir();
+        if let Some(existing) = found.get_mut(&name) {
+            if existing.repo_dir.is_none() && exists {
+                existing.repo_dir = Some(
+                    fs::canonicalize(&repo)
+                        .unwrap_or_else(|_| PathBuf::from(&repo))
+                        .to_string_lossy()
+                        .into_owned(),
+                );
+                existing.exists = true;
+            }
+            continue;
+        }
+        let real = if exists {
+            fs::canonicalize(&repo)
+                .unwrap_or_else(|_| PathBuf::from(&repo))
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            repo
+        };
+        let cfg_dir = Path::new(&real).join(".jks").to_string_lossy().into_owned();
+        found.insert(
+            name.clone(),
+            RegisteredProject {
+                name,
+                repo_dir: Some(real),
+                layout: "repo",
+                cfg_dir,
+                exists,
+            },
+        );
+    }
+    Ok(found.into_values().collect())
+}
+
 pub fn format_watch_event(e: &EventRow, as_json: bool) -> String {
     if as_json {
         serde_json::to_string(e).unwrap()
@@ -803,6 +919,7 @@ pub fn query_watch_events(
     db: &Connection,
     cursor: i64,
     project: Option<&str>,
+    feature: Option<&str>,
     types: &[String],
 ) -> rusqlite::Result<Vec<EventRow>> {
     let mut where_clauses = vec!["id > ?".to_string()];
@@ -810,6 +927,14 @@ pub fn query_watch_events(
     if let Some(p) = project.filter(|s| !s.is_empty()) {
         where_clauses.push("project = ?".to_string());
         dyn_params.push(rusqlite::types::Value::Text(p.to_string()));
+    }
+    if let Some(f) = feature.filter(|s| !s.is_empty()) {
+        where_clauses.push(
+            "EXISTS (SELECT 1 FROM tasks t WHERE t.project = events.project \
+             AND t.task = events.task AND t.feature = ?)"
+                .to_string(),
+        );
+        dyn_params.push(rusqlite::types::Value::Text(normalize_feature(f)));
     }
     if !types.is_empty() {
         let ph = vec!["?"; types.len()].join(",");
@@ -873,7 +998,7 @@ pub fn run_watch_direct<W: Write>(
 
     loop {
         expire_if_needed(db)?;
-        let rows = query_watch_events(db, cursor, a.project.as_deref(), &types)?;
+        let rows = query_watch_events(db, cursor, a.project.as_deref(), a.feature.as_deref(), &types)?;
         for r in rows {
             cursor = r.id;
             emitted += 1;
@@ -1418,6 +1543,26 @@ pub fn run_state_cmd(
             out.stdout.push_str(&String::from_utf8_lossy(&buf));
             Ok(rc)
         }
+        StateCmd::Projects { json } => {
+            let items = registered_projects(db, env)?;
+            if json {
+                out.println(&serde_json::to_string(&items).unwrap());
+                return Ok(0);
+            }
+            if items.is_empty() {
+                out.println("  no registered projects (run 'jks setup --repo <path>' or pass '--repo <path>' to 'jks new')");
+                return Ok(0);
+            }
+            for p in &items {
+                let repo = p.repo_dir.as_deref().unwrap_or("(repo.path unset)");
+                let flag = if p.exists { "" } else { " [missing]" };
+                out.println(&format!(
+                    "  {:<18} {:<8} {}{}  (cfg: {})",
+                    p.name, p.layout, repo, flag, p.cfg_dir
+                ));
+            }
+            Ok(0)
+        }
         StateCmd::Orch { cmd } => match cmd {
             OrchCmd::Register {
                 project,
@@ -1425,63 +1570,75 @@ pub fn run_state_cmd(
                 target,
                 pid,
             } => {
+                let ns = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as i64)
+                    .unwrap_or_else(|_| now_epoch() * 1_000_000_000);
                 db.execute(
-                    "INSERT INTO orchestrators(project, backend, target, pid, updated_at) VALUES (?,?,?,?,?) \
+                    "INSERT INTO orchestrators(project, backend, target, pid, updated_at, updated_ns) VALUES (?,?,?,?,?,?) \
                      ON CONFLICT(project) DO UPDATE SET backend=excluded.backend, target=excluded.target, \
-                     pid=excluded.pid, updated_at=excluded.updated_at",
-                    params![project, backend, target, pid, now_epoch()],
+                     pid=excluded.pid, updated_at=excluded.updated_at, updated_ns=excluded.updated_ns",
+                    params![project, backend, target, pid, now_epoch(), ns],
                 )?;
                 out.println(&format!("{project} {backend} {target}"));
                 Ok(0)
             }
             OrchCmd::Lookup {
                 project,
+                feature,
                 backend,
                 json,
             } => {
-                let row_from = |r: &rusqlite::Row<'_>| -> rusqlite::Result<(String, String, String, Option<i64>, i64)> {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                type OrchRow = (String, String, String, Option<i64>, i64, Option<i64>);
+                let row_from = |r: &rusqlite::Row<'_>| -> rusqlite::Result<OrchRow> {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
                 };
-                let mut row = None;
-                if let Some(ref proj) = project {
-                    if !proj.is_empty() {
-                        row = match backend.as_deref() {
-                            Some(b) => db
-                                .query_row(
-                                    "SELECT project, backend, target, pid, updated_at FROM orchestrators WHERE project=? AND backend=?",
-                                    params![proj, b],
-                                    row_from,
-                                )
-                                .optional()?,
-                            None => db
-                                .query_row(
-                                    "SELECT project, backend, target, pid, updated_at FROM orchestrators WHERE project=?",
-                                    params![proj],
-                                    row_from,
-                                )
-                                .optional()?,
-                        };
+                let order = "ORDER BY COALESCE(updated_ns, updated_at * 1000000000) DESC LIMIT 1";
+                let mut candidates: Vec<String> = Vec::new();
+                if let Some(ref f) = feature {
+                    if !f.is_empty() {
+                        candidates.push(format!("feature:{}", normalize_feature(f)));
                     }
                 }
+                if let Some(ref p) = project {
+                    if !p.is_empty() {
+                        candidates.push(p.clone());
+                    }
+                }
+                let mut row = None;
+                if !candidates.is_empty() {
+                    candidates.push("*".to_string());
+                    let ph = vec!["?"; candidates.len()].join(",");
+                    let cond = if backend.is_some() { " AND backend=?" } else { "" };
+                    let sql = format!(
+                        "SELECT project, backend, target, pid, updated_at, updated_ns FROM orchestrators WHERE project IN ({ph}){cond} {order}"
+                    );
+                    let mut dyn_params: Vec<rusqlite::types::Value> = candidates
+                        .into_iter()
+                        .map(rusqlite::types::Value::Text)
+                        .collect();
+                    if let Some(ref b) = backend {
+                        dyn_params.push(rusqlite::types::Value::Text(b.clone()));
+                    }
+                    row = db
+                        .query_row(&sql, rusqlite::params_from_iter(dyn_params.iter()), row_from)
+                        .optional()?;
+                }
                 if row.is_none() {
+                    let where_sql = if backend.is_some() {
+                        "WHERE project NOT LIKE 'feature:%' AND backend=?"
+                    } else {
+                        "WHERE project NOT LIKE 'feature:%'"
+                    };
+                    let sql = format!(
+                        "SELECT project, backend, target, pid, updated_at, updated_ns FROM orchestrators {where_sql} {order}"
+                    );
                     row = match backend.as_deref() {
-                        Some(b) => db
-                            .query_row(
-                                "SELECT project, backend, target, pid, updated_at FROM orchestrators WHERE backend=? ORDER BY updated_at DESC LIMIT 1",
-                                params![b],
-                                row_from,
-                            )
-                            .optional()?,
-                        None => db
-                            .query_row(
-                                "SELECT project, backend, target, pid, updated_at FROM orchestrators ORDER BY updated_at DESC LIMIT 1",
-                                [],
-                                row_from,
-                            )
-                            .optional()?,
+                        Some(b) => db.query_row(&sql, params![b], row_from).optional()?,
+                        None => db.query_row(&sql, [], row_from).optional()?,
                     };
                 }
-                let (p, b, t, pid, updated_at) = match row {
+                let (p, b, t, pid, updated_at, updated_ns) = match row {
                     Some(r) => r,
                     None => return Ok(1),
                 };
@@ -1493,6 +1650,7 @@ pub fn run_state_cmd(
                             "target": t,
                             "pid": pid,
                             "updated_at": updated_at,
+                            "updated_ns": updated_ns,
                         }))
                         .unwrap(),
                     );
@@ -2473,6 +2631,7 @@ fn run_task_cmd(
         TaskCmd::List {
             status,
             project,
+            feature,
             query,
             limit,
             offset,
@@ -2498,6 +2657,12 @@ fn run_task_cmd(
                 if !proj.is_empty() {
                     where_clauses.push("project=?".to_string());
                     dyn_params.push(rusqlite::types::Value::Text(proj.clone()));
+                }
+            }
+            if let Some(ref feat) = feature {
+                if !feat.is_empty() {
+                    where_clauses.push("feature=?".to_string());
+                    dyn_params.push(rusqlite::types::Value::Text(normalize_feature(feat)));
                 }
             }
             if let Some(ref q) = query {

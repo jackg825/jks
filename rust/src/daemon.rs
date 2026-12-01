@@ -682,7 +682,13 @@ fn handle_watch_stream(state: Arc<DaemonState>, args: Vec<String>, mut stream: U
         let rows = {
             let db = lock_unpoisoned(&state.db);
             let _ = expire_if_needed(&db);
-            query_watch_events(&db, cursor, watch_args.project.as_deref(), &types)
+            query_watch_events(
+                &db,
+                cursor,
+                watch_args.project.as_deref(),
+                watch_args.feature.as_deref(),
+                &types,
+            )
                 .unwrap_or_default()
         };
         for r in rows {

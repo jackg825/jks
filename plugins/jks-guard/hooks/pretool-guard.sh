@@ -44,18 +44,21 @@ find_jks_core() {
 }
 
 check_write_bounds() {
-  local mode=${1:-worker} target root real_root real_target rel proj_root real_proj core
+  local mode=${1:-worker} target git_root root real_root real_target rel proj_root real_proj feat_root real_feat core
   target=$(jq -r '.toolCall.args.Path // .toolCall.args.TargetFile // .toolCall.args.path // .toolCall.args.FilePath // .toolCall.args.file_path // ""' <<<"$in")
   if [ -z "$target" ] || [ -z "$cwd" ]; then
     deny "jks policy: refusing write tool '$tool' without a verifiable target path and cwd."
   fi
   core=$(find_jks_core) || deny "jks policy: missing jks-core binary for $role guard checks; build it with herdr-plugin/jks/build.sh --install."
-  root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$cwd")
+  git_root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
+  root=${git_root:-$cwd}
   real_root=$(cd "$root" 2>/dev/null && pwd -P || printf '%s' "$root")
   real_target=$("$core" guard realpath "$target" "$cwd" 2>/dev/null) || \
     deny "jks policy: could not resolve write target ($target)."
   if [ "$mode" = orchestrator ]; then
-    case "$real_target" in "$real_root"/.jks/*) return 0 ;; esac
+    if [ "${JKS_LAYOUT:-}" != global ] && [ -n "$git_root" ]; then
+      case "$real_target" in "$real_root"/.jks/*) return 0 ;; esac
+    fi
   else
     case "$real_target" in
       "$real_root"/*)
@@ -67,12 +70,20 @@ check_write_bounds() {
         return 0 ;;
     esac
   fi
-  if [ "$mode" = designer ] || [ "$mode" = orchestrator ]; then
+  if [ "$mode" = orchestrator ]; then
     proj_root="${JKS_HOME:-$HOME/.local/share/jks}/projects"
     real_proj=$("$core" guard realpath "$proj_root" 2>/dev/null || printf '%s' "$proj_root")
     case "$real_target" in "$real_proj"/*) return 0 ;; esac
+    feat_root="${JKS_HOME:-$HOME/.local/share/jks}/features"
+    real_feat=$("$core" guard realpath "$feat_root" 2>/dev/null || printf '%s' "$feat_root")
+    case "$real_target" in
+      "$real_feat"/*/contract|"$real_feat"/*/contract/*|"$real_feat"/*/contract.*|"$real_feat"/*/contract.*/*|"$real_feat"/*/.lock)
+        deny "jks policy: contract snapshots under $feat_root/*/contract are immutable; update the source file and run 'jks feature snapshot' ($target)." ;;
+      "$real_feat"/*)
+        return 0 ;;
+    esac
+    deny "jks policy: orchestrator may write only under .jks/, $proj_root, or $feat_root ($target)."
   fi
-  [ "$mode" = orchestrator ] && deny "jks policy: orchestrator may write only under .jks/ or $proj_root ($target)."
   deny "jks policy: refusing to write outside the worktree ($target)."
 }
 
@@ -163,7 +174,7 @@ check_command_policy() {
 }
 
 case "$role" in
-  reviewer|planner|investigator)
+  reviewer)
     case "$tool" in
       read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
         exit 0 ;;
@@ -185,18 +196,6 @@ case "$role" in
       *)
         deny "jks policy: worker may not call tool '$tool'." ;;
     esac ;;
-  designer)
-    case "$tool" in
-      read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
-        exit 0 ;;
-      write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
-        check_write_bounds designer
-        exit 0 ;;
-      run_command)
-        check_command_policy ;;
-      *)
-        deny "jks policy: designer may not call tool '$tool'." ;;
-    esac ;;
   orchestrator)
     case "$tool" in
       write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
@@ -207,6 +206,5 @@ case "$role" in
     esac
     exit 0 ;;
   *)
-    [ "$tool" = run_command ] && check_command_policy
-    exit 0 ;;
+    deny "jks policy: unknown role '$role'." ;;
 esac

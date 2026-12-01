@@ -1,8 +1,0 @@
-{
-  "permissions": {
-    "deny": [
-      "command(git push)",
-      "command(sudo *)"
-    ]
-  }
-}

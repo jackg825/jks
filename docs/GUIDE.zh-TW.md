@@ -188,7 +188,7 @@ jks setup --repo /path/to/project
 |---|---|
 | 檢查、專案筆記、各角色權限 | `$JKS_HOME/projects/<專案>/checks.json`、`project.md`、`settings/` |
 | 票 | `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json` |
-| 選用角色的輸入與輸出（`brief.json`、`design.md`…） | `$JKS_HOME/projects/<專案>/tasks/<票號>/`、`feature/` |
+| 手動附加的設計稿（選用，`design.md`） | `$JKS_HOME/projects/<專案>/tasks/<票號>/design.md` |
 | 角色、規則、hook、`run.sh` | jks 安裝目錄的 `project-template/.agents/plugins/jks/` |
 | 每輪產生的檔案（筆記、審查結果、`run.log`） | worktree 的 `.jks/tasks/<票號>/` |
 
@@ -224,7 +224,7 @@ herdr-app do layout.switch --name jks
 三種方式，結果一樣：
 
 - **指令**：`jks new "<標題>"`。
-- **跟協調者說**：`jks orch` 啟動（支援 `agy` 與 `claude`，依 `JKS_ORCHESTRATOR_HARNESS` 或 `JKS_HARNESS` 切換，預設 `agy`），用中文描述，它會開票並補上驗收條件。
+- **跟協調者說**：`jks orch` 啟動單一專案協調者，或用 `jks orch --feature <F-id>`（協調該功能的所有成員 repo）與 `jks orch --global`（協調 `$JKS_HOME/projects/` 下所有已註冊專案），兩者皆可在非 git 目錄啟動；設定檔優先讀取 `$JKS_HOME/settings/orchestrator.json`（`claude` 為 `claude-orchestrator.json`），不存在時回退至範本，寫入邊界限於 `$JKS_HOME/projects/` 與 `$JKS_HOME/features/`（並保護 `features/*/contract/` 契約快照不被直接修改）。支援 `agy` 與 `claude`（依 `JKS_ORCHESTRATOR_HARNESS` 或 `JKS_HARNESS` 切換，預設 `agy`），用中文描述即可開票並補上驗收條件。
 - **面板上方的輸入框**：打標題按 Enter。面板知道不只一個專案時，輸入框左邊會有「→ <專案> ▾」顯示草稿要開到哪個專案，預設是安裝時 `--repo` 指定的那個；點它選別的專案，再按 Enter 就會在那個專案的 repository 跑 `jks new`，草稿以 `<專案>/T-<n>` 出現在清單。面板認得的專案是狀態資料庫裡有票的專案加上安裝時的 repository，目錄已不存在的不列出。只有一個專案時沒有這個選項，跟以前一樣直接開。
 
 草稿要補兩樣東西才能排入，檔案在 `.jks/tasks/<票號>/task.json`（外部版面在 `$JKS_HOME/projects/<專案>/tasks/<票號>/task.json`；`jks new` 會印出完整路徑）：
@@ -251,9 +251,9 @@ herdr-app do layout.switch --name jks
 - `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
 - `jks daemon start|status|stop|run`（選用常駐排程器）：啟動 Rust 常駐引擎 `jksd`，透過 `$JKS_HOME/jksd.sock` 集中序列化 SQLite WAL 寫入、自動持續派工排隊票與清理過期租約，並即時推送 `jks watch` 事件；未啟動時（或設定 `JKS_NO_DAEMON=1`）所有指令會自動透明回退為直連 SQLite。
 - `jks board`：現在在跑的、等你的（附失敗分類標籤）。
-- `jks watch [--since <事件編號>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
+- `jks watch [--since <事件編號>] [--feature <功能>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
 - `jks show <票> [--json]`：狀態、每輪結果、最近事件，以及失敗分類（`kind`）與遮蔽金鑰後的診斷摘錄（`diagnostic`）。
-- 在 Herdr App（`hc`）或 `herdr` 內啟動 `jks orch` 會自動把終端機／窗格註冊進 `state.db`，票結束或轉入 `needs_you` 時會透過 `hc send` 或 `herdr agent prompt` 喚醒協調者進行有界分診。
+- 在 Herdr App（`hc`）或 `herdr` 內啟動 `jks orch`（含 `--feature <F-id>` 與 `--global`）會自動把終端機／窗格註冊進 `state.db`，成員 repo 的票結束或轉入 `needs_you` 時會透過 `hc send` 或 `herdr agent prompt` 喚醒對應協調者進行有界分診。
 - 完整輸出在 `.jks/tasks/<票號>/run.log`。
 
 ### 處理「待你」
@@ -428,7 +428,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks new "<標題>"` | 開草稿票 |
 | `jks queue <票>` | 排入，會先檢查票的格式 |
 | `jks tick` | 啟動下一張排隊的票 |
-| `jks start <票號>` | 立刻執行指定的票 |
+| `jks start <票>` | 立刻執行指定的票（專案內寫 `<票號>`，跨 repo 寫 `<專案>/<票號>`） |
 | `jks show <票>` | 狀態、執行紀錄、最近事件 |
 | `jks answer <提問編號> --text "…"` | 回答並重新排隊 |
 | `jks retry <票> ["指示"] [--fresh]` | 重新排隊續跑（加 `--fresh` 捨棄先前的對話 ID 重開新對話） |
@@ -439,9 +439,8 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks prio <票> <1\|2\|3>` | 改優先度，1 最高 |
 | `jks close <票>` / `jks cancel <票>` | 合併後結案 / 取消 |
 | `jks board` / `jks report` | 現況 / 摘要（含失敗分類與分診統計） |
-| `jks watch [--since <ID>] [--json] [--once]` | 依游標串流或讀取 SQLite 事件 |
-| `jks orch` | 啟動協調者（在 Herdr App / `herdr` 內會自動註冊喚醒目標） |
-| `jks role <plan\|investigate\|design> <票或功能>` | 單次執行選用的角色 |
+| `jks watch [--since <ID>] [--feature <功能>] [--json] [--once]` | 依游標串流或讀取 SQLite 事件 |
+| `jks orch [--feature <功能> \| --global]` | 啟動協調者（單一 repo、指定跨 repo 功能，或全域多專案；自動註冊喚醒目標） |
 | `jks tidy` | 關掉已結束的票留下的分頁 |
 | `jks feature new "<標題>"` | 開功能 `F-<n>` |
 | `jks feature add <功能> <票>` | 把票加進功能 |
@@ -463,7 +462,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 ## 目前的限制
 
 - **各 harness 的驗證程度不同**。Claude Code、Codex 與 agy 皆有用真實模型跑完過整張票（含退回重做與審查者結構化輸出）；agy 外部版面另以 `gemini-4-neon-medium` 實跑通過一張完整票據。
-- **外部版面實測範圍**：Claude Code、Codex 與 agy 的轉接層各用假的 `claude`、`codex`、`agy` 跑完過整張票（工作者、腳本關卡、審查者、判定）；真實模型目前僅驗證過 `agy` 一張完整票據，Claude Code 與 Codex 尚未在外部版面用真實模型跑過。選用角色（`jks role`）與 `jks orch` 在外部版面沒有測過；選用角色的提示會寫到 `$JKS_HOME/projects/` 底下的絕對路徑，Claude Code 可能要你另外允許寫到 repository 以外。
+- **外部版面實測範圍**：Claude Code、Codex 與 agy 的轉接層各用假的 `claude`、`codex`、`agy` 跑完過整張票（工作者、腳本關卡、審查者、判定）；真實模型目前僅驗證過 `agy` 一張完整票據，Claude Code 與 Codex 尚未在外部版面用真實模型跑過。`jks orch` 在外部版面尚未實測。
 - **agy 外部版面需掛載全域保護外掛**：外部版面下工作區只放 `bin/run.sh`（不放 `plugin.json`），`agy.sh` 直接從外部注入角色提示與 `rules/AGENTS.md` 且不帶 `--agent`。請在 `~/.gemini/config/plugins.json` 以**絕對路徑**指向穩定的 `plugins` 目錄（實測 `agy 1.5.20` 不展開 `~/`；若常在 `jks` checkout 切換分支，建議複製到 `~/.local/share/jks/plugins` 等穩定路徑）以載入 `plugins/jks-guard`（僅在 `JKS_ROLE` 有值時啟用，對角色採工具預設拒絕白名單、路徑邊界與 shell 防護，不影響非 jks 對話）。`plugins/first-principles`（含 5 條工程公理與互動專用 `record-decision` 四層分流 skill）可一併載入或在 `plugins.json` 以 `"exclude": ["first-principles"]` 關閉（已實測驗證）。
 - **Claude Code 這條路徑沒有作業系統層級的沙箱**，靠的是允許清單與 hook。 主 checkout 的 `checks.json`、設定與票只擋得住分支上與 worktree 內的修改；工作者查得到主 checkout 的路徑，刻意去改並不會被擋。
 - **Codex 的沙箱不能寫 `.git`**，所以用 Codex 當工作者時由流程在每輪結束後代為 commit。
