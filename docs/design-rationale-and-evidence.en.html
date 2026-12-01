@@ -65,7 +65,7 @@
         <li><a href="#map">1. Evidence-to-Decision Map</a></li>
         <li><a href="#chart">2. Empirical Test A Chart</a></li>
         <li><a href="#killed">3. 5 Falsified Assumptions</a></li>
-        <li><a href="#decisions">4. 6 Decisions &amp; Triggers</a></li>
+        <li><a href="#decisions">4. 7 Decisions &amp; Triggers</a></li>
         <li><a href="#evidence">5. Raw Empirical Ledger</a></li>
         <li><a href="#blindspots">6. Blind Spots Risk Map</a></li>
       </ul>
@@ -267,7 +267,7 @@
       </section>
 
       <section class="chapter" id="decisions">
-        <h2>4. Six Final Decisions &amp; Explicit Revisit Triggers</h2>
+        <h2>4. Seven Final Decisions &amp; Explicit Revisit Triggers</h2>
         <div tabindex="0" role="region" aria-labelledby="cap-dec-en" class="table-wrapper">
           <table class="t-4" style="--label-2:'Primary rationale'; --label-3:'Accepted trade-off'; --label-4:'Revisit / disprove trigger';">
             <caption id="cap-dec-en">Core conclusions and when to overturn them</caption>
@@ -315,6 +315,12 @@
                 <td>Persisting <code>runs.pid</code> and <code>tasks.conv_id</code> plus verified <code>ps</code>/<code>SIGTERM</code> tree stop delivers durable pause/resume with zero extra daemon</td>
                 <td>Mid-round unsaved LLM thoughts before checkpoint flush are discarded; resume restarts from last saved <code>conv_id</code> and branch state</td>
                 <td>Frequent mid-turn pauses on long rounds waste significant rework → evaluate external checkpoint runtime</td>
+              </tr>
+              <tr>
+                <th scope="row">Three core roles only (PR #18 · <a href="https://github.com/jackg825/jks/blob/main/docs/decisions/001-harness-design-principles.md">ADR 001</a>)</th>
+                <td>Sequential multi-agent coordination often degrades throughput (Google <code>-39%–70%</code>, Cursor shared-lock <code>20→2–3</code>) and model upgrades favor pruning scaffolding; old <code>jks role</code> bypassed <code>state.db</code> and was untested outside-layout; manual <code>design.md</code> and fail-closed <code>jks-guard</code> stay</td>
+                <td>Large-brief splitting and deep root-cause investigation stay in interactive sessions / <code>jks orch</code> rather than built-in one-shot <code>planner</code>/<code>investigator</code>/<code>designer</code> roles</td>
+                <td>Repeated <code>max_rounds</code> failures where controlled trials show an upfront role improves success or cost; or conversely, 10+ tickets with zero valid <code>reviewer</code> catches → gate reviewer by risk</td>
               </tr>
             </tbody>
           </table>

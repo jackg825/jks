@@ -65,7 +65,7 @@
         <li><a href="#map">一、決策證據總圖</a></li>
         <li><a href="#chart">二、實測 A 額度對照圖表</a></li>
         <li><a href="#killed">三、被證偽的 5 個假設</a></li>
-        <li><a href="#decisions">四、6 項結論與推翻條件</a></li>
+        <li><a href="#decisions">四、7 項結論與推翻條件</a></li>
         <li><a href="#evidence">五、原始實測證據帳本</a></li>
         <li><a href="#blindspots">六、已知盲點與風險象限</a></li>
       </ul>
@@ -292,7 +292,7 @@
 
       <!-- 4 -->
       <section class="chapter" id="decisions">
-        <h2>四、6 項定案結論：依據、取捨與「什麼時候該改掉它」</h2>
+        <h2>四、7 項定案結論：依據、取捨與「什麼時候該改掉它」</h2>
         <div tabindex="0" role="region" aria-labelledby="cap-dec" class="table-wrapper">
           <table class="t-4" style="--label-2:'核心依據'; --label-3:'刻意接受的代價'; --label-4:'什麼證據出現就該重評／推翻';">
             <caption id="cap-dec">核心決策與可證偽觸發條件（Revisit Triggers）</caption>
@@ -340,6 +340,12 @@
                 <td>直接持久化 <code>runs.pid</code> 與 <code>tasks.conv_id</code>，搭配 <code>ps</code> PID 驗證與 <code>SIGTERM</code> 子樹清理即可達成持久暫停恢復</td>
                 <td>無法在暫停瞬間保存尚未 flush 的單輪記憶體草稿（續接的是上一輪已落盤的 <code>conv_id</code> 與分支進度）</td>
                 <td>長期長輪任務頻繁在單輪中途被暫停導致重做成本過高 → 再評估是否引進外部狀態機</td>
+              </tr>
+              <tr>
+                <th scope="row">收斂至三核心角色（PR #18 · <a href="https://github.com/jackg825/jks/blob/main/docs/decisions/001-harness-design-principles.md">ADR 001</a>）</th>
+                <td>循序多 Agent 協調易吃掉產能（Google <code>-39%–70%</code>、Cursor 共享鎖 <code>20→2–3</code>），且模型升級應對補償層做減法；原 <code>jks role</code> 未進 <code>state.db</code>、外部版面未實測；保留手動 <code>design.md</code> 與 <code>jks-guard</code> fail-closed</td>
+                <td>大型需求拆票與深度根因排查回歸互動對話／<code>jks orch</code>，不再內建單次 <code>planner</code>／<code>investigator</code>／<code>designer</code> 角色</td>
+                <td>多張票因缺結構化前置角色反覆撞 <code>max_rounds</code> 且對照實驗證實能降本提效；或反方向連續 10 票 <code>reviewer</code> 零有效攔截時改為風險條件觸發</td>
               </tr>
             </tbody>
           </table>
