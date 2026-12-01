@@ -128,8 +128,9 @@ In Herdr App (`hc`) and `herdr` modes, `jks orch` (supports `agy`, `claude`, and
 the orchestrator on `needs_you` and `approved`; pass `--feature <F-id>` or `--global` to launch the
 orchestrator outside any single repository (loading `$JKS_HOME/settings/orchestrator.json` with template
 fallback, injecting feature/repo/board context, and routing member-repo wakeups), and pass `--mode accept-edits|auto|plan`
-or `--dangerously-skip-permissions` (or `JKS_ORCHESTRATOR_MODE`) to configure approval mode (`agy` keeps `jks-guard` active;
-`codex` maps `auto` to `--approve-for-me --add-dir $JKS_HOME` and bypass to `--dangerously-bypass-approvals-and-sandbox`). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
+or `--dangerously-skip-permissions` (or `JKS_ORCHESTRATOR_MODE`) to configure approval mode (`agy` enforces `jks-guard` write bounds and
+exports `JKS_SETTINGS` allowlists in `auto`/`bypass`; `claude` enforces write bounds via `claude-orch-guard.sh` PreToolUse hook across all modes;
+`codex` constrains writable roots via `-C` to `$JKS_HOME/projects` or `<cfg_dir>`, maps `auto` to `--approve-for-me`, embeds a read-only board snapshot in `plan`, and maps bypass to `--dangerously-bypass-approvals-and-sandbox`). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
 from a cursor. `jks start [<project>/]<task>` claims the ticket synchronously before async tab/pane launch so back-to-back
 `jks tick` calls never double-start the same ticket.
 

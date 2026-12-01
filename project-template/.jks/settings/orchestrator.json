@@ -5,6 +5,13 @@
       "command(herdr)",
       "command(hc)",
       "command(herdr-app)",
+      "command(git status)",
+      "command(git log)",
+      "command(git show)",
+      "command(git diff)",
+      "command(git branch --list)",
+      "command(git rev-parse)",
+      "command(git worktree list)",
       "write_file(.jks/)",
       "write_file(~/.local/share/jks/projects/)",
       "write_file(~/.local/share/jks/features/)"

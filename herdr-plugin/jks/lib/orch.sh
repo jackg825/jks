@@ -157,6 +157,7 @@ Re-run 'jks board' at the start of each turn. Ask what to work on or triage any 
 fi
 
 export JKS_ROLE=orchestrator JKS_LAYOUT=$layout
+export JKS_PLUGIN_ROOT=${JKS_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 [ -n "$feature" ] && export JKS_FEATURE=$feature
 
 case "$harness" in
@@ -171,7 +172,7 @@ case "$harness" in
       auto) args+=(--permission-mode auto) ;;
       plan) args+=(--permission-mode plan) ;;
       bypass)
-        echo "jks orch: warning: claude --dangerously-skip-permissions bypasses permission prompts (only settings permissions.deny remains active; prefer --mode auto)" >&2
+        echo "jks orch: warning: claude --dangerously-skip-permissions bypasses permission prompts (write bounds and settings permissions.deny remain active; prefer --mode auto)" >&2
         args+=(--dangerously-skip-permissions) ;;
     esac
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
@@ -181,9 +182,13 @@ case "$harness" in
     args=(--model "${JKS_ORCHESTRATOR_MODEL:-gemini-4-neon-medium}" --settings "$settings")
     case "$raw_mode" in
       ""|accept-edits) args+=(--mode accept-edits) ;;
-      auto) args+=(--mode auto) ;;
+      auto)
+        export JKS_SETTINGS=$settings
+        args+=(--mode auto) ;;
       plan) args+=(--mode plan) ;;
-      bypass) args+=(--mode accept-edits --dangerously-skip-permissions) ;;
+      bypass)
+        export JKS_SETTINGS=$settings
+        args+=(--mode accept-edits --dangerously-skip-permissions) ;;
     esac
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
     if [ -n "$context" ]; then
@@ -197,13 +202,19 @@ case "$harness" in
     fi ;;
   codex)
     args=(-m "${JKS_ORCHESTRATOR_MODEL:-gpt-6.2-astra}")
+    codex_dir=""
+    if [ "$layout" = global ]; then
+      codex_dir="$jks_home/projects"
+    else
+      codex_dir="$cfg_dir"
+    fi
     case "$raw_mode" in
       ""|accept-edits)
-        mkdir -p "$jks_home"
-        args+=(-s workspace-write -a on-request --add-dir "$jks_home") ;;
+        mkdir -p "$codex_dir"
+        args+=(-C "$codex_dir" -s workspace-write -a on-request) ;;
       auto)
-        mkdir -p "$jks_home"
-        args+=(--approve-for-me --add-dir "$jks_home") ;;
+        mkdir -p "$codex_dir"
+        args+=(-C "$codex_dir" --approve-for-me) ;;
       plan)
         args+=(-s read-only -a on-request) ;;
       bypass)
@@ -213,8 +224,19 @@ case "$harness" in
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(-c "model_reasoning_effort=\"$JKS_ORCHESTRATOR_EFFORT\"")
     if [ -n "$context" ]; then
       prompt="$body"$'\n\n'"${rules}${context}"
+      if [ "$raw_mode" = plan ]; then
+        prompt="$prompt"$'\n\n'"Mode: plan (read-only). Do not modify files or run state-mutating commands; inspect code and propose a plan using the board snapshot above."
+      fi
+    elif [ "$raw_mode" = plan ]; then
+      board_info=$(st board)
+      prompt="$body"$'\n\n'"${rules}Mode: plan (read-only) for project $project (repo: $top, $layout layout: $cfg_dir). Do not modify files or run state-mutating commands; inspect code and propose a ticket plan.
+
+## Current board
+$board_info"
+    elif [ "$layout" = outside ]; then
+      prompt="$body"$'\n\n'"${rules}Project $project (repo: $top) uses outside layout ($cfg_dir). Pass '--repo $top' to 'jks new' and use '$project/<task>' refs. Never edit source files under $top. Run 'jks board' first and ask what to work on."
     else
-      prompt="$body"$'\n\n'"${rules}Project $project uses $layout layout ($cfg_dir). Run 'jks board' first and ask what to work on."
+      prompt="$body"$'\n\n'"${rules}Project $project (repo: $top) uses repo layout ($cfg_dir). Never edit source files outside $cfg_dir. Run 'jks board' first and ask what to work on."
     fi
     exec codex "${args[@]}" "$prompt" ;;
   *)

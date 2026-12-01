@@ -23,6 +23,7 @@ if "-p" not in argv:
             "skip_permissions": "--dangerously-skip-permissions" in argv,
             "sandbox": "--sandbox" in argv,
             "settings": opt.get("--settings"),
+            "jks_settings": os.environ.get("JKS_SETTINGS") or None,
             "prompt": opt.get("-i", ""),
             "argv": argv,
             "cwd": os.getcwd(),
