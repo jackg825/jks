@@ -28,7 +28,11 @@
       "Bash(herdr server:*)",
       "Bash(hc server:*)",
       "Edit(~/.local/share/jks/features/*/contract/**)",
-      "Write(~/.local/share/jks/features/*/contract/**)"
+      "Write(~/.local/share/jks/features/*/contract/**)",
+      "Edit(~/.local/share/jks/features/*/contract.*/**)",
+      "Write(~/.local/share/jks/features/*/contract.*/**)",
+      "Edit(~/.local/share/jks/features/*/.lock)",
+      "Write(~/.local/share/jks/features/*/.lock)"
     ]
   }
 }

@@ -658,19 +658,30 @@ def cmd_orch_register(db, a):
     return 0
 
 
+def normalize_feature(name):
+    m = FEATURE_ID.match(name or "")
+    return f"F-{int(m.group(1))}" if m else name
+
+
 def cmd_orch_lookup(db, a):
     cond = " AND backend=?" if a.backend else ""
     extra = (a.backend,) if a.backend else ()
     order = "ORDER BY COALESCE(updated_ns, updated_at * 1000000000) DESC LIMIT 1"
-    row = None
+    candidates = []
     if a.feature:
-        row = db.execute(f"SELECT * FROM orchestrators WHERE project=?{cond}", (f"feature:{a.feature}", *extra)).fetchone()
-    if not row and a.project:
+        candidates.append(f"feature:{normalize_feature(a.feature)}")
+    if a.project:
+        candidates.append(a.project)
+    if candidates:
+        candidates.append("*")
+        ph = ",".join("?" * len(candidates))
         row = db.execute(
-            f"SELECT * FROM orchestrators WHERE project IN (?, '*'){cond} {order}", (a.project, *extra)
+            f"SELECT * FROM orchestrators WHERE project IN ({ph}){cond} {order}", (*candidates, *extra)
         ).fetchone()
+    else:
+        row = None
     if not row:
-        where = "WHERE backend=?" if a.backend else ""
+        where = "WHERE project NOT LIKE 'feature:%'" + (" AND backend=?" if a.backend else "")
         row = db.execute(f"SELECT * FROM orchestrators {where} {order}", extra).fetchone()
     if not row:
         return 1
@@ -768,7 +779,7 @@ def cmd_watch(db, a):
                     "EXISTS (SELECT 1 FROM tasks t WHERE t.project = events.project"
                     " AND t.task = events.task AND t.feature = ?)"
                 )
-                params.append(a.feature)
+                params.append(normalize_feature(a.feature))
             if types:
                 where.append(f"type IN ({','.join('?' * len(types))})")
                 params.extend(types)
@@ -1245,7 +1256,7 @@ def cmd_task_list(db, a):
         params.append(a.project)
     if a.feature:
         where.append("feature=?")
-        params.append(a.feature)
+        params.append(normalize_feature(a.feature))
     if a.query:
         where.append("(title LIKE ? OR task LIKE ? OR note LIKE ?)")
         params += [f"%{a.query}%"] * 3

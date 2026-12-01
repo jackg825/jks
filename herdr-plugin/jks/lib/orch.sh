@@ -36,6 +36,8 @@ if [ -n "$feature" ] || [ "$global" = 1 ]; then
   layout=global
 
   if [ -n "$feature" ]; then
+    feat_json=$(st feature show "$feature" --json) || exit 2
+    feature=$(jq -r '.id' <<<"$feat_json")
     feat_info=$(st feature show "$feature") || exit 2
     orch_scope="feature:$feature"
   else

@@ -28,6 +28,7 @@ complete `acceptance` and `scope.paths` in its task.json, then `jks queue <ref>`
 ## Multi-Repo & Feature Mode (`--feature` / `--global`)
 
 When running via `jks orch --feature <F-id>` or `jks orch --global`:
+- Multi-repo projects should use outside layout (`jks setup --repo <path>`) so tickets live under `$JKS_HOME/projects/<project>/tasks/`.
 - Always pass `<project>/<task>` refs and `--repo <path>` on `jks new` (discover paths via `jks state projects`).
 - Inspect feature status and contract hashes with `jks feature show <F-id>`; attach tickets with `jks feature add <F-id> <project>/<task>`.
 - Keep cross-repo ordering explicit: wait for contract changes to be snapshotted (`jks feature snapshot`) before queuing dependent consumer tickets, and use `jks prio` / `jks start <project>/<task>` to sequence runs.

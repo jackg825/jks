@@ -52,7 +52,7 @@ check_write_bounds() {
     feat_root="${JKS_HOME:-$HOME/.local/share/jks}/features"
     real_feat=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$feat_root" 2>/dev/null || printf '%s' "$feat_root")
     case "$real_target" in
-      "$real_feat"/*/contract|"$real_feat"/*/contract/*|"$real_feat"/*/contract.old|"$real_feat"/*/contract.old/*|"$real_feat"/*/.lock)
+      "$real_feat"/*/contract|"$real_feat"/*/contract/*|"$real_feat"/*/contract.*|"$real_feat"/*/contract.*/*|"$real_feat"/*/.lock)
         deny "jks policy: contract snapshots under $feat_root/*/contract are immutable; update the source file and run 'jks feature snapshot' ($target)." ;;
       "$real_feat"/*)
         return 0 ;;

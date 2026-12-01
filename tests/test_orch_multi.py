@@ -240,6 +240,7 @@ class OrchGlobalGuard(MultiBase):
         ok_feat_note = os.path.join(w.home, "features", "F-1", "notes.md")
         bad_contract_file = os.path.join(w.home, "features", "F-1", "contract", "api.yaml")
         bad_contract_dir = os.path.join(w.home, "features", "F-1", "contract")
+        bad_contract_tmp = os.path.join(w.home, "features", "F-1", "contract.tmp123", "api.yaml")
         bad_lock = os.path.join(w.home, "features", "F-1", ".lock")
         bad_db = os.path.join(w.home, "state.db")
         bad_src = os.path.join(repo, "src", "app.txt")
@@ -248,7 +249,7 @@ class OrchGlobalGuard(MultiBase):
         self.assertEqual(self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": ok_task}}, "cwd": w.ws}, env), "")
         self.assertEqual(self.invoke_guard({"toolCall": {"name": "edit_file", "args": {"Path": ok_checks}}, "cwd": w.ws}, env), "")
         self.assertEqual(self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": ok_feat_note}}, "cwd": w.ws}, env), "")
-        for p in (bad_contract_file, bad_contract_dir, bad_lock, bad_db, bad_src):
+        for p in (bad_contract_file, bad_contract_dir, bad_contract_tmp, bad_lock, bad_db, bad_src):
             out = self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": p}}, "cwd": w.ws}, env)
             self.assertIn('"decision": "deny"', out, p)
         out_dotjks = self.invoke_guard({"toolCall": {"name": "write_file", "args": {"Path": bad_repo_dotjks}}, "cwd": repo}, env)
@@ -323,12 +324,37 @@ with open({log!r}, "a") as f:
         self.assertEqual(calls[1][:2], ["send", "t-global"])
         self.assertIn("proto/T-1 finished: approved", calls[1][2])
 
-        # A newer single-repo orchestrator overrides --global for that repo.
+        # A newer single-repo orchestrator overrides --global for that repo,
+        # and a newer backend orchestrator supersedes a stale feature registration.
         w.ok("orch", cwd=proto, extra_env={"HC_TERMINAL_ID": "t-proto-new"})
         lookup_proto = w.ok("state", "orch", "lookup", "--project", "proto").strip()
-        lookup_feat = w.ok("state", "orch", "lookup", "--project", "backend", "--feature", feat).strip()
+        lookup_feat_before = w.ok("state", "orch", "lookup", "--project", "backend", "--feature", feat).strip()
+        w.ok("orch", cwd=backend, extra_env={"HC_TERMINAL_ID": "t-backend-newer"})
+        lookup_feat_after = w.ok("state", "orch", "lookup", "--project", "backend", "--feature", feat).strip()
         self.assertEqual(lookup_proto, "hc\tt-proto-new")
-        self.assertEqual(lookup_feat, "hc\tt-feat")
+        self.assertEqual(lookup_feat_before, "hc\tt-feat")
+        self.assertEqual(lookup_feat_after, "hc\tt-backend-newer")
+
+    def test_feature_lookup_does_not_leak_to_unrelated_project_and_normalizes_leading_zeros(self):
+        w = self.workspace(harness="agy")
+        w.add_repo("proto")
+        w.add_repo("other")
+        ref_proto, _ = w.ticket("proto", "feat work")
+        feat = w.ok("feature", "new", "Normalized").strip()
+        w.ok("feature", "add", feat, ref_proto)
+
+        w.ok("orch", "--feature", "F-01", cwd=w.ws, extra_env={"HC_TERMINAL_ID": "t-f1"})
+
+        call = w.calls()[-1]
+        self.assertEqual(call["feature"], "F-1")
+        self.assertEqual(w.ok("state", "orch", "lookup", "--project", "proto", "--feature", "F-1").strip(), "hc\tt-f1")
+        self.assertEqual(w.ok("state", "orch", "lookup", "--project", "proto", "--feature", "F-01").strip(), "hc\tt-f1")
+        rc_other, _ = w.run("state", "orch", "lookup", "--project", "other")
+        self.assertEqual(rc_other, 1)
+        tasks_padded = json.loads(w.ok("task", "list", "--feature", "F-01", "--json"))
+        ev_padded = [json.loads(ln) for ln in w.ok("watch", "--since", "0", "--feature", "F-01", "--once", "--json").splitlines()]
+        self.assertEqual([t["ref"] for t in tasks_padded], [ref_proto])
+        self.assertTrue(ev_padded)
 
     def test_projects_discovery_and_feature_filters_on_task_list_and_watch(self):
         w = self.workspace(harness="claude")
