@@ -302,6 +302,5 @@ case "$role" in
     esac
     exit 0 ;;
   *)
-    [ "$tool" = run_command ] && check_command_policy
-    exit 0 ;;
+    deny "jks policy: unknown role '$role'." ;;
 esac

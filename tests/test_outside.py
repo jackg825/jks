@@ -538,6 +538,12 @@ class ExternalGuardPlugin(OutsideBase):
                               role="orchestrator", extra_env={"JKS_HOME": p.home})
         self.assertEqual(orch_ok, "")
 
+        for removed in ("planner", "investigator", "designer", "typo"):
+            unknown_out = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, "src/ok.txt")}}, "cwd": p.repo},
+                                      role=removed)
+            self.assertIn('"decision": "deny"', unknown_out, removed)
+            self.assertIn("unknown role", unknown_out, removed)
+
         ok = self.invoke({"toolCall": {"name": "write_file", "args": {"Path": os.path.join(p.repo, "src/ok.txt")}}, "cwd": p.repo}, role="worker")
         self.assertEqual(ok, "")
 
