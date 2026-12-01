@@ -139,7 +139,7 @@ jks close T-1
 bash /path/to/jks/herdr-plugin/jks/build.sh --install
 ```
 
-會在 `herdr-plugin/jks/bin/jks-core` 產出單一靜態執行檔並同步一份到 `$JKS_HOME/bin/jks-core`（供獨立複製的 `plugins/jks-guard` hook 使用）。執行 `herdr-app/install.sh` 時若尚未建置也會自動建置。
+會在 `herdr-plugin/jks/bin/jks-core` 產出單一靜態執行檔並同步一份到 `$JKS_HOME/bin/jks-core`（供獨立複製的 `plugins/jks-guard` hook 使用）。之後 `git pull` 更新 `rust/` 原始碼時，重新執行 `build.sh --install`、`jks setup` 或 `herdr-app/install.sh` 都會透過 `build.sh --if-stale --install` 自動偵測過期、重新編譯並同步 `$JKS_HOME/bin/jks-core`（若背景 `jks daemon` 正在執行，會提示重啟）。
 
 **1. 把 `jks` 放進 PATH，設定預設模型**
 

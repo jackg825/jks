@@ -14,6 +14,7 @@ while [ $# -gt 0 ]; do
 done
 [ -z "$repo" ] || cd "$repo"
 git rev-parse --git-common-dir >/dev/null 2>&1 || { echo "jks setup: not inside a git repository" >&2; exit 2; }
+JKS_PLUGIN_ROOT=${JKS_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 tpl=$(jks_template) || { echo "jks setup: no project template; set JKS_TEMPLATE to the project-template directory of your jks checkout" >&2; exit 2; }
 [ -d "$tpl/.jks" ] && [ -d "$tpl/.agents/plugins/jks" ] || { echo "jks setup: $tpl is not a jks project template" >&2; exit 2; }
@@ -24,7 +25,9 @@ sync_plugins() {
     cp -R "$src/jks-guard" "$src/first-principles" "$jks_home/plugins/"
     echo "  synced global plugins in $jks_home/plugins"
   fi
-  if core=$(jks_core_bin 2>/dev/null); then
+  if [ -f "$JKS_PLUGIN_ROOT/build.sh" ] && [ -f "$JKS_PLUGIN_ROOT/../../rust/Cargo.toml" ]; then
+    JKS_HOME="$jks_home" bash "$JKS_PLUGIN_ROOT/build.sh" --if-stale --install
+  elif core=$(jks_core_bin 2>/dev/null); then
     mkdir -p "$jks_home/bin"
     cp "$core" "$jks_home/bin/jks-core.tmp.$$"
     chmod 755 "$jks_home/bin/jks-core.tmp.$$"

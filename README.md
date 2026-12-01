@@ -45,7 +45,7 @@ Build `jks-core` once after cloning (or pulling Rust changes):
 bash herdr-plugin/jks/build.sh --install
 ```
 
-This compiles `rust/` in release mode to `herdr-plugin/jks/bin/jks-core` (and `--install` copies it to `$JKS_HOME/bin/jks-core` for standalone `plugins/jks-guard` hooks). `herdr-app/install.sh` also builds and installs `jks-core` automatically when missing.
+This compiles `rust/` in release mode to `herdr-plugin/jks/bin/jks-core` (and `--install` copies it to `$JKS_HOME/bin/jks-core` for standalone `plugins/jks-guard` hooks). `herdr-app/install.sh` and `jks setup` run `build.sh --if-stale --install` automatically, rebuilding and syncing `jks-core` whenever `rust/` sources are newer than the compiled binary (and noting if a running `jks daemon` should be restarted).
 
 ## Set up a project
 

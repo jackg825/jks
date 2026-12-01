@@ -1,7 +1,10 @@
 import json
 import os
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -228,6 +231,259 @@ class ResidentDaemon(Base):
                                 capture_output=True, text=True)
         self.assertEqual(r_root.returncode, 2)
         self.assertIn("filesystem root", r_root.stderr)
+
+
+class BuildStaleness(unittest.TestCase):
+    def make_fake_tree(self):
+        tmp = tempfile.mkdtemp(prefix="jks-bld-", dir="/tmp")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        tree = os.path.join(tmp, "jks")
+        plugin = os.path.join(tree, "herdr-plugin", "jks")
+        os.makedirs(os.path.join(plugin, "bin"))
+        os.makedirs(os.path.join(plugin, "lib"))
+        os.makedirs(os.path.join(plugin, "adapters"))
+        shutil.copy2(os.path.join(ROOT, "herdr-plugin", "jks", "build.sh"), os.path.join(plugin, "build.sh"))
+        shutil.copy2(os.path.join(ROOT, "herdr-plugin", "jks", "bin", "jks"), os.path.join(plugin, "bin", "jks"))
+        for name in ("core.sh", "common.sh", "setup.sh"):
+            shutil.copy2(os.path.join(ROOT, "herdr-plugin", "jks", "lib", name), os.path.join(plugin, "lib", name))
+        for name in os.listdir(os.path.join(ROOT, "herdr-plugin", "jks", "adapters")):
+            if name.endswith(".sh"):
+                shutil.copy2(os.path.join(ROOT, "herdr-plugin", "jks", "adapters", name),
+                             os.path.join(plugin, "adapters", name))
+
+        shutil.copytree(os.path.join(ROOT, "project-template"), os.path.join(tree, "project-template"))
+        shutil.copytree(os.path.join(ROOT, "herdr-app"), os.path.join(tree, "herdr-app"))
+        shutil.copytree(os.path.join(ROOT, "plugins"), os.path.join(tree, "plugins"))
+
+        os.makedirs(os.path.join(tree, "rust", "src"))
+        for rel, body in (
+            ("rust/Cargo.toml", "[package]\nname = \"jks-core\"\n"),
+            ("rust/Cargo.lock", "# lock\n"),
+            ("rust/src/main.rs", "fn main() {}\n"),
+        ):
+            with open(os.path.join(tree, rel), "w") as f:
+                f.write(body)
+
+        fake_bin = os.path.join(tmp, "fake-bin")
+        os.makedirs(fake_bin)
+        cargo_log = os.path.join(tmp, "cargo.log")
+        fake_cargo = os.path.join(fake_bin, "cargo")
+        with open(fake_cargo, "w") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                "echo build >> \"$CARGO_LOG\"\n"
+                "manifest=\"\"\n"
+                "while [ $# -gt 0 ]; do\n"
+                "  case $1 in --manifest-path) manifest=$2; shift ;; esac\n"
+                "  shift\n"
+                "done\n"
+                "target=\"${CARGO_TARGET_DIR:-$(dirname \"$manifest\")/target}\"\n"
+                "mkdir -p \"$target/release\"\n"
+                "cat > \"$target/release/jks-core\" <<EOF\n"
+                "#!/usr/bin/env bash\n"
+                "# stamp: ${FAKE_STAMP:-built}\n"
+                "if [ \"\\${1:-}\" = guard ] && [ \"\\${2:-}\" = realpath ]; then\n"
+                "  p=\\$3\n"
+                "  case \\$p in /*) printf '%s\\n' \"\\$p\" ;; *) printf '%s/%s\\n' \"\\$PWD\" \"\\${p#./}\" ;; esac\n"
+                "  exit 0\n"
+                "fi\n"
+                "echo \"fake-jks-core:${FAKE_STAMP:-built}\"\n"
+                "EOF\n"
+                "chmod 755 \"$target/release/jks-core\"\n"
+            )
+        os.chmod(fake_cargo, 0o755)
+        return tmp, tree, plugin, fake_bin, cargo_log
+
+    def write_stub_core(self, path, stamp, mtime):
+        with open(path, "w") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                f"# stamp: {stamp}\n"
+                "if [ \"${1:-}\" = guard ] && [ \"${2:-}\" = realpath ]; then\n"
+                "  p=$3\n"
+                "  case $p in /*) printf '%s\\n' \"$p\" ;; *) printf '%s/%s\\n' \"$PWD\" \"${p#./}\" ;; esac\n"
+                "  exit 0\n"
+                "fi\n"
+                f"echo \"fake-jks-core:{stamp}\"\n"
+            )
+        os.chmod(path, 0o755)
+        os.utime(path, (mtime, mtime))
+
+    def cargo_calls(self, cargo_log):
+        if not os.path.exists(cargo_log):
+            return 0
+        with open(cargo_log) as f:
+            return len([ln for ln in f.read().splitlines() if ln.strip()])
+
+    def test_build_if_stale_skips_fresh_rebuilds_stale_syncs_home_and_notes_running_jksd(self):
+        tmp, tree, plugin, fake_bin, cargo_log = self.make_fake_tree()
+        build_sh = os.path.join(plugin, "build.sh")
+        dst = os.path.join(plugin, "bin", "jks-core")
+        home = os.path.join(tmp, "home")
+        os.makedirs(home)
+
+        now = time.time()
+        for rel in ("rust/Cargo.toml", "rust/Cargo.lock", "rust/src/main.rs"):
+            os.utime(os.path.join(tree, rel), (now - 100, now - 100))
+        self.write_stub_core(dst, "v1", now - 10)
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("JKS_", "CARGO_"))}
+        env.update(PATH=f"{fake_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                   JKS_HOME=home, CARGO_LOG=cargo_log, FAKE_STAMP="v2")
+
+        # Fresh binary: skips cargo, but --install still syncs missing $JKS_HOME/bin/jks-core.
+        r1 = subprocess.run(["bash", build_sh, "--if-stale", "--install"], env=env, capture_output=True, text=True)
+        self.assertEqual(r1.returncode, 0, r1.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 0)
+        self.assertIn("installed ", r1.stdout)
+        hdst = os.path.join(home, "bin", "jks-core")
+        with open(hdst) as f:
+            self.assertIn("stamp: v1", f.read())
+
+        # Second run while fresh and already synced: skips cargo and skips copy.
+        r2 = subprocess.run(["bash", build_sh, "--if-stale", "--install"], env=env, capture_output=True, text=True)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 0)
+        self.assertEqual(r2.stdout.strip(), "")
+
+        # Touch rust/src/main.rs newer than bin/jks-core with a live jksd.sock: rebuilds, syncs, and prints restart note.
+        os.utime(os.path.join(tree, "rust", "src", "main.rs"), (now - 5, now - 5))
+        sock_path = os.path.join(home, "jksd.sock")
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(srv.close)
+        srv.bind(sock_path)
+        srv.listen(1)
+
+        r3 = subprocess.run(["bash", build_sh, "--if-stale", "--install"], env=env, capture_output=True, text=True)
+        self.assertEqual(r3.returncode, 0, r3.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 1)
+        self.assertIn("built ", r3.stdout)
+        self.assertIn("installed ", r3.stdout)
+        self.assertIn("jks daemon stop && jks daemon start", r3.stdout)
+        for path in (dst, hdst):
+            with open(path) as f:
+                self.assertIn("stamp: v2", f.read(), path)
+
+        # Immediately running --if-stale --install again is a no-op (no rebuild, no restart note).
+        r4 = subprocess.run(["bash", build_sh, "--if-stale", "--install"], env=env, capture_output=True, text=True)
+        self.assertEqual(r4.returncode, 0, r4.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 1)
+        self.assertEqual(r4.stdout.strip(), "")
+
+    def test_build_if_stale_without_cargo_warns_when_binary_exists_and_fails_when_missing(self):
+        tmp, tree, plugin, _, _ = self.make_fake_tree()
+        build_sh = os.path.join(plugin, "build.sh")
+        dst = os.path.join(plugin, "bin", "jks-core")
+        home = os.path.join(tmp, "home")
+
+        no_cargo_bin = os.path.join(tmp, "no-cargo-bin")
+        os.makedirs(no_cargo_bin)
+        for tool in ("bash", "dirname", "find", "cp", "chmod", "mv", "mkdir", "cmp"):
+            found = shutil.which(tool)
+            self.assertIsNotNone(found, tool)
+            os.symlink(found, os.path.join(no_cargo_bin, tool))
+
+        now = time.time()
+        self.write_stub_core(dst, "v1", now - 20)
+        os.utime(os.path.join(tree, "rust", "src", "main.rs"), (now - 5, now - 5))
+
+        env = {"PATH": no_cargo_bin, "HOME": tmp, "JKS_HOME": home}
+        r_warn = subprocess.run([os.path.join(no_cargo_bin, "bash"), build_sh, "--if-stale", "--install"],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(r_warn.returncode, 0, r_warn.stderr)
+        self.assertIn("cargo is not installed; keeping existing binary", r_warn.stderr)
+        with open(os.path.join(home, "bin", "jks-core")) as f:
+            self.assertIn("stamp: v1", f.read())
+
+        os.remove(dst)
+        r_fail = subprocess.run([os.path.join(no_cargo_bin, "bash"), build_sh, "--if-stale"],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(r_fail.returncode, 2)
+        self.assertIn("cargo is not installed", r_fail.stderr)
+
+    def test_setup_and_install_sh_auto_rebuild_and_sync_stale_jks_core(self):
+        tmp, tree, plugin, fake_bin, cargo_log = self.make_fake_tree()
+        dst = os.path.join(plugin, "bin", "jks-core")
+        jks_bin = os.path.join(plugin, "bin", "jks")
+        inst = os.path.join(tree, "herdr-app", "install.sh")
+
+        repo = os.path.join(tmp, "proj")
+        os.makedirs(repo)
+        gitconfig = os.path.join(tmp, "gitconfig")
+        with open(gitconfig, "w") as f:
+            f.write("[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n")
+        git_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp,
+                   "GIT_CONFIG_GLOBAL": gitconfig, "GIT_CONFIG_NOSYSTEM": "1"}
+        sh(["git", "init", "-q", "-b", "main"], repo, git_env)
+        with open(os.path.join(repo, "README.md"), "w") as f:
+            f.write("hi\n")
+        sh(["git", "add", "-A"], repo, git_env)
+        sh(["git", "commit", "-q", "-m", "init"], repo, git_env)
+
+        home = os.path.join(tmp, "home")
+        now = time.time()
+        for rel in ("rust/Cargo.toml", "rust/Cargo.lock", "rust/src/main.rs"):
+            os.utime(os.path.join(tree, rel), (now - 100, now - 100))
+        self.write_stub_core(dst, "v1", now - 50)
+        os.utime(os.path.join(tree, "rust", "src", "main.rs"), (now - 20, now - 20))
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("JKS_", "CARGO_", "HERDR_"))}
+        env.update(PATH=f"{fake_bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                   JKS_HOME=home, CARGO_LOG=cargo_log, FAKE_STAMP="v2",
+                   GIT_CONFIG_GLOBAL=gitconfig, GIT_CONFIG_NOSYSTEM="1")
+
+        # jks setup detects stale rust/ sources, rebuilds bin/jks-core, and syncs $JKS_HOME/bin/jks-core.
+        r_setup = subprocess.run([jks_bin, "setup", "--repo", repo], cwd=tmp, env=env, capture_output=True, text=True)
+        self.assertEqual(r_setup.returncode, 0, r_setup.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 1)
+        for path in (dst, os.path.join(home, "bin", "jks-core")):
+            with open(path) as f:
+                self.assertIn("stamp: v2", f.read(), path)
+
+        # herdr-app/install.sh validates first (failing check does not run cargo or print installed),
+        # then on valid install rebuilds stale sources and syncs --home/bin/jks-core.
+        app = os.path.join(tmp, "herdr-app-home")
+        os.makedirs(os.path.join(app, "layouts"))
+        with open(os.path.join(app, "layouts", "main.json"), "w") as f:
+            json.dump({"id": "root", "children": [{"id": "work-body", "children": []}]}, f)
+        fake_ha = os.path.join(fake_bin, "herdr-app")
+        with open(fake_ha, "w") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                "case $1 in\n"
+                "  --version) echo 'herdr-app 1.2.3' ;;\n"
+                "  check) [ \"${FAIL_CHK:-}\" = 1 ] && exit 1; exit 0 ;;\n"
+                "esac\n"
+            )
+        os.chmod(fake_ha, 0o755)
+
+        os.utime(dst, (now - 10, now - 10))
+        os.utime(os.path.join(tree, "rust", "Cargo.toml"), (now - 5, now - 5))
+        home2 = os.path.join(tmp, "home2")
+        inst_env = dict(env, HERDR_APP_HOME=app, FAKE_STAMP="v3")
+
+        r_fail = subprocess.run(["bash", inst, "--repo", repo, "--home", home2],
+                                cwd=tmp, env=dict(inst_env, FAIL_CHK="1"), capture_output=True, text=True)
+        self.assertNotEqual(r_fail.returncode, 0)
+        self.assertNotIn("installed", r_fail.stdout)
+        self.assertEqual(self.cargo_calls(cargo_log), 1)
+        self.assertFalse(os.path.exists(os.path.join(home2, "bin", "jks-core")))
+
+        r_ok = subprocess.run(["bash", inst, "--repo", repo, "--home", home2],
+                              cwd=tmp, env=inst_env, capture_output=True, text=True)
+        self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 2)
+        for path in (dst, os.path.join(home2, "bin", "jks-core")):
+            with open(path) as f:
+                self.assertIn("stamp: v3", f.read(), path)
+        self.assertTrue(os.path.isfile(os.path.join(app, "layouts", "jks.json")))
+
+        # Subsequent install.sh with fresh binary skips cargo.
+        r_fresh = subprocess.run(["bash", inst, "--repo", repo, "--home", home2],
+                                 cwd=tmp, env=inst_env, capture_output=True, text=True)
+        self.assertEqual(r_fresh.returncode, 0, r_fresh.stderr)
+        self.assertEqual(self.cargo_calls(cargo_log), 2)
 
 
 if __name__ == "__main__":
