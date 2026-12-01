@@ -18,6 +18,7 @@ HTML guides are hosted via [GitHub Pages](https://jackg825.github.io/jks/) (or o
 | Final harness architecture overview (trees, diagrams, axioms) | [first-principles-harness-design.en.html](https://jackg825.github.io/jks/first-principles-harness-design.en.html) | [first-principles-harness-design.zh-TW.html](https://jackg825.github.io/jks/first-principles-harness-design.zh-TW.html) | — |
 | Design rationale, falsified assumptions & evidence brief | [design-rationale-and-evidence.en.html](https://jackg825.github.io/jks/design-rationale-and-evidence.en.html) | [design-rationale-and-evidence.zh-TW.html](https://jackg825.github.io/jks/design-rationale-and-evidence.zh-TW.html) | — |
 | Design evolution record (turning points & 3 red-team reviews) | [harness-design-journey.en.html](https://jackg825.github.io/jks/harness-design-journey.en.html) | [harness-design-journey.zh-TW.html](https://jackg825.github.io/jks/harness-design-journey.zh-TW.html) | — |
+| ADR 001: Minimal, adaptable harness & three-role convergence | — | — | [docs/decisions/001-harness-design-principles.md](docs/decisions/001-harness-design-principles.md) |
 
 ![Control centre in Herdr App](docs/herdr-app-overview.png)
 
