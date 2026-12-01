@@ -91,7 +91,8 @@ usage: jks <command>
                                       contract; re-review with jks review <ref>)
   feature list | feature close <feature>   all features | mark a ready feature done after merging
   task <add|set|note|retry|seen|list|counts|next|show>   low-level ticket commands
-  orch [--feature <F-id> | --global]  interactive orchestrator agent (this repo, one feature, or all projects)
+  orch [--feature <F-id> | --global] [--mode accept-edits|auto|plan] [--dangerously-skip-permissions]
+                                      interactive orchestrator agent (agy, claude, or codex)
   board | report [--hours N]          what is running, what is waiting for you
   watch [--since ID] [--feature F] [--json] [--once] stream new events from SQLite state.db
   answer <id> --text "..."            answer an escalation; the ticket is queued again with it

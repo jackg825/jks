@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# jks orch [--feature <F-id> | --global]    Interactive orchestrator agent (agy or claude).
+# jks orch [--feature <F-id> | --global] [--mode accept-edits|auto|plan] [--dangerously-skip-permissions]
+# Interactive orchestrator agent (agy, claude, or codex).
 set -euo pipefail
-usage='usage: jks orch [--feature <F-id> | --global]'
-feature="" global=0
+usage='usage: jks orch [--feature <F-id> | --global] [--mode accept-edits|auto|plan] [--dangerously-skip-permissions]'
+feature="" global=0 cli_mode="" cli_skip=0
 while [ $# -gt 0 ]; do
   case $1 in
     --feature)
@@ -11,6 +12,18 @@ while [ $# -gt 0 ]; do
       [ -z "$feature" ] || { echo "$usage" >&2; exit 2; }
       feature=$2; shift ;;
     --global) global=1 ;;
+    --mode)
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "$usage" >&2; exit 2; }
+      case $2 in -*) echo "$usage" >&2; exit 2 ;; esac
+      [ -z "$cli_mode" ] || { echo "$usage" >&2; exit 2; }
+      cli_mode=$2; shift ;;
+    --mode=*)
+      val=${1#--mode=}
+      [ -n "$val" ] || { echo "$usage" >&2; exit 2; }
+      case $val in -*) echo "$usage" >&2; exit 2 ;; esac
+      [ -z "$cli_mode" ] || { echo "$usage" >&2; exit 2; }
+      cli_mode=$val ;;
+    --dangerously-skip-permissions) cli_skip=1 ;;
     -h|--help) echo "$usage" >&2; exit 2 ;;
     *) echo "$usage" >&2; exit 2 ;;
   esac
@@ -19,6 +32,32 @@ done
 if [ -n "$feature" ] && [ "$global" = 1 ]; then
   echo "jks orch: --feature and --global cannot be combined" >&2
   exit 2
+fi
+if [ -n "$cli_mode" ] && [ "$cli_skip" = 1 ]; then
+  echo "jks orch: --mode and --dangerously-skip-permissions cannot be combined" >&2
+  exit 2
+fi
+
+raw_mode=""
+if [ "$cli_skip" = 1 ]; then
+  raw_mode="bypass"
+elif [ -n "$cli_mode" ]; then
+  case "$cli_mode" in
+    accept-edits|acceptEdits) raw_mode="accept-edits" ;;
+    auto|plan) raw_mode="$cli_mode" ;;
+    *)
+      echo "jks orch: unknown --mode '$cli_mode' (expected accept-edits, auto, or plan; use --dangerously-skip-permissions for bypass)" >&2
+      exit 2 ;;
+  esac
+elif [ -n "${JKS_ORCHESTRATOR_MODE:-}" ]; then
+  case "$JKS_ORCHESTRATOR_MODE" in
+    accept-edits|acceptEdits) raw_mode="accept-edits" ;;
+    auto|plan) raw_mode="$JKS_ORCHESTRATOR_MODE" ;;
+    bypass|bypassPermissions|dangerously-skip-permissions) raw_mode="bypass" ;;
+    *)
+      echo "jks orch: unknown JKS_ORCHESTRATOR_MODE '$JKS_ORCHESTRATOR_MODE' (expected accept-edits, auto, plan, or bypass)" >&2
+      exit 2 ;;
+  esac
 fi
 
 harness=${JKS_ORCHESTRATOR_HARNESS:-${JKS_HARNESS:-agy}}
@@ -118,6 +157,7 @@ Re-run 'jks board' at the start of each turn. Ask what to work on or triage any 
 fi
 
 export JKS_ROLE=orchestrator JKS_LAYOUT=$layout
+export JKS_PLUGIN_ROOT=${JKS_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 [ -n "$feature" ] && export JKS_FEATURE=$feature
 
 case "$harness" in
@@ -126,11 +166,30 @@ case "$harness" in
     sys_prompt=$body
     [ -n "$context" ] && sys_prompt="$body"$'\n\n'"${rules}${context}"
     args=(--model "${JKS_ORCHESTRATOR_MODEL:-claude-opus-5-5}" --append-system-prompt "$sys_prompt" --settings "$settings")
+    case "$raw_mode" in
+      "") ;;
+      accept-edits) args+=(--permission-mode acceptEdits) ;;
+      auto) args+=(--permission-mode auto) ;;
+      plan) args+=(--permission-mode plan) ;;
+      bypass)
+        echo "jks orch: warning: claude --dangerously-skip-permissions bypasses permission prompts (write bounds and settings permissions.deny remain active; prefer --mode auto)" >&2
+        args+=(--dangerously-skip-permissions) ;;
+    esac
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
     exec claude "${args[@]}" ;;
   agy)
     settings=$(resolve_settings orchestrator.json) || exit 2
-    args=(--model "${JKS_ORCHESTRATOR_MODEL:-gemini-4-neon-medium}" --settings "$settings" --mode accept-edits)
+    args=(--model "${JKS_ORCHESTRATOR_MODEL:-gemini-4-neon-medium}" --settings "$settings")
+    case "$raw_mode" in
+      ""|accept-edits) args+=(--mode accept-edits) ;;
+      auto)
+        export JKS_SETTINGS=$settings
+        args+=(--mode auto) ;;
+      plan) args+=(--mode plan) ;;
+      bypass)
+        export JKS_SETTINGS=$settings
+        args+=(--mode accept-edits --dangerously-skip-permissions) ;;
+    esac
     [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(--effort "$JKS_ORCHESTRATOR_EFFORT")
     if [ -n "$context" ]; then
       prompt="$body"$'\n\n'"${rules}${context}"
@@ -141,7 +200,46 @@ case "$harness" in
     else
       exec agy --agent orchestrator "${args[@]}"
     fi ;;
+  codex)
+    args=(-m "${JKS_ORCHESTRATOR_MODEL:-gpt-6.2-astra}")
+    codex_dir=""
+    if [ "$layout" = global ]; then
+      codex_dir="$jks_home/projects"
+    else
+      codex_dir="$cfg_dir"
+    fi
+    case "$raw_mode" in
+      ""|accept-edits)
+        mkdir -p "$codex_dir"
+        args+=(-C "$codex_dir" -s workspace-write -a on-request) ;;
+      auto)
+        mkdir -p "$codex_dir"
+        args+=(-C "$codex_dir" --approve-for-me) ;;
+      plan)
+        args+=(-s read-only -a on-request) ;;
+      bypass)
+        echo "jks orch: warning: codex --dangerously-bypass-approvals-and-sandbox disables both approval prompts and sandboxing; prefer --mode auto unless externally sandboxed" >&2
+        args+=(--dangerously-bypass-approvals-and-sandbox) ;;
+    esac
+    [ -n "${JKS_ORCHESTRATOR_EFFORT:-}" ] && args+=(-c "model_reasoning_effort=\"$JKS_ORCHESTRATOR_EFFORT\"")
+    if [ -n "$context" ]; then
+      prompt="$body"$'\n\n'"${rules}${context}"
+      if [ "$raw_mode" = plan ]; then
+        prompt="$prompt"$'\n\n'"Mode: plan (read-only). Do not modify files or run state-mutating commands; inspect code and propose a plan using the board snapshot above."
+      fi
+    elif [ "$raw_mode" = plan ]; then
+      board_info=$(st board)
+      prompt="$body"$'\n\n'"${rules}Mode: plan (read-only) for project $project (repo: $top, $layout layout: $cfg_dir). Do not modify files or run state-mutating commands; inspect code and propose a ticket plan.
+
+## Current board
+$board_info"
+    elif [ "$layout" = outside ]; then
+      prompt="$body"$'\n\n'"${rules}Project $project (repo: $top) uses outside layout ($cfg_dir). Pass '--repo $top' to 'jks new' and use '$project/<task>' refs. Never edit source files under $top. Run 'jks board' first and ask what to work on."
+    else
+      prompt="$body"$'\n\n'"${rules}Project $project (repo: $top) uses repo layout ($cfg_dir). Never edit source files outside $cfg_dir. Run 'jks board' first and ask what to work on."
+    fi
+    exec codex "${args[@]}" "$prompt" ;;
   *)
-    echo "jks orch: unsupported harness '$harness' (set JKS_ORCHESTRATOR_HARNESS or JKS_HARNESS to agy or claude)" >&2
+    echo "jks orch: unsupported harness '$harness' (set JKS_ORCHESTRATOR_HARNESS or JKS_HARNESS to agy, claude, or codex)" >&2
     exit 2 ;;
 esac

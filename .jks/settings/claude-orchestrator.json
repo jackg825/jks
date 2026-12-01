@@ -34,5 +34,18 @@
       "Edit(~/.local/share/jks/features/*/.lock)",
       "Write(~/.local/share/jks/features/*/.lock)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${JKS_PLUGIN_ROOT}/lib/claude-orch-guard.sh\""
+          }
+        ]
+      }
+    ]
   }
 }
