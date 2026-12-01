@@ -40,7 +40,7 @@ check_write_bounds() {
         return 0 ;;
     esac
   fi
-  if [ "$mode" = designer ] || [ "$mode" = orchestrator ]; then
+  if [ "$mode" = orchestrator ]; then
     proj_root="${JKS_HOME:-$HOME/.local/share/jks}/projects"
     real_proj=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$proj_root" 2>/dev/null || printf '%s' "$proj_root")
     case "$real_target" in "$real_proj"/*) return 0 ;; esac
@@ -270,7 +270,7 @@ check_command_policy() {
 }
 
 case "$role" in
-  reviewer|planner|investigator)
+  reviewer)
     case "$tool" in
       read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
         exit 0 ;;
@@ -292,18 +292,6 @@ case "$role" in
       *)
         deny "jks policy: worker may not call tool '$tool'." ;;
     esac ;;
-  designer)
-    case "$tool" in
-      read_file|view_file|grep_search|find_by_name|list_dir|manage_task|update_steps|command_status|read_terminal|finish)
-        exit 0 ;;
-      write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
-        check_write_bounds designer
-        exit 0 ;;
-      run_command)
-        check_command_policy ;;
-      *)
-        deny "jks policy: designer may not call tool '$tool'." ;;
-    esac ;;
   orchestrator)
     case "$tool" in
       write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)
@@ -314,6 +302,5 @@ case "$role" in
     esac
     exit 0 ;;
   *)
-    [ "$tool" = run_command ] && check_command_policy
-    exit 0 ;;
+    deny "jks policy: unknown role '$role'." ;;
 esac

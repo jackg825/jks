@@ -39,7 +39,6 @@ fi
 mkdir -p "$wt/.jks/tasks/$task"
 cp "$src"/task.json "$wt/.jks/tasks/$task/"
 [ -f "$src/design.md" ] && cp "$src/design.md" "$wt/.jks/tasks/$task/"
-[ -f "$src/investigate.json" ] && cp "$src/investigate.json" "$wt/.jks/tasks/$task/"
 sync_copies "$wt"
 
 preflight_claim() {
