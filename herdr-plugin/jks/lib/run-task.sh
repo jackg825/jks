@@ -411,6 +411,8 @@ while [ "$round" -le "$max" ]; do
                      | "\(.acceptance_id) \(.status): \(.evidence | gsub("\\s+"; " ") | .[0:160])"]
                      + [.acceptance[] | select(.status == "pass" and (.acceptance_id | IN($ex[])) and .evidence_level != "exercised")
                      | "\(.acceptance_id) not exercised: task.json sets exercise: true but the pass rests on evidence_level \(.evidence_level // "none"), not on running the product"]
+                     + [.acceptance[] | select(.status == "pass" and ((.command // "") | gsub("\\s"; "")) == "")
+                     | "\(.acceptance_id) pass names no command it ran"]
                      | join(" | ")' "$dir/review.json" 2>/dev/null)
        [ -s "$dir/test-changes.missing" ] && why="${why:+$why | }no test_changes entry for $(tr '\n' ' ' < "$dir/test-changes.missing")(rerun the review: jks review $task)"
        human "reviewer could not check ${why:-every criterion (ids do not match task.json)}. Fix the criterion or tell the worker what to do; details in $dir/review.json" "$PWD/$dir/review.json" review ;;

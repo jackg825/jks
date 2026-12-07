@@ -85,9 +85,14 @@ if reviewer:
         task = json.load(f)
     status = step.get("status", {})
     level = step.get("evidence_level", {})
-    out = {"acceptance": [{"acceptance_id": a["id"], "status": status.get(a["id"], "pass"), "command": "true",
+    command = step.get("command", {})
+    out = {"acceptance": [{"acceptance_id": a["id"], "status": status.get(a["id"], "pass"),
+                           "command": command.get(a["id"], "true"),
                            "evidence": "stub", "evidence_level": level.get(a["id"], "test")} for a in task["acceptance"]],
            "findings": step.get("findings", []), "checked": ["stub"], "not_checked": []}
+    for a in out["acceptance"]:
+        if a["command"] is None:
+            del a["command"]
     if "test_changes" in step:
         out["test_changes"] = step["test_changes"]
     for p in step.get("modify", []):

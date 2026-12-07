@@ -731,6 +731,35 @@ class Docs(unittest.TestCase):
                        ".git/info/exclude", "fake `claude`, `codex` and `agy`", "plugins/jks-guard"):
             self.assertIn(needle, readme)
 
+    INTERNAL_ENV = {"JKS_PLUGIN_ROOT", "JKS_TASK_FILE", "JKS_ROLE", "JKS_ROUND_EFFORT", "JKS_RUN_ID", "JKS_LAYOUT",
+                    "JKS_ORCH_PANE", "JKS_ORCH_TERMINAL", "JKS_SETTINGS", "JKS_CMD_LOG", "JKS_FEATURE", "JKS_UI",
+                    "JKS_BIN", "JKS_CORE_BIN"}
+    INTERNAL_COMMANDS = {"run-task", "ui", "guard"}
+
+    def test_guide_env_table_and_command_lists_cover_the_code(self):
+        used = set()
+        for top, _, files in [*os.walk(os.path.join(ROOT, "herdr-plugin")), *os.walk(os.path.join(ROOT, "rust", "src"))]:
+            for name in files:
+                if name.endswith((".sh", ".py", ".rs")) or name == "jks":
+                    with open(os.path.join(top, name), encoding="utf-8") as f:
+                        used |= set(re.findall(r"\bJKS_[A-Z][A-Z_]*\b", f.read()))
+        jks = self.read("herdr-plugin", "jks", "bin", "jks")
+        arms = set("|".join(re.findall(r"^  ([a-z][a-z|-]*)\)", jks, re.M)).split("|"))
+        usage = jks.split("usage: jks <command>", 1)[1]
+        guide = self.read("docs", "GUIDE.zh-TW.md")
+        env_table = guide.split("### 環境變數", 1)[1].split("\n## ", 1)[0]
+        cheats = guide.split("## 指令速查", 1)[1].split("\n## ", 1)[0]
+
+        missing_env = sorted(v for v in used - self.INTERNAL_ENV if f"`{v}`" not in env_table)
+        missing_usage = sorted(c for c in arms - self.INTERNAL_COMMANDS
+                               if not re.search(rf"^  (.*\| )?{c}\b", usage, re.M))
+        missing_guide = sorted(c for c in arms - self.INTERNAL_COMMANDS if f"`jks {c}" not in cheats)
+
+        self.assertIn("feature", arms)
+        self.assertEqual(missing_env, [])
+        self.assertEqual(missing_usage, [])
+        self.assertEqual(missing_guide, [])
+
     def test_role_prompts_and_setup_docs_cover_git_c_and_checks_design(self):
         for role in ("worker.md", "reviewer.md"):
             body = self.read("project-template", ".agents", "plugins", "jks", "agents", role)

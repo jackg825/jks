@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -421,6 +422,22 @@ class OrchestratorPolicyAndReporting(Base):
         self.assertIn('"decision": "deny"', bad_src)
         self.assertIn('"decision": "deny"', bad_hc)
 
+    def test_state_event_refuses_a_second_triage_attempt_for_the_same_ticket_and_kind(self):
+        p = self.project()
+        attempt = lambda task, kind: subprocess.run(
+            JKS + ["state", "event", "--project", "proj", "--task", task, "--type", "triage-attempted",
+                   "--kind", kind, "--detail", "fix"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+
+        first = attempt("T-1", "gate_misconfig")
+        second = attempt("T-1", "gate_misconfig")
+        other_kind = attempt("T-1", "quota_rate_limit")
+        other_task = attempt("T-2", "gate_misconfig")
+
+        self.assertEqual([first.returncode, second.returncode, other_kind.returncode, other_task.returncode],
+                         [0, 2, 0, 0])
+        self.assertIn("triage already attempted for proj/T-1 kind gate_misconfig", second.stderr)
+        self.assertEqual(p.jks("report").count("- triage-attempted ["), 3)
+
     def test_report_and_panel_surface_failure_kinds_diagnostics_and_triage_events(self):
         p = self.project()
         p.task()
@@ -497,9 +514,21 @@ console.log(JSON.stringify({ overText, revText }));
             orch_md = f.read()
         with open(os.path.join(ROOT, "project-template", ".jks", "settings", "orchestrator.json")) as f:
             orch_cfg = json.load(f)
+        with open(os.path.join(ROOT, "rust", "src", "classify.rs")) as f:
+            classify = f.read().split("pub fn classify_failure", 1)[1].split("\n}\n", 1)[0]
+        with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md"), encoding="utf-8") as f:
+            guide_kinds = next(line for line in f if "自動分類 `kind`" in line)
+        with open(os.path.join(ROOT, "README.md")) as f:
+            readme = f.read()
+        kinds = set(re.findall(r'return Some\("([a-z_]+)"\)|^\s+"([a-z_]+)"$', classify, re.M))
+        kinds = {a or b for a, b in kinds}
 
-        for needle in ("Exception Triage Loop", "Failure-Kind Triage Matrix", "gate_misconfig",
-                       "quota_rate_limit", "harness_config", "permission_denied", "product_decision",
+        self.assertIn("harness_error", kinds)
+        for kind in kinds:
+            self.assertIn(f"`{kind}`", orch_md, kind)
+            self.assertIn(f"`{kind}`", guide_kinds, kind)
+            self.assertIn(f"`{kind}`", readme, kind)
+        for needle in ("Exception Triage Loop", "Failure-Kind Triage Matrix",
                        "triage-attempted", "triage-resolved", "triage-escalated", "$JKS_HOME/projects/<project>/"):
             self.assertIn(needle, orch_md)
         self.assertIn("command(hc)", orch_cfg["permissions"]["allow"])

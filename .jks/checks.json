@@ -5,8 +5,12 @@
       "run": "for f in herdr-plugin/jks/bin/jks herdr-plugin/jks/build.sh herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh project-template/.agents/plugins/jks/bin/*.sh plugins/jks-guard/hooks/*.sh; do /bin/bash -n \"$f\" || exit 1; done"
     },
     {
+      "name": "bash3",
+      "run": "grep -nE '\\b(mapfile|readarray)\\b|\\b(declare|local|typeset)[[:space:]]+-[a-zA-Z]*[An]\\b|\\$\\{[^}]*(,,|\\^\\^)\\}|\\[-[0-9]+\\]\\}' herdr-plugin/jks/bin/jks herdr-plugin/jks/lib/*.sh herdr-plugin/jks/adapters/*.sh herdr-app/install.sh tests/*.sh project-template/.agents/plugins/jks/hooks/*.sh project-template/.agents/plugins/jks/bin/*.sh plugins/jks-guard/hooks/*.sh; [ $? = 1 ] || { echo 'bash 4 feature above (or grep error): shell must run under macOS /bin/bash 3.2'; exit 1; }"
+    },
+    {
       "name": "json",
-      "run": "for f in herdr-plugin/jks/schemas/*.json project-template/.jks/*.json project-template/.jks/settings/*.json project-template/.agents/plugins/jks/*.json plugins/*/*.json herdr-app/mods/jks-centre/*.json .jks/checks.json .jks/settings/*.json; do jq -e . \"$f\" >/dev/null || { echo \"bad JSON: $f\"; exit 1; }; done"
+      "run": "for f in herdr-plugin/jks/schemas/*.json project-template/.jks/*.json project-template/.jks/examples/*.json project-template/.jks/settings/*.json project-template/.agents/plugins/jks/*.json plugins/*/*.json herdr-app/mods/jks-centre/*.json .jks/checks.json .jks/settings/*.json; do jq -e . \"$f\" >/dev/null || { echo \"bad JSON: $f\"; exit 1; }; done"
     },
     {
       "name": "rust-test",

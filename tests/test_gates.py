@@ -300,6 +300,19 @@ class Findings(Base):
         self.assertEqual(p.events("counted-findings"), ["src/app.txt"])
         self.assertEqual(p.events("done"), ["approved in round 2"])
 
+    def test_pass_without_a_command_needs_you(self):
+        p = self.project()
+        p.task(acceptance=[{"id": "A1", "text": "works"}, {"id": "A2", "text": "also"}])
+        p.plan(reviewer={"default": {"command": {"A1": None}}})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.status(), "needs_you")
+        q = p.rows("SELECT question FROM escalations")[0]["question"]
+        self.assertIn("A1 pass names no command it ran", q)
+        self.assertNotIn("A2", q)
+
 
 class Secrets(Base):
     def test_committed_key_fails_the_gate_without_echoing_it(self):

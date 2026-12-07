@@ -1060,6 +1060,24 @@ pub fn run_state_cmd(
                     .map(str::to_string),
                 other => other.map(str::to_string),
             };
+            if event_type == "triage-attempted"
+                && db
+                    .query_row(
+                        "SELECT 1 FROM events WHERE project=? AND task IS ? AND type='triage-attempted' AND kind IS ?",
+                        params![project, task, resolved_kind],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some()
+            {
+                out.eprintln(&format!(
+                    "triage already attempted for {}/{} kind {}; escalate to the human instead",
+                    project,
+                    task.as_deref().unwrap_or("None"),
+                    resolved_kind.as_deref().unwrap_or("None")
+                ));
+                return Ok(2);
+            }
             let ev = evidence.as_deref().or(artifact.as_deref());
             add_event(
                 db,

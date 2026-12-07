@@ -123,7 +123,7 @@ queues it again with the saved session (pass `--fresh` to drop the session and c
 
 When a run escalates (`needs_you`), `run-task.sh` classifies the failure `kind` (`quota_rate_limit`,
 `harness_config`, `permission_denied`, `gate_misconfig`, `check_failed`, `worker_blocked`, `review_failed`,
-`cost_cap`, `interrupted`) and stores a redacted, bounded diagnostic excerpt in `state.db` (`jks show <ref> --json`).
+`cost_cap`, `interrupted`, `harness_error`) and stores a redacted, bounded diagnostic excerpt in `state.db` (`jks show <ref> --json`).
 In Herdr App (`hc`) and `herdr` modes, `jks orch` (supports `agy`, `claude`, and `codex`) registers its terminal/pane in `state.db` so `tell()` wakes
 the orchestrator on `needs_you` and `approved`; pass `--feature <F-id>` or `--global` to launch the
 orchestrator outside any single repository (loading `$JKS_HOME/settings/orchestrator.json` with template
@@ -161,8 +161,8 @@ Optional fields; a ticket without them runs as before.
 | `"exercise": {"commands": [{"name": "e2e", "run": "..."}], "notes": "..."}` in `.jks/checks.json` | not run by the gate; given to the reviewer as the allowed ways to run the product, through the run script below |
 | `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
-Always on: a reviewer's `blocker`/`major` finding sends work back only with a `command`; the rest are
-listed in `unproven.md` and on the ticket. Two rounds failing the same way clear the worker's saved
+Always on: an acceptance `pass` without a `command` goes to `needs_you`. A reviewer's `blocker`/`major` finding
+sends work back only with a `command`; the rest are listed in `unproven.md` and on the ticket. Two rounds failing the same way clear the worker's saved
 session for a fresh rework round (also opt-in for every rework round via `JKS_FRESH_REWORK=1`, recorded
 as `fresh-rework`), point the worker at the branch diff and prior `impl-notes`, and ask for a
 `## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The

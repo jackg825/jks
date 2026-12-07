@@ -91,6 +91,7 @@ jks close T-1
 | 審查者回報的驗收條件與票上的不一致 | 找你 |
 | 有驗收條件是 `blocked` 或 `not_run` | 找你 |
 | 標了 `exercise: true` 的條件通過了，但證據等級不是 `exercised` | 找你 |
+| 有驗收條件是 `pass`，但沒附實際執行的指令（`command`） | 找你 |
 | 既有測試被改動，審查者漏掉沒交代 | 找你 |
 | 有驗收條件 `fail` | 退回 |
 | 有 `blocker` 或 `major` 發現，且附了實際執行的指令 | 退回 |
@@ -248,7 +249,7 @@ herdr-app do layout.switch --name jks
 
 ### 啟動與追蹤
 
-- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
+- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 `JKS_MAX_ACTIVE` 張在跑（預設 3）；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
 - `jks daemon start|status|stop|run`（選用常駐排程器）：啟動 Rust 常駐引擎 `jksd`，透過 `$JKS_HOME/jksd.sock` 集中序列化 SQLite WAL 寫入、自動持續派工排隊票與清理過期租約，並即時推送 `jks watch` 事件；未啟動時（或設定 `JKS_NO_DAEMON=1`）所有指令會自動透明回退為直連 SQLite。
 - `jks board`：現在在跑的、等你的（附失敗分類標籤）。
 - `jks watch [--since <事件編號>] [--feature <功能>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
@@ -258,7 +259,7 @@ herdr-app do layout.switch --name jks
 
 ### 處理「待你」
 
-`jks show <票>` 或面板會寫卡在哪裡，並自動分類 `kind`（`quota_rate_limit`、`harness_config`、`permission_denied`、`gate_misconfig`、`check_failed`、`worker_blocked`、`review_failed`、`cost_cap`、`interrupted`）與保存最多 20 行診斷摘錄；協調者分診過程會記錄 `triage-attempted`、`triage-resolved`、`triage-escalated` 事件供 `jks report` 與面板回顧頁追蹤。
+`jks show <票>` 或面板會寫卡在哪裡，並自動分類 `kind`（`quota_rate_limit`、`harness_config`、`permission_denied`、`gate_misconfig`、`check_failed`、`worker_blocked`、`review_failed`、`cost_cap`、`interrupted`、`harness_error`）與保存最多 20 行診斷摘錄；協調者分診過程會記錄 `triage-attempted`、`triage-resolved`、`triage-escalated` 事件供 `jks report` 與面板回顧頁追蹤；同一張票同一種 `kind` 只能記一次 `triage-attempted`，第二次會被拒絕，協調者改為交給你。
 
 | 情況 | 做法 |
 |---|---|
@@ -410,6 +411,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 |---|---|---|
 | `JKS_HARNESS` | 預設的 harness | `agy` |
 | `JKS_ORCHESTRATOR_HARNESS` / `JKS_ORCHESTRATOR_MODEL` / `JKS_ORCHESTRATOR_MODE` | `jks orch` 專用 harness（`agy`／`claude`／`codex`）、預設模型與權限模式（`accept-edits`／`auto`／`plan`／`bypass`） | 沿用 `JKS_HARNESS` 與對應預設模型／模式 |
+| `JKS_ORCHESTRATOR_EFFORT` | `jks orch` 的思考深度 | harness 的預設 |
 | `JKS_WORKER_MODEL`、`JKS_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
 | `JKS_WORKER_EFFORT`、`JKS_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
 | `JKS_MAX_COST_USD` | 預設花費上限 | 無 |
@@ -419,6 +421,13 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `JKS_FRESH_REWORK` | 設為 `1` 時每一輪退回都開新對話並參考上輪 `impl-notes`；未設時僅在連續兩輪相同失敗自動重開新對話 | 未設 |
 | `JKS_RUN_MAX_LINES` | `run.sh` 預設最多印出幾行，超過則截斷並將完整輸出寫入 log 檔（`0` 表示不限制） | `200` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
+| `JKS_NO_DAEMON` | 設為 `1` 時不連常駐排程器，所有指令直連 SQLite | 未設定 |
+| `JKS_MAX_ACTIVE` | 同時執行的票數上限，超過時 `jks tick`／`jks start` 回 `AT_CAPACITY` | `3` |
+| `JKS_TASK_LEASE` | 一次執行的租約秒數，每輪開始時續約；租約過期仍未續約的執行會被標為中斷 | `14400` |
+| `JKS_START_LEASE` | 在 Herdr App 或 `herdr` 非同步開分頁／窗格前，`jks start` 先寫入的佔位租約秒數 | `120` |
+| `JKS_CHECK_TAIL` | 腳本關卡某項檢查失敗時，回饋裡附上的輸出末尾行數 | `30` |
+| `JKS_PIPELINE_COMMIT` | 設為 `1` 時由流程替工作者提交（Codex 與 agy `unattended` 模式本來就由流程提交） | 未設 |
+| `JKS_KEEP_TAB` | 設為 `1` 時票核准後不自動關閉它在 Herdr App 的分頁 | 未設 |
 
 ## 指令速查
 
@@ -428,6 +437,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks new "<標題>"` | 開草稿票 |
 | `jks queue <票>` | 排入，會先檢查票的格式 |
 | `jks tick` | 啟動下一張排隊的票 |
+| `jks daemon start\|status\|stop\|run` | 選用的常駐排程器 `jksd`：序列化 SQLite 寫入、自動派工、即時推送事件 |
 | `jks start <票>` | 立刻執行指定的票（專案內寫 `<票號>`，跨 repo 寫 `<專案>/<票號>`） |
 | `jks show <票>` | 狀態、執行紀錄、最近事件 |
 | `jks answer <提問編號> --text "…"` | 回答並重新排隊 |
@@ -447,6 +457,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks feature snapshot <功能> <檔案或資料夾>...` | 取代契約快照並記下雜湊 |
 | `jks feature show <功能>` / `jks feature list` | 功能的狀態、契約、成員 / 所有功能 |
 | `jks feature close <功能>` | `ready` 的功能結案 |
+| `jks task …` / `jks state …` | 低階的票與狀態指令（協調者與腳本使用） |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處寫 `<專案>/<票號>`。
 
@@ -454,10 +465,10 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 
 這個 repo 自己也是一個可以跑票的專案：`.jks/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
 
-- 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
+- 腳本關卡跑五項：所有 shell 檔的語法（`syntax`）、不得用 bash 4 才有的語法（`bash3`）、JSON 檔格式（`json`）、Rust 單元測試（`rust-test`）、整套測試（`tests`）。
 - 工作者與審查者不能直接執行 `jks`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jks.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
-- 票改不到 `.jks/checks.json`、`.jks/settings/` 與 `project-template/.agents/`，這些要你自己改。
+- 腳本關卡擋下票對 `.jks/checks.json`、`.jks/settings/` 與 `.agents/plugins/jks/` 的改動。這個 repo 的 `.agents` 是符號連結，票改角色提示時路徑是 `project-template/.agents/…`，關卡不會擋，審查時要自己留意。
 
 ## 目前的限制
 
