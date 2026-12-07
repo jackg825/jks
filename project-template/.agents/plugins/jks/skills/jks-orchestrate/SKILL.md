@@ -7,7 +7,7 @@ description: >-
 
 # jks orchestration
 
-Every task is a ticket (`draft`, `queued`, `running`, `needs_you`, `review`, `done`, `cancelled`) and
+Every task is a ticket (`draft`, `queued`, `running`, `paused`, `needs_you`, `review`, `done`, `cancelled`) and
 runs the same pipeline on its own: worker, deterministic checks, one reviewer, repeated until approved
 or the round limit is reached. You write tickets, queue them and handle what comes back.
 `<ref>` is `<project>/<task>`, or just the task id inside the repo.
@@ -24,28 +24,24 @@ or the round limit is reached. You write tickets, queue them and handle what com
 | Start one task now | `jks start <task-id\|project/task-id>` |
 | Cross-repo feature coordination | `jks feature new "<title>"`, `jks feature add <F-id> <project>/<task>`, `jks feature snapshot <F-id> <paths>...`, `jks feature show <F-id>`, `jks feature list`, `jks feature close <F-id>` |
 | Adjust a ticket | `jks prio <ref> 1`, `jks note <ref> "<guidance>"`, `jks retry <ref> ["<guidance>"] [--fresh]`, `jks review <ref>`, `jks cancel <ref>` |
+| Pause or resume a ticket | `jks pause <ref> ["<reason>"]` (keeps worktree and session), `jks resume <ref> ["<guidance>"] [--fresh]` |
 | One ticket in detail (with failure `kind` & `diagnostic`) | `jks show <ref> [--json]` |
 | Answer an escalation | `jks answer <id> --text "..."` (becomes a note; the ticket is queued again) |
 | Daily report | `jks report --hours 24` |
 
 ## Writing a task
 
-`.jks/tasks/<id>/task.json` needs `id`, `title`, `goal`, `base_ref`, `scope.paths`, `acceptance`
-(a list of `{"id": "A1", "text": "<observable, checkable result>"}` objects; plain strings are rejected by `jks queue`) and `limits.max_rounds`. Optional `agents.<role>` with `harness`
+`jks new` prints the ticket's task.json with `id`, `title`, `goal`, `base_ref` and `limits.max_rounds` filled in
+(rounds default to 3). `jks queue` rejects it until `scope.paths` and `acceptance` are filled: a list of
+`{"id": "A1", "text": "<observable, checkable result>"}` objects, not plain strings. Optional `agents.<role>` with `harness`
 (`agy`, `codex` or `claude`), `model`, `effort` (worker also `efforts`, one per round, comma-separated)
-picks who does this task; without it the machine's `JKS_<ROLE>_*` defaults apply. Add `"exercise": true` to a criterion that must be verified by running the product (an `exercise` command in `.jks/checks.json`), not by tests alone; a pass without that comes back as `needs_you`. Write each criterion as a result someone can observe, checkable with the commands in `.jks/project.md`; do not add criteria like "all tests pass" or name other commands, because the script gate already runs `.jks/checks.json`. Small, clear requests go straight to a ticket and `jks queue`.
+picks who does this task; without it the machine's `JKS_<ROLE>_*` defaults apply. Add `"exercise": true` to a criterion that must be verified by running the product (an `exercise` command in `.jks/checks.json`), not by tests alone; a pass without that comes back as `needs_you`. Write each criterion as a result someone can observe, checkable with the commands in `.jks/checks.json`; do not add criteria like "all tests pass" or name other commands, because the script gate already runs `.jks/checks.json`. Small, clear requests go straight to a ticket and `jks queue`.
 
 ## When a task comes back
 
 - `review` (approved, not merged): report the branch and commit. Merging is the human's step; after
   merging they run `jks close <ref>`.
-- `needs_you`: run `jks show <ref> --json` to read `escalation.kind`, `escalation.diagnostic`, and
-  `escalation.artifact_path`. Follow the bounded triage matrix in `agents/orchestrator.md` (max 1
-  auto-remediation attempt per failure `kind`, never modify repo source code, and log
-  `triage-attempted` / `triage-resolved` / `triage-escalated` via
-  `jks state event --project <p> --task <t> --type <type> --kind <kind> --detail "..."`).
-  For `product_decision` or `worker_blocked` ambiguity, relay the question with root cause and
-  1-line options without guessing.
+- `needs_you`: follow the Exception Triage Loop and matrix in `agents/orchestrator.md`.
 - `CLAIMED` or `AT_CAPACITY` from `jks start`: the task is already running, or the limit is reached. Wait.
 
 ## Decide yourself, and record it

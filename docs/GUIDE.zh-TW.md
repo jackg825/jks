@@ -91,6 +91,7 @@ jks close T-1
 | 審查者回報的驗收條件與票上的不一致 | 找你 |
 | 有驗收條件是 `blocked` 或 `not_run` | 找你 |
 | 標了 `exercise: true` 的條件通過了，但證據等級不是 `exercised` | 找你 |
+| 有驗收條件是 `pass`，但沒附實際執行的指令（`command`） | 找你 |
 | 既有測試被改動，審查者漏掉沒交代 | 找你 |
 | 有驗收條件 `fail` | 退回 |
 | 有 `blocker` 或 `major` 發現，且附了實際執行的指令 | 退回 |
@@ -248,7 +249,7 @@ herdr-app do layout.switch --name jks
 
 ### 啟動與追蹤
 
-- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 3 張在跑；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
+- `jks tick` 或面板的「啟動下一張」：啟動優先度最高的排隊票。同時最多 `JKS_MAX_ACTIVE` 張在跑（預設 3）；在 Herdr App / `herdr` 非同步開分頁前會先在 SQLite 寫入佔位租約，連續呼叫 `jks tick` 不會重複啟動同一張票。
 - `jks daemon start|status|stop|run`（選用常駐排程器）：啟動 Rust 常駐引擎 `jksd`，透過 `$JKS_HOME/jksd.sock` 集中序列化 SQLite WAL 寫入、自動持續派工排隊票與清理過期租約，並即時推送 `jks watch` 事件；未啟動時（或設定 `JKS_NO_DAEMON=1`）所有指令會自動透明回退為直連 SQLite。
 - `jks board`：現在在跑的、等你的（附失敗分類標籤）。
 - `jks watch [--since <事件編號>] [--feature <功能>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
@@ -258,7 +259,7 @@ herdr-app do layout.switch --name jks
 
 ### 處理「待你」
 
-`jks show <票>` 或面板會寫卡在哪裡，並自動分類 `kind`（`quota_rate_limit`、`harness_config`、`permission_denied`、`gate_misconfig`、`check_failed`、`worker_blocked`、`review_failed`、`cost_cap`、`interrupted`）與保存最多 20 行診斷摘錄；協調者分診過程會記錄 `triage-attempted`、`triage-resolved`、`triage-escalated` 事件供 `jks report` 與面板回顧頁追蹤。
+`jks show <票>` 或面板會寫卡在哪裡，並自動分類 `kind`（`quota_rate_limit`、`harness_config`、`permission_denied`、`gate_misconfig`、`check_failed`、`worker_blocked`、`review_failed`、`cost_cap`、`interrupted`、`harness_error`）與保存最多 20 行診斷摘錄；協調者分診過程會記錄 `triage-attempted`、`triage-resolved`、`triage-escalated` 事件供 `jks report` 與面板回顧頁追蹤；同一張票同一種 `kind` 只能記一次 `triage-attempted`，第二次會被拒絕，協調者改為交給你。
 
 | 情況 | 做法 |
 |---|---|
@@ -465,7 +466,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 - 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
 - 工作者與審查者不能直接執行 `jks`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jks.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
-- 票改不到 `.jks/checks.json`、`.jks/settings/` 與 `project-template/.agents/`，這些要你自己改。
+- 腳本關卡擋下票對 `.jks/checks.json`、`.jks/settings/` 與 `.agents/plugins/jks/` 的改動。這個 repo 的 `.agents` 是符號連結，票改角色提示時路徑是 `project-template/.agents/…`，關卡不會擋，審查時要自己留意。
 
 ## 目前的限制
 

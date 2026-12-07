@@ -26,8 +26,8 @@ jks is the harness itself: a `jks` CLI (bash + compiled Rust `jks-core` binary) 
 
 - Shell must parse and run under macOS `/bin/bash` 3.2: no associative arrays, no `mapfile`, no `case` inside `$(...)`.
 - Terse code in the style already there. Comments only where the reason is not visible from the code.
-- A new behaviour gets a stub-driven test in `tests/test_gates.py`: Arrange, Act, Assert, separated by blank lines.
+- A new behaviour gets a stub-driven test in the fitting `tests/test_*.py` module: Arrange, Act, Assert, separated by blank lines.
 - Never run the `jks` command directly: it would touch the real state directory. Use `run.sh cli`.
 - Commit message: one English sentence saying what changed, no prefix, for example "Fail the script gate when added lines look like a secret".
 - Update `docs/GUIDE.zh-TW.md` (Traditional Chinese) and `README.md` when behaviour a user sees changes.
-- Diagrams in `docs/` are hand-written SVG, laid out explicitly and checked by rendering a preview. A Mermaid `.mmd` file beside one is optional reference only: do not generate the SVG from it and do not treat it as the source.
+- Diagrams in `docs/` are hand-written SVG.

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -513,9 +514,20 @@ console.log(JSON.stringify({ overText, revText }));
             orch_md = f.read()
         with open(os.path.join(ROOT, "project-template", ".jks", "settings", "orchestrator.json")) as f:
             orch_cfg = json.load(f)
+        with open(os.path.join(PLUGIN, "lib", "jks_state.py")) as f:
+            classify = f.read().split("def classify_failure", 1)[1].split("\ndef ", 1)[0]
+        with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md"), encoding="utf-8") as f:
+            guide_kinds = next(line for line in f if "自動分類 `kind`" in line)
+        with open(os.path.join(ROOT, "README.md")) as f:
+            readme = f.read()
+        kinds = set(re.findall(r'(?:return|else) "([a-z_]+)"', classify))
 
-        for needle in ("Exception Triage Loop", "Failure-Kind Triage Matrix", "gate_misconfig",
-                       "quota_rate_limit", "harness_config", "permission_denied", "product_decision",
+        self.assertIn("harness_error", kinds)
+        for kind in kinds:
+            self.assertIn(f"`{kind}`", orch_md, kind)
+            self.assertIn(f"`{kind}`", guide_kinds, kind)
+            self.assertIn(f"`{kind}`", readme, kind)
+        for needle in ("Exception Triage Loop", "Failure-Kind Triage Matrix",
                        "triage-attempted", "triage-resolved", "triage-escalated", "$JKS_HOME/projects/<project>/"):
             self.assertIn(needle, orch_md)
         self.assertIn("command(hc)", orch_cfg["permissions"]["allow"])

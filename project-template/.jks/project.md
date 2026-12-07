@@ -10,11 +10,8 @@ Replace every value in this file with this repository's own. The values shown ar
 | All tests | `flutter test` |
 | One test file | `flutter test <path>` |
 
-A command listed here must also be allowed in `.jks/settings/worker.json` and `reviewer.json`,
-and in their Claude Code variants `claude-worker.json` and `claude-reviewer.json`.
-Headless roles do not run a command that is not allowed.
-The `exercise` commands in `.jks/checks.json` are not run by the script gate; the reviewer runs them to drive the product,
-so they must be allowed in `.jks/settings/reviewer.json` and `claude-reviewer.json`.
+Roles run a command named in `.jks/checks.json` through `bash .agents/plugins/jks/bin/run.sh <name>`, which the role
+settings already allow; a command run any other way must be in the role's allow list or it is refused.
 
 ### Designing `checks.json` for this machine and repo
 
