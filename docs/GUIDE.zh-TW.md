@@ -421,6 +421,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `JKS_FRESH_REWORK` | 設為 `1` 時每一輪退回都開新對話並參考上輪 `impl-notes`；未設時僅在連續兩輪相同失敗自動重開新對話 | 未設 |
 | `JKS_RUN_MAX_LINES` | `run.sh` 預設最多印出幾行，超過則截斷並將完整輸出寫入 log 檔（`0` 表示不限制） | `200` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
+| `JKS_NO_DAEMON` | 設為 `1` 時不連常駐排程器，所有指令直連 SQLite | 未設定 |
 | `JKS_MAX_ACTIVE` | 同時執行的票數上限，超過時 `jks tick`／`jks start` 回 `AT_CAPACITY` | `3` |
 | `JKS_TASK_LEASE` | 一次執行的租約秒數，每輪開始時續約；租約過期仍未續約的執行會被標為中斷 | `14400` |
 | `JKS_START_LEASE` | 在 Herdr App 或 `herdr` 非同步開分頁／窗格前，`jks start` 先寫入的佔位租約秒數 | `120` |
@@ -436,6 +437,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks new "<標題>"` | 開草稿票 |
 | `jks queue <票>` | 排入，會先檢查票的格式 |
 | `jks tick` | 啟動下一張排隊的票 |
+| `jks daemon start\|status\|stop\|run` | 選用的常駐排程器 `jksd`：序列化 SQLite 寫入、自動派工、即時推送事件 |
 | `jks start <票>` | 立刻執行指定的票（專案內寫 `<票號>`，跨 repo 寫 `<專案>/<票號>`） |
 | `jks show <票>` | 狀態、執行紀錄、最近事件 |
 | `jks answer <提問編號> --text "…"` | 回答並重新排隊 |
@@ -463,7 +465,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 
 這個 repo 自己也是一個可以跑票的專案：`.jks/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
 
-- 腳本關卡跑三項：所有 shell 檔的語法、JSON 檔格式、整套測試。
+- 腳本關卡跑五項：所有 shell 檔的語法（`syntax`）、不得用 bash 4 才有的語法（`bash3`）、JSON 檔格式（`json`）、Rust 單元測試（`rust-test`）、整套測試（`tests`）。
 - 工作者與審查者不能直接執行 `jks`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jks.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
 - 腳本關卡擋下票對 `.jks/checks.json`、`.jks/settings/` 與 `.agents/plugins/jks/` 的改動。這個 repo 的 `.agents` 是符號連結，票改角色提示時路徑是 `project-template/.agents/…`，關卡不會擋，審查時要自己留意。

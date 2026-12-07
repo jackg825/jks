@@ -733,14 +733,14 @@ class Docs(unittest.TestCase):
 
     INTERNAL_ENV = {"JKS_PLUGIN_ROOT", "JKS_TASK_FILE", "JKS_ROLE", "JKS_ROUND_EFFORT", "JKS_RUN_ID", "JKS_LAYOUT",
                     "JKS_ORCH_PANE", "JKS_ORCH_TERMINAL", "JKS_SETTINGS", "JKS_CMD_LOG", "JKS_FEATURE", "JKS_UI",
-                    "JKS_BIN"}
-    INTERNAL_COMMANDS = {"run-task", "ui"}
+                    "JKS_BIN", "JKS_CORE_BIN"}
+    INTERNAL_COMMANDS = {"run-task", "ui", "guard"}
 
     def test_guide_env_table_and_command_lists_cover_the_code(self):
         used = set()
-        for top, _, files in os.walk(os.path.join(ROOT, "herdr-plugin")):
+        for top, _, files in [*os.walk(os.path.join(ROOT, "herdr-plugin")), *os.walk(os.path.join(ROOT, "rust", "src"))]:
             for name in files:
-                if name.endswith((".sh", ".py")) or name == "jks":
+                if name.endswith((".sh", ".py", ".rs")) or name == "jks":
                     with open(os.path.join(top, name), encoding="utf-8") as f:
                         used |= set(re.findall(r"\bJKS_[A-Z][A-Z_]*\b", f.read()))
         jks = self.read("herdr-plugin", "jks", "bin", "jks")

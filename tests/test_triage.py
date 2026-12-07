@@ -514,13 +514,14 @@ console.log(JSON.stringify({ overText, revText }));
             orch_md = f.read()
         with open(os.path.join(ROOT, "project-template", ".jks", "settings", "orchestrator.json")) as f:
             orch_cfg = json.load(f)
-        with open(os.path.join(PLUGIN, "lib", "jks_state.py")) as f:
-            classify = f.read().split("def classify_failure", 1)[1].split("\ndef ", 1)[0]
+        with open(os.path.join(ROOT, "rust", "src", "classify.rs")) as f:
+            classify = f.read().split("pub fn classify_failure", 1)[1].split("\n}\n", 1)[0]
         with open(os.path.join(ROOT, "docs", "GUIDE.zh-TW.md"), encoding="utf-8") as f:
             guide_kinds = next(line for line in f if "自動分類 `kind`" in line)
         with open(os.path.join(ROOT, "README.md")) as f:
             readme = f.read()
-        kinds = set(re.findall(r'(?:return|else) "([a-z_]+)"', classify))
+        kinds = set(re.findall(r'return Some\("([a-z_]+)"\)|^\s+"([a-z_]+)"$', classify, re.M))
+        kinds = {a or b for a, b in kinds}
 
         self.assertIn("harness_error", kinds)
         for kind in kinds:

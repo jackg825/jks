@@ -31,7 +31,7 @@ or the round limit is reached. You write tickets, queue them and handle what com
 
 ## Writing a task
 
-`jks new` prints the ticket's task.json with `id`, `title`, `goal`, `base_ref` and `limits.max_rounds` filled in
+`jks new` writes the ticket's task.json, and prints its path, with `id`, `title`, `goal`, `base_ref` and `limits.max_rounds` filled in
 (rounds default to 3). `jks queue` rejects it until `scope.paths` and `acceptance` are filled: a list of
 `{"id": "A1", "text": "<observable, checkable result>"}` objects, not plain strings. Optional `agents.<role>` with `harness`
 (`agy`, `codex` or `claude`), `model`, `effort` (worker also `efforts`, one per round, comma-separated)
