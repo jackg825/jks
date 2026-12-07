@@ -410,6 +410,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 |---|---|---|
 | `JKS_HARNESS` | 預設的 harness | `agy` |
 | `JKS_ORCHESTRATOR_HARNESS` / `JKS_ORCHESTRATOR_MODEL` / `JKS_ORCHESTRATOR_MODE` | `jks orch` 專用 harness（`agy`／`claude`／`codex`）、預設模型與權限模式（`accept-edits`／`auto`／`plan`／`bypass`） | 沿用 `JKS_HARNESS` 與對應預設模型／模式 |
+| `JKS_ORCHESTRATOR_EFFORT` | `jks orch` 的思考深度 | harness 的預設 |
 | `JKS_WORKER_MODEL`、`JKS_REVIEWER_MODEL` | 預設模型 | 無，必須設定或寫在票上 |
 | `JKS_WORKER_EFFORT`、`JKS_REVIEWER_EFFORT` | 預設思考深度 | harness 的預設 |
 | `JKS_MAX_COST_USD` | 預設花費上限 | 無 |
@@ -419,6 +420,12 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `JKS_FRESH_REWORK` | 設為 `1` 時每一輪退回都開新對話並參考上輪 `impl-notes`；未設時僅在連續兩輪相同失敗自動重開新對話 | 未設 |
 | `JKS_RUN_MAX_LINES` | `run.sh` 預設最多印出幾行，超過則截斷並將完整輸出寫入 log 檔（`0` 表示不限制） | `200` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
+| `JKS_MAX_ACTIVE` | 同時執行的票數上限，超過時 `jks tick`／`jks start` 回 `AT_CAPACITY` | `3` |
+| `JKS_TASK_LEASE` | 一次執行的租約秒數，每輪開始時續約；租約過期仍未續約的執行會被標為中斷 | `14400` |
+| `JKS_START_LEASE` | 在 Herdr App 或 `herdr` 非同步開分頁／窗格前，`jks start` 先寫入的佔位租約秒數 | `120` |
+| `JKS_CHECK_TAIL` | 腳本關卡某項檢查失敗時，回饋裡附上的輸出末尾行數 | `30` |
+| `JKS_PIPELINE_COMMIT` | 設為 `1` 時由流程替工作者提交（Codex 與 agy `unattended` 模式本來就由流程提交） | 未設 |
+| `JKS_KEEP_TAB` | 設為 `1` 時票核准後不自動關閉它在 Herdr App 的分頁 | 未設 |
 
 ## 指令速查
 
@@ -447,6 +454,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `jks feature snapshot <功能> <檔案或資料夾>...` | 取代契約快照並記下雜湊 |
 | `jks feature show <功能>` / `jks feature list` | 功能的狀態、契約、成員 / 所有功能 |
 | `jks feature close <功能>` | `ready` 的功能結案 |
+| `jks task …` / `jks state …` | 低階的票與狀態指令（協調者與腳本使用） |
 
 `<票>` 在專案資料夾裡可以只寫票號，在別處寫 `<專案>/<票號>`。
 

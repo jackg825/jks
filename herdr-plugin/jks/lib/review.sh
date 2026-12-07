@@ -32,7 +32,8 @@ adapter_run reviewer "$model" "$prompt" \
   "$dir/review.raw.json" "$JKS_PLUGIN_ROOT/schemas/review.schema.json" || exit 1
 adapter_structured "$dir/review.raw.json" > "$dir/review.json" || exit 1
 
-counted='(.severity == "blocker" or .severity == "major") and ((.command | type) == "string") and ((.command | gsub("\\s"; "")) != "")'
+ran='((.command | type) == "string") and ((.command | gsub("\\s"; "")) != "")'
+counted="(.severity == \"blocker\" or .severity == \"major\") and $ran"
 jq -r "[.findings[] | select((.severity == \"blocker\" or .severity == \"major\") and (($counted) | not))]
        | if length > 0 then \"# Unproven (reviewer did not run anything)\n\",
          (.[] | \"- [\(.severity)] \(.file):\(.line // \"?\") \(.summary)\n  \(.evidence)\") else empty end" \
@@ -68,6 +69,7 @@ jq -er --slurpfile t "$JKS_TASK_FILE" --arg tbad "$([ -s "$dir/test-changes.feed
   | if \$got != \$want then \"needs_human\"
     elif any(.acceptance[]; .status == \"blocked\" or .status == \"not_run\") then \"needs_human\"
     elif any(.acceptance[]; .status == \"pass\" and (.acceptance_id | IN(\$ex[])) and .evidence_level != \"exercised\") then \"needs_human\"
+    elif any(.acceptance[]; .status == \"pass\" and (($ran) | not)) then \"needs_human\"
     elif \$tmiss != \"\" then \"needs_human\"
     elif any(.acceptance[]; .status == \"fail\") or any(.findings[]; $counted) or \$tbad != \"\" then \"changes_requested\"
     else \"approve\" end" "$dir/review.json"

@@ -421,6 +421,22 @@ class OrchestratorPolicyAndReporting(Base):
         self.assertIn('"decision": "deny"', bad_src)
         self.assertIn('"decision": "deny"', bad_hc)
 
+    def test_state_event_refuses_a_second_triage_attempt_for_the_same_ticket_and_kind(self):
+        p = self.project()
+        attempt = lambda task, kind: subprocess.run(
+            JKS + ["state", "event", "--project", "proj", "--task", task, "--type", "triage-attempted",
+                   "--kind", kind, "--detail", "fix"], cwd=p.repo, env=p.env, capture_output=True, text=True)
+
+        first = attempt("T-1", "gate_misconfig")
+        second = attempt("T-1", "gate_misconfig")
+        other_kind = attempt("T-1", "quota_rate_limit")
+        other_task = attempt("T-2", "gate_misconfig")
+
+        self.assertEqual([first.returncode, second.returncode, other_kind.returncode, other_task.returncode],
+                         [0, 2, 0, 0])
+        self.assertIn("triage already attempted for proj/T-1 kind gate_misconfig", second.stderr)
+        self.assertEqual(p.jks("report").count("- triage-attempted ["), 3)
+
     def test_report_and_panel_surface_failure_kinds_diagnostics_and_triage_events(self):
         p = self.project()
         p.task()
