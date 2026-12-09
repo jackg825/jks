@@ -20,7 +20,7 @@ jks is the harness itself: a `jks` CLI (bash + compiled Rust `jks-core` binary) 
 
 - `herdr-plugin/jks/bin/jks` is the entry point; `herdr-plugin/jks/build.sh` builds the Rust `jks-core` binary (`rust/`) to `herdr-plugin/jks/bin/jks-core`; `lib/` holds the pipeline (`run-task.sh`, `checks.sh`, `review.sh`); `adapters/` has one file per harness.
 - `rust/` holds `jks-core`: SQLite state store (`rusqlite` bundled), Herdr App UI snapshots, PreToolUse guard helpers, and the optional resident scheduler/IPC daemon (`jks daemon`).
-- `project-template/` is what a project copies. This repo's `.agents` is a symlink to `project-template/.agents`, so role prompts are edited there.
+- Projects copy `project-template/`. Edit shared role prompts in `project-template/.agents/plugins/jks/`, the target of this repo's `.agents/plugins/jks` symlink.
 - `tests/test_gates.py` runs the real scripts against `tests/fixtures/bin/claude`, a fake model whose behaviour each test plans.
 
 ## Conventions

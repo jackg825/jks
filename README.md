@@ -38,7 +38,7 @@ HTML guides are hosted via [GitHub Pages](https://jackg825.github.io/jks/) (or o
 
 ## Requirements
 
-macOS or Linux (`bash` 3.2+, `git`, `jq`, and Rust `cargo` 1.78+ to build `jks-core`), plus at least one supported harness CLI: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). Runtime requires no Python. For the optional control-centre panel: [Herdr App](https://herdr.dev). Note: this repository's `.agents` is a symlink to `project-template/.agents`.
+macOS or Linux (`bash` 3.2+, `git`, `jq`, and Rust `cargo` 1.78+ to build `jks-core`), plus at least one supported harness CLI: Claude Code (`claude`), Codex CLI (`codex`), or Antigravity CLI (`agy`). Runtime requires no Python. For the optional control-centre panel: [Herdr App](https://herdr.dev).
 
 Build `jks-core` once after cloning (or pulling Rust changes):
 

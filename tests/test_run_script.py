@@ -183,6 +183,13 @@ class RunScriptWiring(unittest.TestCase):
 
         self.assertTrue(os.access(path, os.X_OK))
 
+    def test_repo_agents_root_is_a_directory_and_uses_the_template_script(self):
+        agents = os.path.join(ROOT, ".agents")
+
+        self.assertTrue(os.path.isdir(agents))
+        self.assertFalse(os.path.islink(agents))
+        self.assertTrue(os.path.samefile(os.path.join(ROOT, SCRIPT_REL), os.path.join(TEMPLATE, SCRIPT_REL)))
+
     def test_worker_and_reviewer_claude_settings_allow_the_script(self):
         for role in ("worker", "reviewer"):
             allow = json.loads(self.read("project-template", ".jks", "settings", f"claude-{role}.json"))[

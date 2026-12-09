@@ -463,12 +463,12 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 
 ## 用 jks 開發 jks
 
-這個 repo 自己也是一個可以跑票的專案：`.jks/` 放它的檢查與權限，`.agents` 是指向 `project-template/.agents` 的符號連結。
+這個 repo 也用 jks 跑票。`.jks/` 存放檢查與權限設定。Codex 建立 worktree 時需要實體的 `.agents/` 目錄，因此只有 `.agents/plugins/jks` 透過符號連結共用模板裡的外掛。
 
 - 腳本關卡跑五項：所有 shell 檔的語法（`syntax`）、不得用 bash 4 才有的語法（`bash3`）、JSON 檔格式（`json`）、Rust 單元測試（`rust-test`）、整套測試（`tests`）。
 - 工作者與審查者不能直接執行 `jks`（會動到你真正的狀態目錄）。要操作 CLI 時用 `bash tests/try-jks.sh <參數>`，它使用暫存的狀態目錄；加 `--home <目錄>` 可以跨多次呼叫重用同一份狀態。
 - **有票在執行時不要合併到 `main`**。流程腳本從主 checkout 執行，執行到一半被改掉可能讓那次執行出錯。
-- 腳本關卡擋下票對 `.jks/checks.json`、`.jks/settings/` 與 `.agents/plugins/jks/` 的改動。這個 repo 的 `.agents` 是符號連結，票改角色提示時路徑是 `project-template/.agents/…`，關卡不會擋，審查時要自己留意。
+- 腳本關卡擋下票對 `.jks/checks.json`、`.jks/settings/` 與 `.agents/plugins/jks/` 的改動。這個 repo 的角色提示存放在 `project-template/.agents/plugins/jks/`，審查時須留意該目錄的改動。
 
 ## 目前的限制
 
