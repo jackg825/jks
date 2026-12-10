@@ -407,7 +407,9 @@ class ConfiguredChecks(Base):
         self.assertEqual(p.read("checks/two.log"), "first\nsecond\n")
 
     def test_invalid_command_lists_block_review_before_running_any_check(self):
-        for config in ('{"commands":', '{}', '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}'):
+        for config in ('{"commands":', '{}', '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}',
+                       json.dumps({"commands": [{"name": " ", "run": "true"}]}),
+                       json.dumps({"commands": [{"name": "spaces", "run": " \t\n"}]})):
             with self.subTest(config=config):
                 p = self.project()
                 p.write(".jks/checks.json", config)
@@ -546,6 +548,20 @@ class HarnessFailure(Base):
 
 
 class SameFailure(Base):
+    def test_different_entries_with_the_same_name_and_output_keep_the_worker_session(self):
+        checks = [{"name": "suite", "run":
+                   f"if grep -qx {entry} src/entry; then echo 'FAIL: check (Suite.check)'; exit 1; fi"}
+                  for entry in ("first", "second")]
+        p = self.project(checks=checks)
+        p.task(limits={"max_rounds": 4})
+        p.plan(worker={str(i): {"test_file": {"path": "src/entry", "content": entry + "\n"}}
+                       for i, entry in enumerate(("first", "second", "second", "second"), 1)})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", None])
+
     def test_different_failed_tests_in_one_check_keep_the_worker_session(self):
         p = self.project(checks=[{"name": "tests", "run": "cat src/result; echo '1 test failed'; exit 1"}])
         p.task()
@@ -633,6 +649,54 @@ class SameFailure(Base):
         self.assertEqual(rc, 4, out)
         self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
         self.assertEqual(p.events("same-failure"), [])
+
+    def test_cargo_and_pytest_normalize_only_runner_timings(self):
+        pytest = "E   deadline exceeded: {detail}s\nFAILED test_service.py::test_deadline\n"
+        outputs = {
+            "cargo": ("    Finished `test` profile [unoptimized + debuginfo] target(s) in {elapsed}s\n"
+                      "test deadline ... FAILED\nassertion failed: deadline exceeded: {detail}s\n"
+                      "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; "
+                      "finished in {elapsed}s\n"),
+            "release build then unittest": ("    Finished `release` profile [optimized] target(s) in {elapsed}s\n"
+                                            "FAIL: test_deadline (Suite.test_deadline)\n"
+                                            "AssertionError: deadline exceeded: {detail}s\n"),
+            "pytest -q": pytest + "1 failed in {elapsed}s\n",
+            "pytest": pytest + "======== 1 failed, 2 passed, 1 warning in {elapsed}s {padding}\n",
+        }
+        for runner, output in outputs.items():
+            with self.subTest(runner=runner):
+                p = self.project(checks=[{"name": "suite", "run": "cat src/result; exit 1"}])
+                p.task(limits={"max_rounds": 4})
+                p.plan(worker={str(i): {"test_file": {"path": "src/result", "content": output.format(
+                    elapsed=f"0.0{i}", detail=detail, padding="=" * (10 - i))}}
+                    for i, detail in enumerate(("0.3", "0.5", "0.5", "0.5"), 1)})
+
+                rc, out = p.start()
+
+                self.assertEqual(rc, 4, out)
+                self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", None])
+
+    def test_direct_flutter_analyze_identifies_located_warnings_and_infos(self):
+        diagnostics = [("warning", "Unused import", "unused_import"),
+                       ("info", "Don't invoke 'print' in production code", "avoid_print")]
+        for severity, message, code in diagnostics:
+            with self.subTest(severity=severity):
+                p = self.project(checks=[{"name": "analyze", "run": "flutter analyze"}])
+                binary = os.path.join(p.stub, "flutter")
+                with open(binary, "w") as f:
+                    f.write("#!/bin/sh\ncat src/result\nexit 1\n")
+                os.chmod(binary, 0o755)
+                p.env["PATH"] = p.stub + os.pathsep + p.env["PATH"]
+                p.task(limits={"max_rounds": 4})
+                p.plan(worker={str(i): {"test_file": {"path": "src/result", "content":
+                    f"{severity} • {message} • lib/{file}.dart:2:1 • {code}\n\n"
+                    f"1 issue found. (ran in 0.{i}s)\n"}}
+                    for i, file in enumerate(("a", "b", "b", "b"), 1)})
+
+                rc, out = p.start()
+
+                self.assertEqual(rc, 4, out)
+                self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", None])
 
     def test_analyzer_info_and_warning_do_not_identify_a_packaging_failure(self):
         p = self.project(checks=[{"name": "build", "run": "cat src/result; exit 1"}])

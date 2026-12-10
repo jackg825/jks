@@ -341,6 +341,7 @@ with open({log!r}, "a") as f:
         self.assertIn("backend/T-1 needs_you [quota_rate_limit]", calls[0][2])
         self.assertEqual(calls[1][:2], ["send", "t-global"])
         self.assertIn("proto/T-1 finished: approved", calls[1][2])
+        self.assertNotIn("jks board", calls[1][2])
 
         # A newer single-repo orchestrator overrides --global for that repo,
         # and a newer backend orchestrator supersedes a stale feature registration.

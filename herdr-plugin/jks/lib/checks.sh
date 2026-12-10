@@ -86,7 +86,7 @@ if [ ! -f "$cj" ]; then
   note "- .jks/checks.json is missing: this project has no checks defined."
   failed checks-json
 elif ! jq -sj '
-  def text: type == "string" and length > 0 and index("\u0000") == null;
+  def text: type == "string" and test("[^[:space:]]") and index("\u0000") == null;
   if length == 1 then .[0].commands else null end
   | if type == "array" and all(.[]; (.name | text and (test("[/\r\n]") | not)) and (.run | text))
     then .[] | .name, "\u0000", .run, "\u0000"
@@ -98,9 +98,20 @@ fi
 identified=1
 evidence=$(git hash-object --no-filters "$fb") || identified=0
 failure_output() {
-  LC_ALL=C tr '\r' '\n' < "$1" | LC_ALL=C awk '
+  local direct_analyzer=0
+  [ "$2" = "flutter analyze" ] && direct_analyzer=1
+  LC_ALL=C tr '\r' '\n' < "$1" | LC_ALL=C awk -v direct_analyzer="$direct_analyzer" '
+    BEGIN {
+      count="[0-9]+ ((subtests )?(passed|failed)|skipped|deselected|xfailed|xpassed|errors?|warnings?)"
+      pytest_summary="^(=+ )?" count "(, " count ")* in [0-9.]+s( \\([0-9]+:[0-9]+:[0-9]+\\))?( =+)?$"
+    }
     /^(FAIL|ERROR): [^ ]+ \([^)]+\)|^FAILED [^ ]+::|^test [^ ]+ \.\.\. FAILED$|:[0-9]+:[[:space:]]*(fatal )?[Ee]rror/ { found=1 }
+    /^FAILED [^ ]+::/ { pytest_failed=1 }
+    pytest_failed && $0 ~ pytest_summary { sub(/^=+ /, ""); sub(/ in [0-9].*$/, "") }
+    /^[[:space:]]*Finished `(dev|test|release|bench)` profile \[[^]]+\] target\(s\) in ([0-9]+m )?[0-9.]+s$/ { sub(/ in ([0-9]+m )?[0-9.]+s$/, "") }
+    /^test result: (ok|FAILED)\. [0-9]+ passed; [0-9]+ failed; [0-9]+ ignored; [0-9]+ measured; [0-9]+ filtered out; finished in [0-9.]+s$/ { sub(/; finished in [0-9.]+s$/, "") }
     /^[[:space:]]*error (•|-) / && /:[0-9]+:[0-9]+ (•|-) / { found=1 }
+    direct_analyzer && /^[[:space:]]*(warning|info) (•|-) / && /:[0-9]+:[0-9]+ (•|-) [[:alnum:]_]+[[:space:]]*$/ { advice=1 }
     /^[[:space:]]*--> .+:[0-9]+:[0-9]+$/ && previous ~ /^error(\[[[:alnum:]]+\])?: / { found=1 }
     previous == "Failing tests:" && /^  .+\.dart: .+/ { found=1 }
     { previous=$0 }
@@ -109,16 +120,18 @@ failure_output() {
       sub(/^[0-9]+:[0-9][0-9] /, "")
     }
     /^Ran [0-9]+ tests? in [0-9.]+s$/ { sub(/ in [0-9.]+s$/, "") }
-    /^[0-9]+ issues? found\. \(ran in [0-9.]+s\)$/ { sub(/ \(ran in [0-9.]+s\)$/, "") }
+    /^[0-9]+ issues? found\. \(ran in [0-9.]+s\)$/ { issues=$1; sub(/ \(ran in [0-9.]+s\)$/, "") }
     { print }
-    END { exit !found }'
+    END { exit !(found || (advice && issues > 0)) }'
 }
+command_index=0
 while IFS= read -r -d '' name && IFS= read -r -d '' cmd; do
+  command_index=$((command_index + 1))
   log="$dir/checks/$name.log"
   if ! bash -c "$cmd" </dev/null > "$log" 2>&1; then
     # A marker establishes failure; compare the whole log so a shared header cannot hide changed details.
-    if digest=$(failure_output "$log" | git hash-object --stdin); then
-      evidence="$evidence"$'\n'"$name $digest"
+    if digest=$(failure_output "$log" "$cmd" | git hash-object --stdin); then
+      evidence="$evidence"$'\n'"$command_index $name $digest"
     else
       identified=0
     fi

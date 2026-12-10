@@ -120,7 +120,7 @@ tell() {  # tell <summary> [sound] [kind]
   if [ "$sound" = request ]; then
     msg="jks event: $project/$task needs_you${kind:+ [$kind]}: $summary. Run 'jks show $project/$task --json' to triage."
   else
-    msg="jks event: $project/$task finished: $summary. Run 'jks board' and decide the next step."
+    msg="jks event: $project/$task finished: $summary."
   fi
   if [ "${HERDR_ENV:-}" = 1 ]; then
     herdr notification show "$project/$task: $summary" --sound "$sound" >/dev/null 2>&1 || true
