@@ -253,6 +253,7 @@ herdr-app do layout.switch --name jks
 - `jks daemon start|status|stop|run`（選用常駐排程器）：啟動 Rust 常駐引擎 `jksd`，透過 `$JKS_HOME/jksd.sock` 集中序列化 SQLite WAL 寫入、自動持續派工排隊票與清理過期租約，並即時推送 `jks watch` 事件；未啟動時（或設定 `JKS_NO_DAEMON=1`）所有指令會自動透明回退為直連 SQLite。
 - `jks board`：現在在跑的、等你的（附失敗分類標籤）。
 - `jks watch [--since <事件編號>] [--feature <功能>] [--json] [--once]`：從游標串流或讀取新事件，供外部協調者反應狀態變化而不必輪詢 `jks board`。
+- Codex 協調者的 `--mode plan` 從看板快照、票據與失敗紀錄規劃。取得快照時會保留租約原狀，一般 `jks board` 仍會回收過期租約。
 - `jks show <票> [--json]`：狀態、每輪結果、最近事件，以及失敗分類（`kind`）與遮蔽金鑰後的診斷摘錄（`diagnostic`）。
 - 在 Herdr App（`hc`）或 `herdr` 內啟動 `jks orch`（含 `--feature <F-id>` 與 `--global`）會自動把終端機／窗格註冊進 `state.db`，成員 repo 的票結束或轉入 `needs_you` 時會透過 `hc send` 或 `herdr agent prompt` 喚醒對應協調者進行有界分診。
 - 完整輸出在 `.jks/tasks/<票號>/run.log`。
@@ -391,7 +392,7 @@ jks 讀的是主 checkout 的 `.jks/tasks/<票號>/task.json`（外部版面是 
 
 ### 用執行腳本跑專案指令
 
-工作者與審查者跑 `checks.json` 裡定義的任何指令，都透過同一支腳本：
+工作者在開發時選跑與變更相關的檢查，交件後由腳本關卡跑完 `commands` 清單。驗收條件標有 `exercise: true`，或單靠測試無法證明結果時，審查者要實際操作產品。兩個角色都用下面的腳本執行設定好的指令。
 
 ```bash
 bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
@@ -418,7 +419,7 @@ bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <名稱> [參數…]
 | `JKS_HOME` | 狀態、worktree 與外部版面專案目錄（`projects/`）的位置 | `~/.local/share/jks` |
 | `JKS_TEMPLATE` | 外部版面用的專案範本（`jks setup` 的來源與角色檔） | jks 安裝目錄的 `project-template/` |
 | `JKS_AGY_DEFAULT_AGENT` | 設為 `1` 時連專案內版面也不傳 `--agent`，改由外部注入角色 | 未設 |
-| `JKS_FRESH_REWORK` | 設為 `1` 時每一輪退回都開新對話並參考上輪 `impl-notes`；未設時僅在連續兩輪相同失敗自動重開新對話 | 未設 |
+| `JKS_FRESH_REWORK` | 設為 `1` 時每輪退回都開新對話，並參考上輪 `impl-notes`。預設僅在連續兩輪出現相同失敗時重開。兩次失敗只知道檢查名稱相同、缺乏相同錯誤的證據時，沿用目前對話。 | 未設 |
 | `JKS_RUN_MAX_LINES` | `run.sh` 預設最多印出幾行，超過則截斷並將完整輸出寫入 log 檔（`0` 表示不限制） | `200` |
 | `JKS_PRINT_TIMEOUT` | 單次模型呼叫的時限 | `60m` |
 | `JKS_NO_DAEMON` | 設為 `1` 時不連常駐排程器，所有指令直連 SQLite | 未設定 |

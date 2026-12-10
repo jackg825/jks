@@ -220,8 +220,9 @@ capped() {
   human "cost cap reached: \$$(printf '%.2f' "$total") of \$$cap after $1 in round $round; raise limits.max_cost_usd or tell the worker what to drop" "" cost_cap
 }
 failsig() {
-  printf '%s\n' "$1" > "$dir/fail.r$round.sig"
-  if [ -f "$dir/fail.r$((round - 1)).sig" ] && cmp -s "$dir/fail.r$round.sig" "$dir/fail.r$((round - 1)).sig"; then
+  local sig=${2-$1}
+  printf '%s\n' "$sig" > "$dir/fail.r$round.sig"
+  if [ -n "$sig" ] && [ "$round" -gt 1 ] && cmp -s "$dir/fail.r$round.sig" "$dir/fail.r$((round - 1)).sig"; then
     same=1
     st event --project "$project" --task "$task" --type same-failure --detail "round $round: $(printf '%s' "$1" | tr '\n' ' ')"
   fi
@@ -322,7 +323,7 @@ while [ "$round" -le "$max" ]; do
     st event --project "$project" --task "$task" --type checks-failed --detail "round $round: ${names% }" \
       --evidence "$PWD/$dir/checks.feedback.md" --artifact "$PWD/$dir/checks.feedback.md" \
       --kind auto --context checks
-    failsig "$(cat "$dir/checks/failed.txt" 2>/dev/null)"
+    failsig "${names% }" "$(cat "$dir/checks/failure.sig" 2>/dev/null)"
     last_fail_source=checks
     round=$((round + 1)); continue
   fi

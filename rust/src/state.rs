@@ -103,6 +103,9 @@ pub enum StateCmd {
     Board {
         #[arg(long)]
         json: bool,
+        /// Show recorded state without reconciling expired leases.
+        #[arg(long)]
+        snapshot: bool,
     },
     Report {
         #[arg(long, default_value_t = 24)]
@@ -1252,10 +1255,12 @@ pub fn run_state_cmd(
             out.println(&serde_json::to_string(&rows).unwrap());
             Ok(0)
         }
-        StateCmd::Board { json } => {
-            db.execute_batch("BEGIN IMMEDIATE")?;
-            let _ = expire(db)?;
-            db.execute_batch("COMMIT")?;
+        StateCmd::Board { json, snapshot } => {
+            if !snapshot {
+                db.execute_batch("BEGIN IMMEDIATE")?;
+                let _ = expire(db)?;
+                db.execute_batch("COMMIT")?;
+            }
             let t_now = now_epoch();
             let mut stmt = db.prepare(&format!(
                 "SELECT {} FROM runs WHERE state='active' ORDER BY project, task",

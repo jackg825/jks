@@ -398,6 +398,28 @@ with open({log!r}, "a") as f:
 
 
 class OrchPermissionModesAndCodex(MultiBase):
+    def test_codex_plan_board_leaves_expired_leases_for_normal_reconciliation(self):
+        w = self.workspace(harness="codex")
+        repo = w.add_repo("alpha")
+        feat = w.ok("feature", "new", "Plan snapshot").strip()
+        ref, _ = w.ticket("alpha")
+        w.ok("state", "task", "set", ref, "--force", "--status", "running")
+        w.ok("state", "run", "start", "--project", "alpha", "--task", ref.split("/")[1],
+             "--role", "worker", "--kind", "pipeline", "--lease-sec=-10")
+
+        for scope in ([], ["--global"], ["--feature", feat]):
+            with self.subTest(scope=scope):
+                w.ok("orch", "--mode", "plan", *scope, cwd=repo if not scope else w.ws)
+                prompt = w.calls()[-1]["prompt"]
+                self.assertIn("ACTIVE RUNS (1/", prompt)
+                self.assertIn("snapshot on each turn", prompt)
+                self.assertNotIn("Re-run 'jks board'", prompt)
+                self.assertEqual(json.loads(w.ok("task", "show", ref, "--json"))["task"]["status"], "running")
+
+        board = json.loads(w.ok("board", "--json"))
+        self.assertEqual(len(board["interrupted"]), 1)
+        self.assertEqual(board["counts"]["status"]["needs_you"], 1)
+
     def test_orch_modes_and_env_override_for_agy_and_claude(self):
         w = self.workspace(harness="agy")
         w.add_repo("alpha")

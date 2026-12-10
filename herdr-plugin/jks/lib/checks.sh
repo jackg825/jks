@@ -3,6 +3,8 @@
 set -uo pipefail
 task=${1:?}
 dir=.jks/tasks/$task
+signature="$dir/checks/failure.sig"
+rm -f "$signature"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 tj=$(cfg_file "tasks/$task/task.json")
 base=$(jq -er '.base_ref' "$tj") || exit 1
@@ -78,19 +80,44 @@ if [ "$(jq -r '.verify.allow_silencers // false' "$tj" 2>/dev/null)" != true ] &
   done < <(bash "$JKS_PLUGIN_ROOT/lib/silencers.sh" --range "$base"...HEAD)
 fi
 
+if [ ! -f "$cj" ]; then
+  note "- .jks/checks.json is missing: this project has no checks defined."
+  failed checks-json
+fi
+identified=1
+evidence=$(git hash-object --no-filters "$fb") || identified=0
+failure_output() {
+  LC_ALL=C tr '\r' '\n' < "$1" | LC_ALL=C awk '
+    /^(FAIL|ERROR): [^ ]+ \([^)]+\)|^FAILED [^ ]+::|^test [^ ]+ \.\.\. FAILED$|:[0-9]+:[[:space:]]*(fatal )?[Ee]rror/ { found=1 }
+    /^[[:space:]]*error (•|-) / && /:[0-9]+:[0-9]+ (•|-) / { found=1 }
+    /^[[:space:]]*--> .+:[0-9]+:[0-9]+$/ && previous ~ /^error(\[[[:alnum:]]+\])?: / { found=1 }
+    previous == "Failing tests:" && /^  .+\.dart: .+/ { found=1 }
+    { previous=$0 }
+    /^[0-9]+:[0-9][0-9] \+[0-9]+( [~-][0-9]+)*: / {
+      if (/\.dart: .+ \[E\][[:space:]]*$/) found=1
+      sub(/^[0-9]+:[0-9][0-9] /, "")
+    }
+    /^Ran [0-9]+ tests? in [0-9.]+s$/ { sub(/ in [0-9.]+s$/, "") }
+    /^[0-9]+ issues? found\. \(ran in [0-9.]+s\)$/ { sub(/ \(ran in [0-9.]+s\)$/, "") }
+    { print }
+    END { exit !found }'
+}
 if [ -f "$cj" ]; then
   while IFS=$(printf '\t') read -r name cmd; do
     [ -n "$name" ] || continue
     log="$dir/checks/$name.log"
     if ! bash -c "$cmd" > "$log" 2>&1; then
+      # A marker establishes failure; compare the whole log so a shared header cannot hide changed details.
+      if digest=$(failure_output "$log" | git hash-object --stdin); then
+        evidence="$evidence"$'\n'"$name $digest"
+      else
+        identified=0
+      fi
       note "- Check '$name' failed (\`$cmd\`). Last lines of $log:"
       tail -n "${JKS_CHECK_TAIL:-30}" "$log" | sed 's/^/    /' >> "$fb"
       failed "$name"
     fi
   done < <(jq -r '.commands[] | [.name, .run] | @tsv' "$cj")
-else
-  note "- .jks/checks.json is missing: this project has no checks defined."
-  failed checks-json
 fi
 sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
@@ -156,4 +183,7 @@ if jq -e '.tests.paths | length > 0' "$cj" >/dev/null 2>&1; then
     | {file: .[0], change: {M: "modified", R: "renamed", D: "deleted"}[.[1]], removed_lines: (.[2] | tonumber)}]' > "$dir/test-changes.json"
 fi
 jq -n --arg s "$ff" '{status: $s, files: $ARGS.positional}' --args ${tfiles[@]+"${tfiles[@]}"} > "$dir/fail-first.json"
+if [ "$fail" = 1 ] && [ "$identified" = 1 ]; then
+  printf 'checks %s\n' "$evidence" > "$signature"
+fi
 exit "$fail"

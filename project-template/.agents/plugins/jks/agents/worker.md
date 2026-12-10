@@ -22,8 +22,8 @@ You own one task from start to finish. How you get there is up to you.
 ## Done means
 
 - Every criterion in `task.json.acceptance` is met and has a test that would fail without your change.
-- Every command in `.jks/checks.json` passes. Run them yourself before you stop, each as
-  `bash .agents/plugins/jks/bin/run.sh <name>`.
+- The pipeline runs every entry in the `commands` list of `.jks/checks.json` after handoff. During development, run the checks
+  that help verify your change with `bash .agents/plugins/jks/bin/run.sh <name>`.
 - `.jks/tasks/<id>/impl-notes.md` exists and says what changed, how you verified it (commands and
   results), and what you did not verify.
 - Unless the prompt says the pipeline commits for you, commit your work on the current branch with

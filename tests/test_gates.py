@@ -499,10 +499,49 @@ class HarnessFailure(Base):
 
 
 class SameFailure(Base):
-    def test_same_check_failure_twice_asks_for_premise(self):
-        p = self.project(checks=[{"name": "lint", "run": "test ! -e src/bad.txt"}])
+    def test_different_failed_tests_in_one_check_keep_the_worker_session(self):
+        p = self.project(checks=[{"name": "tests", "run": "cat src/result; echo '1 test failed'; exit 1"}])
         p.task()
-        p.plan(worker={"default": {"commit": ["src/bad.txt"]}})
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content": f"FAIL: {test} (Suite.{test})\n"}}
+                       for i, test in enumerate(("test_a", "test_b", "test_c"), 1)})
+
+        rc, out = p.start(env={"JKS_CHECK_TAIL": "1"})
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
+        self.assertNotIn("## Premise", p.calls()[2]["prompt"])
+        self.assertEqual(p.events("same-failure"), [])
+        self.assertEqual(p.events("fresh-rework"), [])
+
+    def test_check_without_a_failure_diagnostic_keeps_the_worker_session(self):
+        p = self.project(checks=[{"name": "tests", "run": "echo 'Starting tests'; exit 1"}])
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
+        self.assertEqual(p.events("same-failure"), [])
+
+    def test_common_error_footer_does_not_identify_different_failures(self):
+        cmd = "cat src/result; echo 'error: command failed'; exit 1"
+        p = self.project(checks=[{"name": "tests", "run": cmd}])
+        p.task()
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content": f"Typecheck mismatch for {path}\n"}}
+                       for i, path in enumerate(("src/a", "src/b", "src/c"), 1)})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
+        self.assertEqual(p.events("same-failure"), [])
+
+    def test_same_check_failure_twice_asks_for_premise(self):
+        p = self.project(checks=[{"name": "tests", "run": "cat src/result; exit 1"}])
+        p.task()
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content":
+                       f"FAIL: test_app (Suite.test_app)\nRan 1 test in 0.00{i}s\nFAILED (failures=1)\n"}}
+                       for i in range(1, 4)})
 
         rc, out = p.start()
 
@@ -511,9 +550,56 @@ class SameFailure(Base):
         self.assertEqual(len(prompts), 3)
         self.assertNotIn("## Premise", prompts[1])
         self.assertIn("## Premise", prompts[2])
-        self.assertEqual(p.events("same-failure"), ["round 2: lint", "round 3: lint"])
-        self.assertEqual(p.events("checks-failed")[0], "round 1: lint")
-        self.assertEqual(p.read("fail.r1.sig"), "lint\n")
+        self.assertEqual(p.events("same-failure"), ["round 2: tests", "round 3: tests"])
+        self.assertEqual(p.events("checks-failed")[0], "round 1: tests")
+        self.assertEqual(p.read("fail.r1.sig"), p.read("fail.r2.sig"))
+
+    def test_rust_and_flutter_failures_keep_their_locations_or_test_names(self):
+        examples = {
+            "rustc": "error[E0308]: mismatched types\n --> src/{name}.rs:2:7",
+            "flutter analyze": ("  error • Undefined name 'count' • lib/{name}.dart:4:3 • undefined_identifier\n"
+                                "1 issue found. (ran in {i}.1s)"),
+            "flutter test": "00:0{i} +0 -1: expected value [E]\nFailing tests:\n  test/{name}_test.dart: expected value",
+        }
+        for runner, output in examples.items():
+            with self.subTest(runner=runner):
+                p = self.project(checks=[{"name": "check", "run": "cat src/result; exit 1"}])
+                p.task(limits={"max_rounds": 4})
+                p.plan(worker={str(i): {"test_file": {"path": "src/result", "content": output.format(name=name, i=i) + "\n"}}
+                               for i, name in enumerate(("a", "b", "b", "b"), 1)})
+
+                rc, out = p.start()
+
+                self.assertEqual(rc, 4, out)
+                self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", None])
+
+    def test_rustc_location_alone_does_not_identify_the_type_mismatch(self):
+        p = self.project(checks=[{"name": "build", "run": "cat src/result; exit 1"}])
+        p.task()
+        prefix = "error[E0308]: mismatched types\n --> src/main.rs:2:7\n"
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content":
+                       prefix + f"  |       ^^^^^ expected `i8`, found `{ty}`\n"}}
+                       for i, ty in enumerate(("bool", "f64", "char"), 1)})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
+        self.assertEqual(p.events("same-failure"), [])
+
+    def test_analyzer_info_and_warning_do_not_identify_a_packaging_failure(self):
+        p = self.project(checks=[{"name": "build", "run": "cat src/result; exit 1"}])
+        p.task(limits={"max_rounds": 4})
+        advice = ("  info • Use const • lib/app.dart:4:3 • prefer_const_constructors\n"
+                  "  warning • Unused import • lib/app.dart:2:1 • unused_import\n")
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content": advice + f"Packaging failed: {why}\n"}}
+                       for i, why in enumerate(("missing asset", "missing icon", "missing icon", "missing icon"), 1)})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", "stub-session"])
+        self.assertEqual(p.events("same-failure"), [])
 
     def test_same_review_failure_twice_asks_for_premise(self):
         p = self.project()

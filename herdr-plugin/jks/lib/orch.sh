@@ -84,7 +84,6 @@ if [ -n "$feature" ] || [ "$global" = 1 ]; then
     orch_scope="*"
   fi
   proj_info=$(st projects)
-  board_info=$(st board)
 
   resolve_settings() {
     if [ -f "$jks_home/settings/$1" ]; then
@@ -119,6 +118,14 @@ body=$(awk 'f >= 2 { print } /^---$/ { f++ }' "$role")
 rules=""
 [ -f "$rules_file" ] && rules="$(cat "$rules_file")"$'\n\n'
 
+board_refresh=""
+if [ "$harness/$raw_mode" = codex/plan ]; then
+  board_info=$(st board --snapshot)
+elif [ "$layout" = global ]; then
+  board_info=$(st board)
+  board_refresh=$'\n\n'"Re-run 'jks board'${feature:+ and 'jks feature show $feature'} at the start of each turn. Ask what to work on or triage any waiting items."
+fi
+
 if [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ]; then
   st orch register --project "$orch_scope" --backend hc --target "$HC_TERMINAL_ID" --pid "$$" >/dev/null 2>&1 || true
   export JKS_ORCH_TERMINAL="$HC_TERMINAL_ID"
@@ -138,9 +145,7 @@ $feat_info
 $proj_info
 
 ## Current board
-$board_info
-
-Re-run 'jks board' and 'jks feature show $feature' at the start of each turn. Ask what to work on or triage any waiting items."
+$board_info$board_refresh"
 elif [ "$global" = 1 ]; then
   context="Mode: global. You are coordinating across all registered repositories under $jks_home/projects/. Always use <project>/<task> refs, pass '--repo <path>' to 'jks new', and start specific tickets with 'jks start <project>/<task>' or 'jks tick'. Never edit repository source files or contract snapshots under \$JKS_HOME/features/*/contract/.
 
@@ -151,9 +156,7 @@ $proj_info
 $feat_list
 
 ## Current board
-$board_info
-
-Re-run 'jks board' at the start of each turn. Ask what to work on or triage any waiting items."
+$board_info$board_refresh"
 fi
 
 export JKS_ROLE=orchestrator JKS_LAYOUT=$layout
@@ -225,11 +228,10 @@ case "$harness" in
     if [ -n "$context" ]; then
       prompt="$body"$'\n\n'"${rules}${context}"
       if [ "$raw_mode" = plan ]; then
-        prompt="$prompt"$'\n\n'"Mode: plan (read-only). Do not modify files or run state-mutating commands; inspect code and propose a plan using the board snapshot above."
+        prompt="$prompt"$'\n\n'"Mode: plan (read-only). Do not modify files or run state-mutating commands. Use the board snapshot, tickets and relevant failure artifacts to propose a plan."
       fi
     elif [ "$raw_mode" = plan ]; then
-      board_info=$(st board)
-      prompt="$body"$'\n\n'"${rules}Mode: plan (read-only) for project $project (repo: $top, $layout layout: $cfg_dir). Do not modify files or run state-mutating commands; inspect code and propose a ticket plan.
+      prompt="$body"$'\n\n'"${rules}Mode: plan (read-only) for project $project (repo: $top, $layout layout: $cfg_dir). Do not modify files or run state-mutating commands. Use the board snapshot, tickets and relevant failure artifacts to propose a plan.
 
 ## Current board
 $board_info"

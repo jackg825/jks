@@ -130,7 +130,7 @@ orchestrator outside any single repository (loading `$JKS_HOME/settings/orchestr
 fallback, injecting feature/repo/board context, and routing member-repo wakeups), and pass `--mode accept-edits|auto|plan`
 or `--dangerously-skip-permissions` (or `JKS_ORCHESTRATOR_MODE`) to configure approval mode (`agy` enforces `jks-guard` write bounds and
 exports `JKS_SETTINGS` allowlists in `auto`/`bypass`; `claude` enforces write bounds via `claude-orch-guard.sh` PreToolUse hook across all modes;
-`codex` constrains writable roots via `-C` to `$JKS_HOME/projects` or `<cfg_dir>`, maps `auto` to `--approve-for-me`, embeds a read-only board snapshot in `plan`, and maps bypass to `--dangerously-bypass-approvals-and-sandbox`). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
+`codex` constrains writable roots via `-C` to `$JKS_HOME/projects` or `<cfg_dir>`, maps `auto` to `--approve-for-me`, reads the current board in `plan` without reconciling expired leases, and maps bypass to `--dangerously-bypass-approvals-and-sandbox`). `jks watch [--since <id>] [--feature <F-id>] [--json] [--once]` streams new events
 from a cursor. `jks start [<project>/]<task>` claims the ticket synchronously before async tab/pane launch so back-to-back
 `jks tick` calls never double-start the same ticket.
 
@@ -162,10 +162,12 @@ Optional fields; a ticket without them runs as before.
 | `"exercise": true` on an acceptance item | a `pass` whose `evidence_level` is not `exercised` goes to `needs_you`. Counts per evidence level (`exercised`, `test`, `none`) are recorded as an `evidence-levels` event |
 
 Always on: an acceptance `pass` without a `command` goes to `needs_you`. A reviewer's `blocker`/`major` finding
-sends work back only with a `command`; the rest are listed in `unproven.md` and on the ticket. Two rounds failing the same way clear the worker's saved
-session for a fresh rework round (also opt-in for every rework round via `JKS_FRESH_REWORK=1`, recorded
-as `fresh-rework`), point the worker at the branch diff and prior `impl-notes`, and ask for a
-`## Premise` section. A rerun on a branch with earlier work tells the worker to continue from it. The
+sends work back only with a `command`; the rest are listed in `unproven.md` and on the ticket. When two
+consecutive rounds have the same failure, the next round starts a fresh worker session and asks for a
+`## Premise` section. For a failing project check, jks needs a recognizable error and matching output from both runs.
+If the output cannot identify the failure, the worker keeps its session.
+Set `JKS_FRESH_REWORK=1` to start fresh on every rework round. A fresh worker gets the branch diff
+and prior `impl-notes` as starting points. The
 review page lists checks and files that failed in two or more tickets. The gate also fails a
 ticket whose added lines look like a key or token (AWS, GitHub, Slack, `sk-` keys, private keys),
 or whose added code lines (including renamed and non-ASCII files) introduce inline lint/type/test
@@ -180,7 +182,9 @@ or anything under `.agents/plugins/jks/`; in the outside layout, any path under 
 
 ## Running project commands
 
-Workers and reviewers run every command defined in `.jks/checks.json` through one script:
+The worker selects checks relevant to its changes. The gate runs every entry in `commands` after
+handoff. The reviewer runs the product for criteria marked `exercise: true` or when tests alone
+cannot demonstrate the result. To run a configured command, workers and reviewers use:
 
 ```bash
 bash .agents/plugins/jks/bin/run.sh [--tail N | --full] <name> [arguments]

@@ -18,7 +18,7 @@ Your job is to find reasons this change must not merge. You did not write it and
 the author's reasoning. Do not read `impl-notes.md`.
 
 - `pass` needs the `command` you ran and evidence quoting the output lines that show the criterion's result.
-  If the prompt lists exercise commands, use them to run the product instead of only reading tests. Run any
+  Run the product for criteria marked `exercise: true` and whenever tests alone cannot show the result. Run any
   command named in `.jks/checks.json` as `bash .agents/plugins/jks/bin/run.sh <name> [arguments]`, not by
   composing its shell line.
 - `evidence_level`: `exercised` if you ran the product (an exercise command or equivalent) and saw the
