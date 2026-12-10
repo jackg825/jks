@@ -383,6 +383,53 @@ class Protected(Base):
         self.assertEqual(p.read("checks/failed.txt").split(), ["mainonly", "protected"])
 
 
+class ConfiguredChecks(Base):
+    def test_stdin_reader_cannot_consume_the_next_check(self):
+        p = self.project(checks=[{"name": "reader", "run": "cat"}, {"name": "required", "run": "false"}])
+        p.task(limits={"max_rounds": 1})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.read("checks/reader.log"), "")
+        self.assertEqual(p.read("checks/failed.txt"), "required\n")
+
+    def test_multiline_commands_keep_literal_backslashes_and_run_in_order(self):
+        p = self.project(checks=[{"name": "one", "run": "printf '%s' 'a\\b'\nprintf '\\tend'"},
+                                 {"name": "two", "run": "echo first > \"$STUB_DIR/order\""},
+                                 {"name": "two", "run": "cat \"$STUB_DIR/order\" && echo second"}])
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.read("checks/one.log"), "a\\b\tend")
+        self.assertEqual(p.read("checks/two.log"), "first\nsecond\n")
+
+    def test_invalid_command_lists_block_review_before_running_any_check(self):
+        for config in ('{"commands":', '{}', '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}'):
+            with self.subTest(config=config):
+                p = self.project()
+                p.write(".jks/checks.json", config)
+                p.task(limits={"max_rounds": 1})
+
+                rc, out = p.start()
+
+                self.assertEqual(rc, 4, out)
+                self.assertEqual([c["role"] for c in p.calls()], ["worker"])
+                self.assertEqual(p.read("checks/failed.txt"), "checks-json\n")
+                self.assertFalse(os.path.exists(os.path.join(p.tdir(), "checks/first.log")))
+
+    def test_empty_list_reaches_review(self):
+        p = self.project(checks=[])
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.status(), "review")
+
+
 class TestChanges(Base):
     def project_with_test(self):
         p = self.project(tests=FailFirst.TESTS)

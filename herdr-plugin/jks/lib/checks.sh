@@ -80,8 +80,19 @@ if [ "$(jq -r '.verify.allow_silencers // false' "$tj" 2>/dev/null)" != true ] &
   done < <(bash "$JKS_PLUGIN_ROOT/lib/silencers.sh" --range "$base"...HEAD)
 fi
 
+manifest=$(mktemp) || exit 1
+trap 'rm -f "$manifest"' EXIT
 if [ ! -f "$cj" ]; then
   note "- .jks/checks.json is missing: this project has no checks defined."
+  failed checks-json
+elif ! jq -sj '
+  def text: type == "string" and length > 0 and index("\u0000") == null;
+  if length == 1 then .[0].commands else null end
+  | if type == "array" and all(.[]; (.name | text and (test("[/\r\n]") | not)) and (.run | text))
+    then .[] | .name, "\u0000", .run, "\u0000"
+    else error("expected an array of named commands") end' "$cj" > "$manifest"; then
+  : > "$manifest"
+  note "- Invalid .jks/checks.json: commands must be an array of named shell commands."
   failed checks-json
 fi
 identified=1
@@ -102,23 +113,21 @@ failure_output() {
     { print }
     END { exit !found }'
 }
-if [ -f "$cj" ]; then
-  while IFS=$(printf '\t') read -r name cmd; do
-    [ -n "$name" ] || continue
-    log="$dir/checks/$name.log"
-    if ! bash -c "$cmd" > "$log" 2>&1; then
-      # A marker establishes failure; compare the whole log so a shared header cannot hide changed details.
-      if digest=$(failure_output "$log" | git hash-object --stdin); then
-        evidence="$evidence"$'\n'"$name $digest"
-      else
-        identified=0
-      fi
-      note "- Check '$name' failed (\`$cmd\`). Last lines of $log:"
-      tail -n "${JKS_CHECK_TAIL:-30}" "$log" | sed 's/^/    /' >> "$fb"
-      failed "$name"
+while IFS= read -r -d '' name && IFS= read -r -d '' cmd; do
+  log="$dir/checks/$name.log"
+  if ! bash -c "$cmd" </dev/null > "$log" 2>&1; then
+    # A marker establishes failure; compare the whole log so a shared header cannot hide changed details.
+    if digest=$(failure_output "$log" | git hash-object --stdin); then
+      evidence="$evidence"$'\n'"$name $digest"
+    else
+      identified=0
     fi
-  done < <(jq -r '.commands[] | [.name, .run] | @tsv' "$cj")
-fi
+    note "- Check '$name' failed (\`$cmd\`). Last lines of $log:"
+    tail -n "${JKS_CHECK_TAIL:-30}" "$log" | sed 's/^/    /' >> "$fb"
+    failed "$name"
+  fi
+done < "$manifest"
+rm -f "$manifest"
 sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
 ff=not_configured tfiles=() ff_tmp="" ff_pid=""
