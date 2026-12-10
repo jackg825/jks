@@ -85,9 +85,9 @@ trap 'rm -f "$manifest"' EXIT
 if [ ! -f "$cj" ]; then
   note "- .jks/checks.json is missing: this project has no checks defined."
   failed checks-json
-elif ! jq -sj '
+elif ! jq -Rsj '
   def text: type == "string" and test("[^[:space:]]") and index("\u0000") == null;
-  if length == 1 then .[0].commands else null end
+  if index("\u0000") == null then fromjson.commands else null end
   | if type == "array" and all(.[]; (.name | text and (test("[/\r\n]") | not)) and (.run | text))
     then .[] | .name, "\u0000", .run, "\u0000"
     else error("expected an array of named commands") end' "$cj" > "$manifest"; then
@@ -100,14 +100,15 @@ evidence=$(git hash-object --no-filters "$fb") || identified=0
 failure_output() {
   local direct_analyzer=0
   [ "$2" = "flutter analyze" ] && direct_analyzer=1
+  # Some awks truncate a line at NUL, losing the bytes that distinguish two failures.
+  LC_ALL=C tr -d '\000' < "$1" | cmp -s "$1" - || return 1
   LC_ALL=C tr '\r' '\n' < "$1" | LC_ALL=C awk -v direct_analyzer="$direct_analyzer" '
     BEGIN {
       count="[0-9]+ ((subtests )?(passed|failed)|skipped|deselected|xfailed|xpassed|errors?|warnings?)"
       pytest_summary="^(=+ )?" count "(, " count ")* in [0-9.]+s( \\([0-9]+:[0-9]+:[0-9]+\\))?( =+)?$"
     }
     /^(FAIL|ERROR): [^ ]+ \([^)]+\)|^FAILED [^ ]+::|^test [^ ]+ \.\.\. FAILED$|:[0-9]+:[[:space:]]*(fatal )?[Ee]rror/ { found=1 }
-    /^FAILED [^ ]+::/ { pytest_failed=1 }
-    pytest_failed && $0 ~ pytest_summary { sub(/^=+ /, ""); sub(/ in [0-9].*$/, "") }
+    $0 ~ pytest_summary { sub(/^=+ /, ""); sub(/ in [0-9].*$/, "") }
     /^[[:space:]]*Finished `(dev|test|release|bench)` profile \[[^]]+\] target\(s\) in ([0-9]+m )?[0-9.]+s$/ { sub(/ in ([0-9]+m )?[0-9.]+s$/, "") }
     /^test result: (ok|FAILED)\. [0-9]+ passed; [0-9]+ failed; [0-9]+ ignored; [0-9]+ measured; [0-9]+ filtered out; finished in [0-9.]+s$/ { sub(/; finished in [0-9.]+s$/, "") }
     /^[[:space:]]*error (•|-) / && /:[0-9]+:[0-9]+ (•|-) / { found=1 }

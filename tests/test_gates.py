@@ -407,7 +407,8 @@ class ConfiguredChecks(Base):
         self.assertEqual(p.read("checks/two.log"), "first\nsecond\n")
 
     def test_invalid_command_lists_block_review_before_running_any_check(self):
-        for config in ('{"commands":', '{}', '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}',
+        for config in ('{"commands":', '{}', '{"commands":[]}\0trailing garbage',
+                       '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}',
                        json.dumps({"commands": [{"name": " ", "run": "true"}]}),
                        json.dumps({"commands": [{"name": "spaces", "run": " \t\n"}]})):
             with self.subTest(config=config):
@@ -586,6 +587,19 @@ class SameFailure(Base):
         self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session"])
         self.assertEqual(p.events("same-failure"), [])
 
+    def test_binary_diagnostics_keep_the_worker_session(self):
+        p = self.project(checks=[{"name": "tests", "run": "cat src/result; exit 1"}])
+        p.task(limits={"max_rounds": 4})
+        p.plan(worker={str(i): {"test_file": {"path": "src/result", "content":
+                      f"FAIL: check (Suite.check)\ndetails: \0{detail}\n"}}
+                       for i, detail in enumerate(("first", "second", "second", "second"), 1)})
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual([c["resume"] for c in p.calls()], [None, "stub-session", "stub-session", "stub-session"])
+        self.assertEqual(p.events("same-failure"), [])
+
     def test_common_error_footer_does_not_identify_different_failures(self):
         cmd = "cat src/result; echo 'error: command failed'; exit 1"
         p = self.project(checks=[{"name": "tests", "run": cmd}])
@@ -660,8 +674,9 @@ class SameFailure(Base):
             "release build then unittest": ("    Finished `release` profile [optimized] target(s) in {elapsed}s\n"
                                             "FAIL: test_deadline (Suite.test_deadline)\n"
                                             "AssertionError: deadline exceeded: {detail}s\n"),
-            "pytest -q": pytest + "1 failed in {elapsed}s\n",
-            "pytest": pytest + "======== 1 failed, 2 passed, 1 warning in {elapsed}s {padding}\n",
+            "pytest -q": ".     [100%]\n1 passed in {elapsed}s\n" + pytest + "1 failed in {elapsed}s\n",
+            "pytest": ("test_first.py .     [100%]\n\n======== 1 passed in {elapsed}s {padding}\n" +
+                       pytest + "======== 1 failed, 2 passed, 1 warning in {elapsed}s {padding}\n"),
         }
         for runner, output in outputs.items():
             with self.subTest(runner=runner):
