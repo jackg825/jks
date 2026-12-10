@@ -406,6 +406,17 @@ class ConfiguredChecks(Base):
         self.assertEqual(p.read("checks/one.log"), "a\\b\tend")
         self.assertEqual(p.read("checks/two.log"), "first\nsecond\n")
 
+    def test_command_preserves_multibyte_text_at_a_read_boundary(self):
+        p = self.project()
+        config = json.dumps({"commands": [{"name": "unicode", "run": "printf '%s' '測試'"}]}, ensure_ascii=False)
+        p.write(".jks/checks.json", " " * (4093 - config.index("測")) + config)
+        p.task()
+
+        rc, out = p.start()
+
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(p.read("checks/unicode.log"), "測試")
+
     def test_invalid_command_lists_block_review_before_running_any_check(self):
         for config in ('{"commands":', '{}', '{"commands":[]}\0trailing garbage',
                        '{"commands":[{"name":"first","run":"true"},{"name":"bad"}]}',

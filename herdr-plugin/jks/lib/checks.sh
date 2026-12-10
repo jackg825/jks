@@ -82,15 +82,17 @@ fi
 
 manifest=$(mktemp) || exit 1
 trap 'rm -f "$manifest"' EXIT
+# read -d '' succeeds at a NUL. At EOF it leaves the whole file available to the JSON parser.
+config=""
 if [ ! -f "$cj" ]; then
   note "- .jks/checks.json is missing: this project has no checks defined."
   failed checks-json
-elif ! jq -Rsj '
+elif LC_ALL=C IFS= read -r -d '' config < "$cj" || ! printf '%s' "$config" | jq -sj '
   def text: type == "string" and test("[^[:space:]]") and index("\u0000") == null;
-  if index("\u0000") == null then fromjson.commands else null end
+  if length == 1 then .[0].commands else null end
   | if type == "array" and all(.[]; (.name | text and (test("[/\r\n]") | not)) and (.run | text))
     then .[] | .name, "\u0000", .run, "\u0000"
-    else error("expected an array of named commands") end' "$cj" > "$manifest"; then
+    else error("expected an array of named commands") end' > "$manifest"; then
   : > "$manifest"
   note "- Invalid .jks/checks.json: commands must be an array of named shell commands."
   failed checks-json
