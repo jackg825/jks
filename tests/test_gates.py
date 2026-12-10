@@ -384,6 +384,17 @@ class Protected(Base):
 
 
 class ConfiguredChecks(Base):
+    def test_release_check_uses_the_exported_project_configuration(self):
+        p = self.project(checks=[{"name": "release", "run":
+            "if [ \"$config\" = Release ]; then echo \"$manifest\"; exit 1; fi"}])
+        p.task(limits={"max_rounds": 1})
+
+        rc, out = p.start(env={"config": "Release", "manifest": "release.json"})
+
+        self.assertEqual(rc, 4, out)
+        self.assertEqual(p.read("checks/failed.txt"), "release\n")
+        self.assertEqual(p.read("checks/release.log"), "release.json\n")
+
     def test_stdin_reader_cannot_consume_the_next_check(self):
         p = self.project(checks=[{"name": "reader", "run": "cat"}, {"name": "required", "run": "false"}])
         p.task(limits={"max_rounds": 1})

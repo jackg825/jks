@@ -3,8 +3,7 @@
 set -uo pipefail
 task=${1:?}
 dir=.jks/tasks/$task
-signature="$dir/checks/failure.sig"
-rm -f "$signature"
+rm -f "$dir/checks/failure.sig"
 . "$JKS_PLUGIN_ROOT/lib/common.sh"
 tj=$(cfg_file "tasks/$task/task.json")
 base=$(jq -er '.base_ref' "$tj") || exit 1
@@ -80,25 +79,29 @@ if [ "$(jq -r '.verify.allow_silencers // false' "$tj" 2>/dev/null)" != true ] &
   done < <(bash "$JKS_PLUGIN_ROOT/lib/silencers.sh" --range "$base"...HEAD)
 fi
 
-manifest=$(mktemp) || exit 1
-trap 'rm -f "$manifest"' EXIT
-# read -d '' succeeds at a NUL. At EOF it leaves the whole file available to the JSON parser.
-config=""
+read_check_config() {
+  local text=""
+  # read -d '' succeeds at a NUL. At EOF it leaves the whole file available to the JSON parser.
+  LC_ALL=C IFS= read -r -d '' text && return 1
+  printf '%s' "$text"
+}
+jks_gate_manifest=$(mktemp) || exit 1
+trap 'rm -f "$jks_gate_manifest"' EXIT
 if [ ! -f "$cj" ]; then
   note "- .jks/checks.json is missing: this project has no checks defined."
   failed checks-json
-elif LC_ALL=C IFS= read -r -d '' config < "$cj" || ! printf '%s' "$config" | jq -sj '
+elif ! read_check_config < "$cj" | jq -sj '
   def text: type == "string" and test("[^[:space:]]") and index("\u0000") == null;
   if length == 1 then .[0].commands else null end
   | if type == "array" and all(.[]; (.name | text and (test("[/\r\n]") | not)) and (.run | text))
     then .[] | .name, "\u0000", .run, "\u0000"
-    else error("expected an array of named commands") end' > "$manifest"; then
-  : > "$manifest"
+    else error("expected an array of named commands") end' > "$jks_gate_manifest"; then
+  : > "$jks_gate_manifest"
   note "- Invalid .jks/checks.json: commands must be an array of named shell commands."
   failed checks-json
 fi
-identified=1
-evidence=$(git hash-object --no-filters "$fb") || identified=0
+jks_gate_identified=1
+jks_gate_evidence=$(git hash-object --no-filters "$fb") || jks_gate_identified=0
 failure_output() {
   local direct_analyzer=0
   [ "$2" = "flutter analyze" ] && direct_analyzer=1
@@ -127,23 +130,23 @@ failure_output() {
     { print }
     END { exit !(found || (advice && issues > 0)) }'
 }
-command_index=0
+jks_gate_command_index=0
 while IFS= read -r -d '' name && IFS= read -r -d '' cmd; do
-  command_index=$((command_index + 1))
+  jks_gate_command_index=$((jks_gate_command_index + 1))
   log="$dir/checks/$name.log"
   if ! bash -c "$cmd" </dev/null > "$log" 2>&1; then
     # A marker establishes failure; compare the whole log so a shared header cannot hide changed details.
-    if digest=$(failure_output "$log" "$cmd" | git hash-object --stdin); then
-      evidence="$evidence"$'\n'"$command_index $name $digest"
+    if jks_gate_digest=$(failure_output "$log" "$cmd" | git hash-object --stdin); then
+      jks_gate_evidence="$jks_gate_evidence"$'\n'"$jks_gate_command_index $name $jks_gate_digest"
     else
-      identified=0
+      jks_gate_identified=0
     fi
     note "- Check '$name' failed (\`$cmd\`). Last lines of $log:"
     tail -n "${JKS_CHECK_TAIL:-30}" "$log" | sed 's/^/    /' >> "$fb"
     failed "$name"
   fi
-done < "$manifest"
-rm -f "$manifest"
+done < "$jks_gate_manifest"
+rm -f "$jks_gate_manifest"
 sort -u -o "$dir/checks/failed.txt" "$dir/checks/failed.txt"
 
 ff=not_configured tfiles=() ff_tmp="" ff_pid=""
@@ -208,7 +211,7 @@ if jq -e '.tests.paths | length > 0' "$cj" >/dev/null 2>&1; then
     | {file: .[0], change: {M: "modified", R: "renamed", D: "deleted"}[.[1]], removed_lines: (.[2] | tonumber)}]' > "$dir/test-changes.json"
 fi
 jq -n --arg s "$ff" '{status: $s, files: $ARGS.positional}' --args ${tfiles[@]+"${tfiles[@]}"} > "$dir/fail-first.json"
-if [ "$fail" = 1 ] && [ "$identified" = 1 ]; then
-  printf 'checks %s\n' "$evidence" > "$signature"
+if [ "$fail" = 1 ] && [ "$jks_gate_identified" = 1 ]; then
+  printf 'checks %s\n' "$jks_gate_evidence" > "$dir/checks/failure.sig"
 fi
 exit "$fail"
